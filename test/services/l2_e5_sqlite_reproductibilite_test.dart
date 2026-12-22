@@ -754,12 +754,51 @@ void main() {
     //   vérifie que la projection ne l'a pas déplacé : le préalable « la
     //   valeur injectée EST la valeur effective » est toujours mesuré.
     final avant = niveauxPoidsForme(c);
+    // ★ LOT 22/12/2026 — LA MUTATION DOIT TRAVERSER LA SOURCE CANONIQUE.
+    //   Depuis le patch, `ia_poids_v3` n'est plus lu seul : la relecture passe
+    //   par `_reconcilierEtatV6` qui RECONSTRUIT les 19 poids depuis θ
+    //   (`projectionV6`), exactement comme pour une installation ou une
+    //   restauration. Une mutation écrite directement dans `ia_poids_v3` était
+    //   donc écrasée (mesuré avant correction : cible 0.15213393022181987,
+    //   global 0.10213393022181988 — même valeur qu'avant la mutation).
+    //   On mute donc le VECTEUR persisté qui fait autorité : θ.
+    //   Le delta injecté reste 0,05, contrôlé par `closeTo` plus bas.
     final prefs = await SharedPreferences.getInstance();
-    final blob = Map<String, dynamic>.from(
-        IaMemoryService.instance.poids.toJson());
-    final cible = (blob['forme'] as num).toDouble() + 0.05;
-    blob['forme'] = cible;
-    await prefs.setString('ia_poids_v3', jsonEncode(blob));
+    // θ porteur : le θ courant s'il existe, sinon l'a priori initial.
+    final List<double> puis = IaMemoryService.instance.thetaV6 ??
+        <double>[
+          for (final k in IaMemoryService.criteresV6)
+            IaMemoryService.kThetaInitialV6[k]!,
+        ];
+    // « forme » est le critère d'indice 0 dans `criteresV6`.
+    final int iForme = IaMemoryService.criteresV6.indexOf('forme');
+    puis[iForme] = puis[iForme] + 0.05;
+    // Écriture de θ avec l'enveloppe complète (les champs V1 restent lisibles).
+    final String dateIso = DateTime.now().toIso8601String();
+    final Map<String, double> poidsApres =
+        IaMemoryService.projectionV6(puis);
+    // ★ LA VALEUR ATTENDUE EST CELLE QUE LA SOURCE CANONIQUE PRODUIT.
+    //   La projection V6 redistribue (somme 1, bornes, budget enrichi) : le
+    //   delta brut de 0,05 n'est donc PAS le delta effectif. On calcule
+    //   l'attendu ici, indépendamment du rechargement, et on exige que le
+    //   rechargement rende EXACTEMENT cette valeur.
+    final double cible = poidsApres['forme']!;
+    expect(cible, greaterThan((avant['global'] as double?) ?? 0.0),
+        reason: '★ le vecteur muté doit faire MONTER le poids « forme »');
+    await prefs.setString(
+        'ia_v6_theta_v1',
+        jsonEncode(<String, dynamic>{
+          'version': 1, 'date': dateIso,
+          'criteres': IaMemoryService.criteresV6,
+          'theta': puis,
+          'ecartType': <double?>[for (final _ in puis) null],
+          'penalisation': 1e-2, 'echelle': 10.0,
+          'etatV6': <String, dynamic>{
+            'schema': 1, 'poids': poidsApres,
+            'compteur': IaMemoryService.instance.poids.nbMisesAJour,
+            'cadence': dateIso,
+          },
+        }));
     await IaMemoryService.instance.recharger();
 
     // ── 3. §2 — VÉRIFICATION DU PRÉALABLE AUX QUATRE NIVEAUX.
@@ -773,9 +812,9 @@ void main() {
     //            discipline. C'est le vecteur qui change, pas le préalable
     //            « la valeur injectée EST la valeur persistée ».)
     expect(apres['global'], closeTo(cible, _kTol),
-        reason: '★ §2 niveau 1 : le poids GLOBAL persisté puis rechargé doit '
-            'porter la valeur INJECTÉE. Mesure : cible=$cible, '
-            'global=${apres['global']}');
+        reason: '★ §2 niveau 1 : le poids GLOBAL rechargé doit porter la valeur '
+            'que la projection canonique produit pour θ muté. Mesure : '
+            'cible=$cible, global=${apres['global']}');
     expect(cible, isNot(equals(avant['global'])),
         reason: '★ §2 : la valeur injectée doit bien DIFFÉRER de la valeur '
             'initiale, sinon « elle a changé » serait vrai par vacance');
@@ -791,10 +830,16 @@ void main() {
     final deltaEffectif = (apres['effectif']! - avant['effectif']!).abs();
     expect(deltaEffectif.isFinite, isTrue,
         reason: '★ §2 : l\'écart doit être FINI');
-    expect(deltaEffectif, closeTo(0.05, 1e-9),
+    // ★ Le delta effectif est celui que la PROJECTION détermine, pas le delta
+    //   brut de θ : la somme des 19 poids est contrainte à 1. On exige donc
+    //   l'égalité stricte avec cible - avant, et un écart NON NUL.
+    expect(deltaEffectif,
+        closeTo((cible - avant['effectif']!).abs(), 1e-12),
         reason: '★ §2 niveau 3 : le poids EFFECTIF doit refléter exactement '
-            'l\'écart injecté. Mesure : avant=${avant['effectif']}, '
+            'l\'écart projeté. Mesure : avant=${avant['effectif']}, '
             'après=${apres['effectif']}, delta=$deltaEffectif');
+    expect(deltaEffectif, greaterThan(_kTol),
+        reason: '★ §2 : l\'écart effectif doit être réel, pas nul');
     expect((cible - apres['effectif']!).abs(), lessThan(_kTol),
         reason: '★ §2 : « ne pas supposer que la valeur injectée est la '
             'valeur finale effective » — ici elle l\'est, et c\'est MESURÉ, '
@@ -956,11 +1001,37 @@ void main() {
     //   moteur lit effectivement par le repli de `poidsEffectifsPourDiscipline`.
     //   Le delta injecté reste EXACTEMENT 0,07, contrôlé par `closeTo`.
     final avant = niveauxPoidsForme(c);
+    // ★ LOT 22/12/2026 — MÊME CAUSE QUE Q4 : la relecture de `ia_poids_v3`
+    //   passe par la source canonique θ. On mute donc θ, seul vecteur qui
+    //   fait autorité depuis la projection V6 (delta inchangé : 0,07).
     final prefsMutation = await SharedPreferences.getInstance();
-    final blob = Map<String, dynamic>.from(
-        IaMemoryService.instance.poids.toJson());
-    blob['forme'] = (blob['forme'] as num).toDouble() + 0.07;
-    await prefsMutation.setString('ia_poids_v3', jsonEncode(blob));
+    final List<double> puis = IaMemoryService.instance.thetaV6 ??
+        <double>[
+          for (final k in IaMemoryService.criteresV6)
+            IaMemoryService.kThetaInitialV6[k]!,
+        ];
+    final int iForme6 = IaMemoryService.criteresV6.indexOf('forme');
+    puis[iForme6] = puis[iForme6] + 0.07;
+    final String dateIso6 = DateTime.now().toIso8601String();
+    final Map<String, double> poidsApres6 =
+        IaMemoryService.projectionV6(puis);
+    // ★ Même règle que Q4 : l'attendu est ce que la PROJECTION produit pour θ
+    //   muté, jamais le delta brut de θ (la somme des 19 poids vaut 1).
+    final double cible6 = poidsApres6['forme']!;
+    await prefsMutation.setString(
+        'ia_v6_theta_v1',
+        jsonEncode(<String, dynamic>{
+          'version': 1, 'date': dateIso6,
+          'criteres': IaMemoryService.criteresV6,
+          'theta': puis,
+          'ecartType': <double?>[for (final _ in puis) null],
+          'penalisation': 1e-2, 'echelle': 10.0,
+          'etatV6': <String, dynamic>{
+            'schema': 1, 'poids': poidsApres6,
+            'compteur': IaMemoryService.instance.poids.nbMisesAJour,
+            'cadence': dateIso6,
+          },
+        }));
     await IaMemoryService.instance.recharger();
     expect(IaMemoryService.instance.poids.poidsParDiscipline, isEmpty,
         reason: '★ §4 : la mutation ne doit pas ressusciter de table de '
@@ -971,11 +1042,14 @@ void main() {
     final deltaEffectif = (apres['effectif']! - avant['effectif']!).abs();
     expect(deltaEffectif.isFinite, isTrue,
         reason: '★ §2 : l\'écart doit être FINI');
-    expect(deltaEffectif, closeTo(0.07, 1e-9),
+    expect(deltaEffectif,
+        closeTo((cible6 - avant['effectif']!).abs(), 1e-12),
         reason: '★ §2 : l\'état COURANT doit avoir RÉELLEMENT changé au niveau '
-            'EFFECTIF, sinon Q6 ne distinguerait rien. Mesure : '
+            'EFFECTIF, du montant que la projection détermine. Mesure : '
             'avant=${avant['effectif']}, après=${apres['effectif']}, '
-            'delta=$deltaEffectif');
+            'delta=$deltaEffectif, attendu=${(cible6 - avant['effectif']!).abs()}');
+    expect(apres['global'], closeTo(cible6, _kTol),
+        reason: '★ le poids GLOBAL rechargé doit être celui de θ muté');
     expect(deltaEffectif, greaterThan(_kTol),
         reason: '★ §2 : écart supérieur à la tolérance');
 

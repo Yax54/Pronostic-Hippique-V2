@@ -148,6 +148,9 @@ LectureCotesReference decoderCotesConservees(
       illisibles.add(c.numero);
       continue;
     }
+    if (exploitables.containsKey(c.numero)) {
+      return const LectureCotesReference.indisponible(kMotifCoteIllisible);
+    }
     exploitables[c.numero] = v;
   }
   if (exploitables.isEmpty) {
@@ -169,7 +172,14 @@ LectureCotesReference decoderCotesConservees(
 ///
 /// ⚠️ Les DIVIDENDES officiels d'après-course (`cotesPmuParNumero`) ne sont
 ///    jamais lus ici : ce sont deux natures de données différentes.
-LectureCotesReference lireCotesInstantaneT0(Object? contenuBrut) {
+bool blocCotesT0Rattache(Object? bloc, DateTime instantT0) {
+  if (bloc is! Map || bloc['provenance'] != kProvenanceCoteProgramme) return false;
+  final Object? brut = bloc['instant_calcul'];
+  final DateTime? instant = brut is String ? DateTime.tryParse(brut) : null;
+  return instant != null && instant.isAtSameMomentAs(instantT0);
+}
+
+LectureCotesReference lireCotesInstantaneT0(Object? contenuBrut, {DateTime? instantT0}) {
   if (contenuBrut is! String || contenuBrut.trim().isEmpty) {
     return const LectureCotesReference.indisponible(kMotifCoteNonConservee);
   }
@@ -183,6 +193,10 @@ LectureCotesReference lireCotesInstantaneT0(Object? contenuBrut) {
   }
   if (decode is! Map) {
     return const LectureCotesReference.indisponible(kMotifCoteNonConservee);
+  }
+  if (instantT0 != null && decode['cotes_t0'] != null &&
+      !blocCotesT0Rattache(decode['cotes_t0'], instantT0)) {
+    return const LectureCotesReference.indisponible(kMotifProvenanceCotesNonDemontree);
   }
   return decoderCotesConservees(
     decode['cotes_t0'],
@@ -204,7 +218,7 @@ LectureCotesReference lireCotesInstantaneT0(Object? contenuBrut) {
 ///   ② LA PROVENANCE EST CELLE DU PRODUCTEUR (`kProvenanceCoteProgramme`) —
 ///      un bloc `cotes` sans provenance déclarée est refusé, jamais adopté.
 ///
-///   ③ L'INSTANT EST ANTÉRIEUR OU ÉGAL AU VERROU T−10 quand un verrou existe
+///   ③ L'INSTANT EST ANTÉRIEUR OU ÉGAL AU VERROU T−10 démontré
 ///      — même règle que `lireDernierEtatS`, appliquée ici sur les cotes.
 ///
 /// ⚠️ Si l'une des trois manque, la table rendue est VIDE et le motif est
@@ -214,6 +228,7 @@ LectureCotesReference lireCotesActualisationT10({
   required String? instantActualisation,
   required String? instantReferenceAttendu,
   required String? cibleT10,
+  String? idInitialAttendu,
 }) {
   if (contenuBrut is! String || contenuBrut.trim().isEmpty) {
     return const LectureCotesReference.indisponible(kMotifCoteNonConservee);
@@ -229,43 +244,34 @@ LectureCotesReference lireCotesActualisationT10({
   }
 
   // ── ① rattachement à la ligne retenue ───────────────────────────────────
-  final String? instantDuContenu = (decode['instant_reference'] as String?)
-      ?.trim()
-      .isEmpty ?? true
-      ? null
-      : (decode['instant_reference'] as String).trim();
-  if (instantReferenceAttendu != null) {
-    if (instantDuContenu == null ||
-        instantDuContenu != instantReferenceAttendu.trim()) {
-      return const LectureCotesReference.indisponible(
-        kMotifRattachementActualisationNonDemontre,
-      );
-    }
-  } else if (instantActualisation != null &&
-      instantDuContenu != null &&
-      instantDuContenu != instantActualisation.trim()) {
+  final Object? bloc = decode['cotes'];
+  if (bloc is! Map) {
+    return const LectureCotesReference.indisponible(kMotifCoteNonConservee);
+  }
+  DateTime? lireInstant(Object? v) =>
+      v is String ? DateTime.tryParse(v.trim()) : null;
+  final DateTime? instant = lireInstant(decode['instant_reference']);
+  final DateTime? calcul = lireInstant(bloc['instant_calcul']);
+  final DateTime? ligne = lireInstant(instantActualisation);
+  final DateTime? attendu = lireInstant(instantReferenceAttendu);
+  final DateTime? limite = lireInstant(cibleT10);
+  if (instant == null || ligne == null || limite == null ||
+      calcul == null || !instant.isAtSameMomentAs(calcul) ||
+      !instant.isAtSameMomentAs(ligne) || instant.isAfter(limite) ||
+      (instantReferenceAttendu != null &&
+          (attendu == null || !instant.isAtSameMomentAs(attendu)))) {
     return const LectureCotesReference.indisponible(
       kMotifRattachementActualisationNonDemontre,
     );
   }
-
-  // ── ③ borne du verrou ───────────────────────────────────────────────────
-  if (cibleT10 != null && instantDuContenu != null) {
-    final DateTime? cible = DateTime.tryParse(cibleT10);
-    final DateTime? instant = DateTime.tryParse(instantDuContenu);
-    //   Une borne illisible n'est PAS « pas de borne » : on refuse, comme
-    //   `lirePreuveSansEvolution` refuse un instant illisible.
-    if (cible == null || instant == null || instant.isAfter(cible)) {
+  if (idInitialAttendu != null) {
+    final DateTime? cibleEcrite = lireInstant(decode['cible_t10']);
+    if (decode['id_pronostic_initial'] != idInitialAttendu ||
+        cibleEcrite == null || !cibleEcrite.isAtSameMomentAs(limite)) {
       return const LectureCotesReference.indisponible(
         kMotifRattachementActualisationNonDemontre,
       );
     }
-  }
-
-  // ── ② provenance déclarée par le producteur ────────────────────────────
-  final Object? bloc = decode['cotes'];
-  if (bloc is! Map) {
-    return const LectureCotesReference.indisponible(kMotifCoteNonConservee);
   }
   final Object? prov = bloc['provenance'];
   if (prov is! String || prov != kProvenanceCoteProgramme) {

@@ -70,6 +70,27 @@ ScoresCriteres _scores(int g) => ScoresCriteres(
       placeDepart: 58.0 + g,
     );
 
+// ★ MONTAGE FAVORABLE (lot 22/12/2026) ────────────────────────────────────
+//
+//   Plusieurs tests ci-dessous doivent démontrer qu'un apprentissage V6
+//   RÉUSSIT : le compteur bouge, une entrée de journal est écrite, un
+//   diagnostic est publié. Or `_scores(g)` croît AVEC le numéro : plus g est
+//   grand, meilleure est la note. Avec `arriveeReelle = [1,2,3,…]`, le gagnant
+//   est donc le MOINS bien noté sur les 19 critères — MESURÉ sur X1 :
+//   θ converge vers −1,84669955947 sur les 19 composantes, aucune composante
+//   positive, et la publication est légitimement REFUSÉE par la garde V6.
+//
+//   Ce montage n'est PAS un monde impossible : c'est un corpus anti-prédictif,
+//   que l'application doit savoir traiter par un refus motivé. Il est donc
+//   CONSERVÉ tel quel pour les tests dont l'objectif EST ce refus.
+//
+//   Pour les tests qui démontrent un apprentissage RÉUSSI, il faut un signal
+//   compatible avec un modèle à poids positifs. `_scoresFavorable(g)` lit le
+//   même `_scores` par g décroissant : le gagnant `1` devient le MIEUX noté
+//   des six et les 19 critères portent un signal exploitable. Aucune formule
+//   n'est touchée, aucune borne n'est déplacée.
+ScoresCriteres _scoresFavorable(int g) => _scores(9 - g);
+
 /// Pronostic porteur de `scoresCriteres` sur SIX partants : 1-3 (top3) et 6-8
 /// (hors top5). Les seconds sont INDISPENSABLES — voir le constat ci-dessus.
 IaPronostic _pronostic(
@@ -77,6 +98,7 @@ IaPronostic _pronostic(
   DateTime jour,
   String discipline, {
   bool resolu = true,
+  bool signalFavorable = false,
 }) =>
     IaPronostic(
       courseKey: _courseKey(n, jour),
@@ -86,12 +108,8 @@ IaPronostic _pronostic(
       datePronostic: jour,
       scoresIA: <String, double>{'1': 80.0, '2': 70.0, '3': 60.0},
       scoresCriteres: <String, ScoresCriteres>{
-        '1': _scores(1),
-        '2': _scores(2),
-        '3': _scores(3),
-        '6': _scores(6),
-        '7': _scores(7),
-        '8': _scores(8),
+        for (final int g in const <int>[1, 2, 3, 6, 7, 8])
+          '$g': signalFavorable ? _scoresFavorable(g) : _scores(g),
       },
       varianceScores: 40.0 + n * 2.0,
       arriveeReelle: resolu ? const <int>[1, 2, 3, 4, 5] : null,
@@ -151,8 +169,8 @@ void main() {
         // 3 historiques + 1 cible = 4 résolus APRÈS l'enregistrement,
         // donc STRICTEMENT sous le seuil `nbDisc < 5` (l.4136).
         historique: List<IaPronostic>.generate(
-            3, (i) => _pronostic(i + 1, jour, 'Monté')),
-        cible: _pronostic(9, jour, 'Monté', resolu: false),
+            3, (i) => _pronostic(i + 1, jour, 'Monté', signalFavorable: true)),
+        cible: _pronostic(9, jour, 'Monté', resolu: false, signalFavorable: true),
       ));
 
       final svc = await _serviceIsole();
@@ -180,8 +198,8 @@ void main() {
       final jour = DateTime(2026, 11, 20);
       SharedPreferences.setMockInitialValues(_prefs(
         historique: List<IaPronostic>.generate(
-            8, (i) => _pronostic(i + 1, jour, 'Monté')),
-        cible: _pronostic(9, jour, 'Monté', resolu: false),
+            8, (i) => _pronostic(i + 1, jour, 'Monté', signalFavorable: true)),
+        cible: _pronostic(9, jour, 'Monté', resolu: false, signalFavorable: true),
       ));
 
       final svc = await _serviceIsole();
@@ -253,8 +271,8 @@ void main() {
       final jour = DateTime(2026, 11, 20);
       SharedPreferences.setMockInitialValues(_prefs(
         historique: List<IaPronostic>.generate(
-            8, (i) => _pronostic(i + 1, jour, 'Monté')),
-        cible: _pronostic(9, jour, 'Monté', resolu: false),
+            8, (i) => _pronostic(i + 1, jour, 'Monté', signalFavorable: true)),
+        cible: _pronostic(9, jour, 'Monté', resolu: false, signalFavorable: true),
       ));
 
       final svc = await _serviceIsole();
@@ -301,11 +319,11 @@ void main() {
       SharedPreferences.setMockInitialValues(_prefs(
         historique: <IaPronostic>[
           ...List<IaPronostic>.generate(
-              8, (i) => _pronostic(i + 1, jour, 'Monté')),
+              8, (i) => _pronostic(i + 1, jour, 'Monté', signalFavorable: true)),
           ...List<IaPronostic>.generate(
-              8, (i) => _pronostic(i + 11, jour, 'Attelé')),
+              8, (i) => _pronostic(i + 11, jour, 'Attelé', signalFavorable: true)),
         ],
-        cible: _pronostic(9, jour, 'Monté', resolu: false),
+        cible: _pronostic(9, jour, 'Monté', resolu: false, signalFavorable: true),
       ));
 
       final svc = await _serviceIsole();
@@ -499,8 +517,8 @@ void main() {
       final jour = DateTime(2026, 11, 20);
       SharedPreferences.setMockInitialValues(_prefs(
         historique: List<IaPronostic>.generate(
-            5, (i) => _pronostic(i + 1, jour, 'Attelé')),
-        cible: _pronostic(9, jour, 'Attelé', resolu: false),
+            5, (i) => _pronostic(i + 1, jour, 'Attelé', signalFavorable: true)),
+        cible: _pronostic(9, jour, 'Attelé', resolu: false, signalFavorable: true),
       ));
 
       final svc = await _serviceIsole();
@@ -523,8 +541,8 @@ void main() {
       final jour = DateTime(2026, 11, 20);
       SharedPreferences.setMockInitialValues(_prefs(
         historique: List<IaPronostic>.generate(
-            5, (i) => _pronostic(i + 1, jour, 'Attelé')),
-        cible: _pronostic(9, jour, 'Attelé', resolu: false),
+            5, (i) => _pronostic(i + 1, jour, 'Attelé', signalFavorable: true)),
+        cible: _pronostic(9, jour, 'Attelé', resolu: false, signalFavorable: true),
       ));
 
       final svc = await _serviceIsole();
@@ -560,8 +578,8 @@ void main() {
       final jour = DateTime(2026, 11, 20);
       SharedPreferences.setMockInitialValues(_prefs(
         historique: List<IaPronostic>.generate(
-            5, (i) => _pronostic(i + 1, jour, 'Attelé')),
-        cible: _pronostic(9, jour, 'Attelé', resolu: false),
+            5, (i) => _pronostic(i + 1, jour, 'Attelé', signalFavorable: true)),
+        cible: _pronostic(9, jour, 'Attelé', resolu: false, signalFavorable: true),
       ));
 
       final svc = await _serviceIsole();
@@ -587,8 +605,8 @@ void main() {
       final jour = DateTime(2026, 11, 20);
       SharedPreferences.setMockInitialValues(_prefs(
         historique: List<IaPronostic>.generate(
-            8, (i) => _pronostic(i + 1, jour, 'Monté')),
-        cible: _pronostic(9, jour, 'Monté', resolu: false),
+            8, (i) => _pronostic(i + 1, jour, 'Monté', signalFavorable: true)),
+        cible: _pronostic(9, jour, 'Monté', resolu: false, signalFavorable: true),
       ));
 
       final svc = await _serviceIsole();

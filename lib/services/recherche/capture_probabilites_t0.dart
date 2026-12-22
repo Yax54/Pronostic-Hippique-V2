@@ -78,6 +78,7 @@ class ProbabiliteChevalT0 {
     required this.numero,
     this.victoire,
     this.placement,
+    this.placementCalibre,
     this.scorePoints,
   });
 
@@ -89,6 +90,9 @@ class ProbabiliteChevalT0 {
   /// `H_SP` recalée pour `simple_place_gp`. `null` = non disponible.
   final double? placement;
 
+  /// true pour Platt, false pour Harville, null si la méthode est inconnue.
+  final bool? placementCalibre;
+
   /// Score technique en POINTS (jamais un pourcentage).
   final double? scorePoints;
 
@@ -96,6 +100,7 @@ class ProbabiliteChevalT0 {
         'n': numero,
         if (victoire != null) 'v': victoire,
         if (placement != null) 'p': placement,
+        if (placementCalibre != null) 'pc': placementCalibre,
         if (scorePoints != null) 's': scorePoints,
       };
 
@@ -107,6 +112,7 @@ class ProbabiliteChevalT0 {
       numero: n,
       victoire: (brut['v'] as num?)?.toDouble(),
       placement: (brut['p'] as num?)?.toDouble(),
+      placementCalibre: brut['pc'] is bool ? brut['pc'] as bool : null,
       scorePoints: (brut['s'] as num?)?.toDouble(),
     );
   }
@@ -188,6 +194,13 @@ class CaptureProbabilitesT0 {
   }
 
   /// Probabilité de placement conservée pour un numéro, ou `null`.
+  bool? placementCalibreDe(String numero) {
+    for (final ProbabiliteChevalT0 c in probabilitesParCheval) {
+      if (c.numero == numero) return c.placementCalibre;
+    }
+    return null;
+  }
+
   double? placementDe(String numero) {
     for (final ProbabiliteChevalT0 c in probabilitesParCheval) {
       if (c.numero == numero) return c.placement;
@@ -323,6 +336,9 @@ CaptureProbabilitesT0? capturerProbabilitesT0({
         //   publiée aux autres rangs. Aucune normalisation, aucun écrêtage.
         placement: distribution.placementDe(num) ??
             distribution.placementHarvilleDe(num),
+        placementCalibre: distribution.placementDe(num) != null
+            ? true
+            : (distribution.placementHarvilleDe(num) != null ? false : null),
         scorePoints: scores[num],
       ),
   ];

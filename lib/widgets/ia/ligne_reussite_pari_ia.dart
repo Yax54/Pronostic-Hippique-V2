@@ -88,6 +88,7 @@ class LigneDetailIa {
     required this.probabiliteVictoire,
     required this.probabilitePlacement,
     this.probabilitePlacementHarville,
+    this.placementCalibre,
   });
 
   final String numero;
@@ -110,6 +111,7 @@ class LigneDetailIa {
   /// ★★ G.68 — LA HARVILLE EXACTE, pour mémoire et pour les témoins.
   /// `null` si l'effectif réglementaire est indéterminé.
   final double? probabilitePlacementHarville;
+  final bool? placementCalibre;
 
   /// Le score formaté, unité comprise — `'88 pts'`, ou `'—'`.
   ///
@@ -246,6 +248,9 @@ DonneesAffichageProbabilites preparerAffichageProbabilites({
         probabilitePlacement: distribution.placementDe(numero) ??
             distribution.placementHarvilleDe(numero),
         probabilitePlacementHarville: distribution.placementHarvilleDe(numero),
+        placementCalibre: distribution.placementDe(numero) != null
+            ? true
+            : (distribution.placementHarvilleDe(numero) != null ? false : null),
       ),
   ];
 
@@ -552,7 +557,17 @@ class _LigneReussitePariIaState extends State<LigneReussitePariIa> {
                 ],
               ),
             ),
-          if (d.placesPayees != null)
+          if (d.lignes.any((l) => l.probabilitePlacement != null))
+            Text(
+              d.lignes.where((l) => l.probabilitePlacement != null).map((l) {
+                final String methode = l.placementCalibre == null
+                    ? 'méthode non conservée'
+                    : (l.placementCalibre! ? 'Platt' : 'Harville sans recalage');
+                return 'N° ${l.numero} · $methode';
+              }).join('  /  '),
+              style: TextStyle(color: texte.withValues(alpha: 0.75), fontSize: taille - 1),
+            ),
+          if (d.placesPayees != null && d.placesPayees! > 0)
             Padding(
               padding: const EdgeInsets.only(top: 5),
               child: Text(
@@ -722,6 +737,7 @@ DonneesAffichageProbabilites donneesDepuisCaptureT0({
         scorePoints: _scoreCapture(capture, numero) ?? scoresParNumero?[numero],
         probabiliteVictoire: capture.victoireDe(numero),
         probabilitePlacement: capture.placementDe(numero),
+        placementCalibre: capture.placementCalibreDe(numero),
       ),
   ];
 

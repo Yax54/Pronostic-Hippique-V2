@@ -73,8 +73,8 @@ import '../data/connaissances/_adapters/pont_elo.dart' show PontElo;
 import '../data/connaissances/_migration/bascule_elo.dart'
     show EtatBasculeElo;
 import '../models/zt_models.dart' show EloScore;
+import 'ia_memory_models.dart' show IaPoidsAdaptatifs;
 import 'ia_memory_service.dart';
-import 'ia_memory_models.dart' show IaPoidsAdaptatifs; // ★ ARB-42 §2
 import 'ia_personality_service.dart';
 import 'ia_user_prefs_service.dart';
 import 'pronostic_resultats_repository.dart';
@@ -716,38 +716,78 @@ class CoordinateurResynchronisationRam {
   ///   bien qu'une ancienne sauvegarde dépourvue d'un réglage récent
   ///   produisait un faux positif mesuré.
   ///
-  ///   Pour les POIDS, la comparaison reste au niveau du JSON BRUT. Ce n'est
-  ///   pas une incohérence non vue : c'est l'absence de preuve du défaut
-  ///   inverse. `toJson()` écrit les 19 critères, et aucun test ne démontre
-  ///   qu'une sauvegarde ancienne en omettrait un. Changer ce comparateur
-  ///   sans preuve modifierait un contrôle portant sur les POIDS — mécanisme
-  ///   protégé — sur simple hypothèse. L'asymétrie est donc DÉCLARÉE ici
-  ///   plutôt que lissée arbitrairement.
-  ///
-  /// ★ ARB-42 §2 — LA CLÉ ABSENTE N'EST PLUS UN SILENCE.
-  ///
-  ///   DÉFAUT MESURÉ : `if (brut == null) return problemes;`. Une restauration
-  ///   qui ne portait pas `ia_poids_v3` alors que la RAM conservait encore des
-  ///   poids NON DÉFAUT produisait « aucun problème » — exactement le défaut
-  ///   corrigé pour UserPrefs et Personnalité. On compare donc désormais au
-  ///   DÉFAUT du modèle quand la clé manque.
-  ///
-  ///   ⚠️ AUCUN APPRENTISSAGE N'EST DÉCLENCHÉ, AUCUN POIDS N'EST RECALCULÉ.
-  ///      On lit `IaPoidsAdaptatifs()` par défaut et on compare des nombres.
+  /// Les 19 poids et leur compteur sont vérifiés sur la version V6
+  /// confirmée. Les champs auxiliaires restent comparés à leur propre clé.
   List<String> _verifierPoidsIa(SharedPreferences sp) {
     final problemes = <String>[];
-    final brut = sp.getString('ia_poids_v3');
+    String? brut = sp.getString('ia_poids_v3');
+    final thetaBrut = sp.getString('ia_v6_theta_v1');
+    try {
+      final defaut = IaMemoryService.poidsInitiauxV6().toJson();
+      final donnees = brut == null ? defaut : jsonDecode(brut) as Map<String, dynamic>;
+      final cles = IaMemoryService.criteresV6;
+      final j = thetaBrut == null ? null : jsonDecode(thetaBrut) as Map<String, dynamic>;
+      if (j != null) {
+        final ordre = (j['criteres'] as List).cast<String>();
+        if (ordre.length != cles.length ||
+            !List.generate(cles.length, (i) => i).every((i) => ordre[i] == cles[i])) {
+          throw const FormatException('Ordre V6 invalide');
+        }
+        final theta = (j['theta'] as List).cast<num>().map((e) => e.toDouble()).toList();
+        final projection = IaMemoryService.projectionV6(theta);
+        if (j.containsKey('etatV6')) {
+          final etat = j['etatV6'] as Map<String, dynamic>;
+          final poids = etat['poids'] as Map<String, dynamic>;
+          if (etat['schema'] != 1 || etat['cadence'] != j['date'] ||
+              DateTime.tryParse(etat['cadence'] as String) == null ||
+              (etat['compteur'] as int) < 1 || poids.length != cles.length ||
+              !cles.every((k) =>
+                  ((poids[k] as num) - projection[k]!).abs() <= 1e-12)) {
+            throw const FormatException('Version V6 incohérente');
+          }
+          donnees['nbMisesAJour'] = etat['compteur'];
+        }
+        donnees.addAll(projection);
+        brut = jsonEncode(donnees);
+      } else if (brut != null && donnees['nbMisesAJour'] == 0) {
+        // ★ LOT 22/12/2026 — TROIS ÉTATS VIERGES HISTORIQUES, PAS UN SEUL.
+        //
+        //   `[MESURÉ]` — cette comparaison ne reconnaissait que `effectif()`
+        //   (table d'usine projetée, Σ = 1,00). Or une sauvegarde ancienne peut
+        //   porter, avec `nbMisesAJour == 0` :
+        //     · `defaut()`  : la table BRUTE (Σ = 1,26) qu'écrivait
+        //                     `_poids.toJson()` avant toute projection ;
+        //     · `effectif()`: la table d'usine projetée (Σ = 1,00) ;
+        //     · la projection V6 initiale, état neuf actuel.
+        //   Un blob du premier type n'était donc PAS reconnu comme vierge : il
+        //   n'était pas migré, puis la comparaison champ à champ ci-dessous le
+        //   confrontait à la RAM (qui sert, elle, la projection V6) et produisait
+        //   un « problème » de resynchronisation FAUX sur un état parfaitement
+        //   légitime.
+        //
+        //   ⚠️ La comparaison reste EXACTE (1e-12) sur les 19 critères et exige
+        //      `nbMisesAJour == 0` : un poids réellement appris, une table
+        //      personnalisée ou un état ambigu ne peuvent pas correspondre.
+        final List<IaPoidsAdaptatifs> vierges = <IaPoidsAdaptatifs>[
+          IaPoidsAdaptatifs.defaut(), // brute historique, Σ = 1,26
+          IaPoidsAdaptatifs.effectif(), // usine projetée, Σ = 1,00
+          IaPoidsAdaptatifs.depuisEtatV6(IaMemoryService.projectionV6(null)),
+        ];
+        final bool estVierge = vierges.any((IaPoidsAdaptatifs r) =>
+            cles.every((k) =>
+                donnees[k] is num &&
+                ((donnees[k] as num) - r.getPoids(k)).abs() <= 1e-12));
+        if (estVierge) {
+          for (final k in cles) { donnees[k] = defaut[k]; }
+          brut = jsonEncode(donnees);
+        }
+      }
+    } catch (_) {
+      problemes.add('mémoire IA : version V6 ou miroir illisible');
+    }
     final ram = IaMemoryService.instance.poids.toJson();
     if (brut == null) {
-      // ⚠️ LE DÉFAUT EST `effectif()`, PAS LE CONSTRUCTEUR PAR DÉFAUT.
-      //   Mesuré dans `IaMemoryService.recharger()` : `_poids =
-      //   IaPoidsAdaptatifs.effectif()` (table d'usine, Σ = 1,00 escrit
-      //   ci-dessous), puis `_load()` écrase ce champ par `fromJson` SEULEMENT
-      //   s'il trouve `ia_poids_v3`. Quand la clé est absente, la RAM porte
-      //   donc EXACTEMENT `effectif()`. Comparer au constructeur par défaut
-      //   produisait un faux positif sur les 19 critères : mesuré par le test
-      //   C1 du fichier ARB-29, qui attendait un bilan réussi.
-      final defaut = IaPoidsAdaptatifs.effectif().toJson();
+      final defaut = IaMemoryService.poidsInitiauxV6().toJson();
       for (final cle in ram.keys) {
         final vDefaut = defaut[cle];
         final vRam = ram[cle];

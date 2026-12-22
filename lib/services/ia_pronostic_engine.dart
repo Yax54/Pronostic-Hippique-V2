@@ -1552,17 +1552,37 @@ class IaPronosticEngine {
       ZtPartant p, ZtCourse course,
       {IaPoidsAdaptatifs? poids, Map<String, double>? poidsEffectifs}) {
 
-    // ★ CONDITION DE CONSERVATION (28/11/2026) — CE REPLI CONSERVE `defaut()`.
-    //   `defaut()` est ici la RÉFÉRENCE BRUTE (Σ = 1,26), et elle est conservée
-    //   telle quelle : ce site n'est PAS un chemin de création d'une nouvelle
-    //   table effective, c'est un repli de calcul interne.
-    //   CONDITION MESURÉE : ce repli n'est atteint que si `poids == null`. Les
-    //   TROIS producteurs de cette classe passent tous `poids: poidsGlobaux`
-    //   (l.94-95, l.131-132, l.187-188 — mesuré : 3 / 3 occurrences de
-    //   `poids: poidsGlobaux`), donc `w` n'est JAMAIS `defaut()` en production.
-    //   Si un futur appelant omettait `poids`, il recevrait la table brute :
-    //   c'est assumé et documenté ici, sans intervention supplémentaire.
-    final w  = poids ?? IaPoidsAdaptatifs.defaut();
+    // ★ LOT 22/12/2026 — LE REPLI NE SERT PLUS LA TABLE BRUTE Σ = 1,26.
+    //
+    //   CE QUI ÉTAIT ÉCRIT ICI, ET POURQUOI C'ÉTAIT UN DÉFAUT D'INTÉGRATION.
+    //   `[MESURÉ]` — ce repli rendait `IaPoidsAdaptatifs.defaut()`, c'est-à-dire
+    //   la RÉFÉRENCE BRUTE HISTORIQUE (Σ = 1,26). Le commentaire d'alors le
+    //   justifiait en affirmant que « les TROIS producteurs passent tous
+    //   `poids: poidsGlobaux`, donc `w` n'est JAMAIS `defaut()` en production ».
+    //   L'affirmation était exacte pour les trois appelants d'alors, mais elle
+    //   ne protégeait rien : un quatrième appelant, un appel de test, ou une
+    //   évolution future aurait reçu — sans erreur ni trace — une table dont la
+    //   somme vaut 1,26 pour un calcul dont tous les autres chemins supposent
+    //   Σ = 1,00 (`poidsInitiauxV6()` depuis la projection V6). Le score brut
+    //   aurait alors été surévalué de 26 %, et la note aurait changé de
+    //   GRANDEUR, pas seulement de valeur.
+    //
+    //   CE QUI EST FAIT. Le repli appelle désormais la SOURCE CANONIQUE UNIQUE
+    //   des poids initiaux, `IaMemoryService.poidsInitiauxV6()`, celle que le
+    //   service sert sur une installation vierge et celle qu'emploient le
+    //   classement, le calcul décisionnel et la remise à zéro. Il n'y a donc
+    //   plus qu'UN SEUL état initial possible dans tout le moteur.
+    //
+    //   ⚠️ `IaPoidsAdaptatifs.defaut()` N'EST PAS SUPPRIMÉ NI MODIFIÉ : il reste
+    //      la référence BRUTE documentée (Σ = 1,26), utilisée par la migration
+    //      des états vierges historiques (`_reconcilierEtatV6`) et par les
+    //      épreuves qui vérifient son contrat. C'est son emploi comme POIDS DE
+    //      CALCUL qui disparaît, pas son existence.
+    //
+    //   ⚠️ AUCUN CALCUL N'EST MODIFIÉ : les 19 critères, les 19 pondérations,
+    //      la normalisation, l'ordre et les arrondis sont intacts. Seule la
+    //      valeur de repli — jamais atteinte en production — change de source.
+    final w  = poids ?? IaMemoryService.poidsInitiauxV6();
     final pe = poidsEffectifs ?? {
       'forme': w.forme, 'gains': w.gains, 'record': w.record,
       'cote': w.cote, 'constance': w.constance,
@@ -1757,8 +1777,8 @@ class IaPronosticEngine {
   //  Il NE mesure PAS une aptitude à la discipline : il ne lit ni la
   //  discipline d'origine du cheval, ni ses résultats dans cette discipline.
   //  Il lit `p.recordEnSecondes` (temps TOTAL, cf. `zone_turf_service.dart`
-  //  qui multiplie la réduction kilométrique par la distance) et le divise
-  //  par la distance du jour : c'est une VITESSE en m/s, seuillée à
+  //  qui convertit les ms/km en chrono sur cette distance). Distance divisée
+  //  par le chrono de toute la course, c'est une VITESSE en m/s, seuillée à
   //  9 / 10,5 / 12 puis modulée par la catégorie de course.
   //
   //  MESURÉ (arbitrage ARB-A5, `20_variantes_criteres.log`) :
@@ -1781,7 +1801,7 @@ class IaPronosticEngine {
   //     z = +7,5. Il n'est pas modifié.
   static double _scoreDisciplineCompatibilite(ZtPartant p, ZtCourse course) {
     final recSecondes = p.recordEnSecondes;
-    if (recSecondes >= 9999) return 50.0;
+    if (!recSecondes.isFinite || recSecondes <= 0 || recSecondes >= 9999) return 50.0;
     final distStr = course.distance.replaceAll(RegExp(r'[^\d]'), '');
     final dist    = int.tryParse(distStr) ?? 0;
     if (dist == 0) return 50.0;
@@ -1838,7 +1858,7 @@ class IaPronosticEngine {
       }
       if (musiquesDist.isNotEmpty) return p.scoreFormeDistanceSpecifique;
     }
-    if (distCourse > 0 && p.recordEnSecondes < 9999) {
+    if (distCourse > 0 && p.recordEnSecondes > 0 && p.recordEnSecondes < 9999) {
       final vitesse    = distCourse / p.recordEnSecondes;
       final isGalop    = course.type.toLowerCase().contains('plat') ||
                          course.type.toLowerCase().contains('haie') ||
@@ -1909,10 +1929,10 @@ class IaPronosticEngine {
   static double _scoreRecord(String record, ZtCourse course) {
     if (record.isEmpty) return 50.0;
     final records = course.partants
-        .map((p) => p.recordEnSecondes).where((r) => r < 9999.0).toList();
+        .map((p) => p.recordEnSecondes).where((r) => r.isFinite && r > 0 && r < 9999.0).toList();
     if (records.isEmpty) return 50.0;
     final myRecord    = _parseRecord(record);
-    if (myRecord >= 9999.0) return 50.0;
+    if (!myRecord.isFinite || myRecord <= 0 || myRecord >= 9999.0) return 50.0;
     final bestRecord  = records.reduce((a, b) => a < b ? a : b);
     final worstRecord = records.reduce((a, b) => a > b ? a : b);
     final range       = worstRecord - bestRecord;
@@ -1932,8 +1952,8 @@ class IaPronosticEngine {
 
   static double _scoreCote(String cote) {
     if (cote.isEmpty) return 50.0;
-    final c = double.tryParse(cote.replaceAll(',', '.')) ?? 99.0;
-    if (c <= 0) return 50.0;
+    final c = double.tryParse(cote.trim().replaceAll(',', '.'));
+    if (c == null || !c.isFinite || c <= 0) return 50.0;
     return (95.0 - 28.0 * math.log(c.clamp(1.0, 999.0))).clamp(10.0, 95.0);
   }
 
@@ -2059,8 +2079,8 @@ class IaPronosticEngine {
     if (p.record.isNotEmpty) {
       final rec     = p.recordEnSecondes;
       final records = course.partants.map((pp) => pp.recordEnSecondes)
-          .where((r) => r < 9999).toList();
-      if (records.isNotEmpty && rec < 9999) {
+          .where((r) => r.isFinite && r > 0 && r < 9999).toList();
+      if (records.isNotEmpty && rec > 0 && rec < 9999) {
         records.sort();
         if (rec == records.first) {
           raisons.add('Meilleur record du champ (${p.record})');
@@ -2072,14 +2092,15 @@ class IaPronosticEngine {
 
     // Cote
     if (p.cote.isNotEmpty) {
-      final c = double.tryParse(p.cote.replaceAll(',', '.')) ?? 99.0;
-      if (c <= 3.0) {
-        raisons.add('Grand favori du marché (×${p.cote})');
-      } else if (c <= 5.0) {
-        raisons.add('Favori (×${p.cote})');
-      }
-      else if (c >= 10.0 && rang <= 3) {
-        raisons.add('Outsider à surveiller (×${p.cote})');
+      final c = double.tryParse(p.cote.trim().replaceAll(',', '.'));
+      if (c != null && c.isFinite && c > 0) {
+        if (c <= 3.0) {
+          raisons.add('Grand favori du marché (×${p.cote})');
+        } else if (c <= 5.0) {
+          raisons.add('Favori (×${p.cote})');
+        } else if (c >= 10.0 && rang <= 3) {
+          raisons.add('Outsider à surveiller (×${p.cote})');
+        }
       }
     }
 

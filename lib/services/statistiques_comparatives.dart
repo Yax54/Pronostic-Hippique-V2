@@ -61,6 +61,7 @@ import '../data/connaissances/_core/identifiants.dart' show cleCourseIdentite;
 import '../models/zt_models.dart' show ZtPartant;
 import '../utils/intervalle_wilson.dart';
 import 'arrivee_officielle_service.dart';
+import 'recherche/probabilites_pari_ia.dart' show placesPayeesReglementaires;
 import 'chaine_financiere_officielle.dart' show identiteDepuisContenu;
 //   ★ AUCUN import du socle `gain_pmu_types.dart` — la garde architecturale
 //     B0/1 reste FERMÉE à neuf importateurs. L'issue d'un verdict est
@@ -116,6 +117,7 @@ class EtatPronostic {
     required this.instant,
     this.cotes = const <String, double>{},
     this.provenanceCotes,
+    this.scoresNormalisesConserves,
   });
 
   final String cleIdentite;
@@ -147,6 +149,11 @@ class EtatPronostic {
   ///    motif explicite : il ne reconstruit JAMAIS une probabilité depuis le
   ///    seul classement — ce serait « inventer un marché ».
   final Map<String, double> cotes;
+
+  /// Fourni par les lecteurs B et S. Une carte vide conserve le classement
+  /// mais indique que les scores normalisés historiques manquent.
+  /// Les états construits directement en mémoire gardent leur contrat.
+  final Map<String, double>? scoresNormalisesConserves;
 
   /// D'où viennent [cotes]. `null` s'il n'y en a pas.
   ///
@@ -805,6 +812,7 @@ class StatistiquesComparatives {
       cleIdentite: cleIdentite,
       reference: ReferenceTemporelle.iaPmuT10,
       classement: b.classement,
+      scoresNormalisesConserves: b.scoresNormalisesConserves,
       instant: l.instant!,
     );
   }
@@ -819,7 +827,7 @@ class StatistiquesComparatives {
   Future<EtatPronostic?> lireEtatB(String cleIdentite) async {
     final List<Map<String, Object?>> lignes =
         await _depot.requeteBruteParametree(
-      'SELECT p.id, p.instant_t0, s.numero, s.rang_initial '
+      'SELECT p.id, p.instant_t0, s.numero, s.rang_initial, s.score_normalise '
       'FROM c56_pronostic_initial p '
       'JOIN c56_score_normalise s ON s.id_pronostic_initial = p.id '
       'WHERE p.cle_identite = ? '
@@ -829,10 +837,13 @@ class StatistiquesComparatives {
     if (lignes.isEmpty) return null;
 
     final List<ZtPartant> classement = <ZtPartant>[];
+    final Map<String, double> notes = <String, double>{};
     for (final Map<String, Object?> l in lignes) {
-      final String? num = l['numero'] as String?;
-      if (num == null || num.isEmpty) continue;
-      classement.add(_partant(numero: num));
+      final String? numeroLu = l['numero'] as String?;
+      if (numeroLu == null || numeroLu.isEmpty) continue;
+      final Object? valeur = l['score_normalise'];
+      if (valeur is num && valeur.isFinite) notes[numeroLu] = valeur.toDouble();
+      classement.add(_partant(numero: numeroLu));
     }
     if (classement.isEmpty) return null;
 
@@ -840,6 +851,7 @@ class StatistiquesComparatives {
       cleIdentite: cleIdentite,
       reference: ReferenceTemporelle.iaInitialeT0,
       classement: classement,
+      scoresNormalisesConserves: Map<String, double>.unmodifiable(notes),
       instant: (lignes.first['instant_t0'] as String?) ?? '',
     );
   }
@@ -913,6 +925,7 @@ class StatistiquesComparatives {
       cleIdentite: cleIdentite,
       reference: ReferenceTemporelle.iaPmuT10,
       classement: classement,
+      scoresNormalisesConserves: lecture.scoresNormalises,
       instant: (e['instant_actualisation'] as String?) ?? '',
     );
   }
@@ -1040,9 +1053,9 @@ class StatistiquesComparatives {
       //     reconstruire une probabilité depuis le seul classement.
       LectureCotesReference? lectureCotes;
       if (reference == ReferenceTemporelle.pmuT0) {
-        lectureCotes = lireCotesInstantaneT0(entete.first['contenu']);
+        lectureCotes = lireCotesInstantaneT0(entete.first['contenu'], instantT0: instantT0);
       } else {
-        lectureCotes = await _cotesActualisationRetenue(idInitial);
+        lectureCotes = await _cotesActualisationRetenue(idInitial, acquisLe);
       }
 
       return EtatPronostic(
@@ -1070,7 +1083,7 @@ class StatistiquesComparatives {
   /// silencieux.
   ///
   /// ⚠️ Aucune ligne retenue ⇒ table VIDE. Jamais un repli sur `cotes_t0`.
-  Future<LectureCotesReference> _cotesActualisationRetenue(String idInitial) async {
+  Future<LectureCotesReference> _cotesActualisationRetenue(String idInitial, DateTime acquisLe) async {
     final List<Map<String, Object?>> lignes =
         await _depot.requeteBruteParametree(
       'SELECT a.instant_actualisation, a.contenu, '
@@ -1088,17 +1101,12 @@ class StatistiquesComparatives {
 
     //   La ligne retenue est choisie par la MÊME règle que `lireDernierEtatS` :
     //   la plus récente dont l'instant n'est PAS postérieur à la cible T−10.
-    //   Un verrou absent laisse le comportement antérieur (aucune borne).
+    //   Sans date de verrou prouvée, la probabilité est indisponible.
     Map<String, Object?>? retenue;
     for (final Map<String, Object?> ligne in lignes) {
-      final DateTime? cible =
-          DateTime.tryParse((ligne['cible_t10'] as String?) ?? '');
-      if (cible == null) {
-        retenue = ligne;
-        break;
-      }
-      final DateTime? instant =
-          DateTime.tryParse((ligne['instant_actualisation'] as String?) ?? '');
+      final DateTime? cible = _dateDepuis(ligne['cible_t10']);
+      if (cible == null || acquisLe.isAfter(cible)) continue;
+      final DateTime? instant = _dateDepuis(ligne['instant_actualisation']);
       if (instant != null && !instant.isAfter(cible)) {
         retenue = ligne;
         break;
@@ -1114,6 +1122,7 @@ class StatistiquesComparatives {
       contenuBrut: retenue['contenu'],
       instantActualisation: retenue['instant_actualisation'] as String?,
       instantReferenceAttendu: null,
+      idInitialAttendu: idInitial,
       cibleT10: retenue['cible_t10'] as String?,
     );
   }
@@ -1194,7 +1203,7 @@ class StatistiquesComparatives {
 
   /// Extrait le classement d'un contenu d'actualisation, tel que conservé.
   ///
-  /// ⚠️ AUCUN RECALCUL : on lit `numero` et `rang`, rien d'autre. Les scores
+  /// Le numéro, le rang et le score normalisé sont relus. Les scores
   ///    ne sont pas réinterprétés ici.
   ///
   /// ★ É10 renforcée / PC-13 (NA-17, E10-03) — UN SEUL DÉCODEUR.
@@ -1235,6 +1244,7 @@ class StatistiquesComparatives {
     final List<({String numero, int rang})> entrees =
         <({String numero, int rang})>[];
     final Set<String> numeros = <String>{};
+    final Map<String, double> notes = <String, double>{};
     for (final Object? o in scores) {
       if (o is! Map) {
         return const LectureClassement.illisible('score non objet');
@@ -1251,12 +1261,14 @@ class StatistiquesComparatives {
       if (!numeros.add(n)) {
         return LectureClassement.illisible('n° $n présent plusieurs fois');
       }
+      final Object? valeur = o['score_normalise'];
+      if (valeur is num && valeur.isFinite) notes[n] = valeur.toDouble();
       entrees.add((numero: n, rang: r));
     }
     entrees.sort((a, b) => a.rang.compareTo(b.rang));
     return LectureClassement.lisible(<String>[
       for (final ({String numero, int rang}) x in entrees) x.numero,
-    ]);
+    ], Map<String, double>.unmodifiable(notes));
   }
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -1301,6 +1313,80 @@ class StatistiquesComparatives {
   ({IdentiteCoursePmu? identite, MotifRapprochementIdentite motif})
       _resoudre(MotifRapprochementIdentite motif, [IdentiteCoursePmu? id]) =>
           (identite: id, motif: motif);
+
+  // L'arrivée postérieure à T0 ne doit jamais être recopiée dans T0.
+  static Map<String, int> rangsDepuisGroupes(List<List<int>>? groupes) {
+    final Map<String, int> rangs = <String, int>{};
+    for (final List<int> groupe in groupes ?? const <List<int>>[]) {
+      if (groupe.isEmpty) return const <String, int>{};
+      final int rang = rangs.length + 1;
+      for (final int n in groupe) {
+        if (n <= 0 || rangs.containsKey('$n')) return const <String, int>{};
+        rangs['$n'] = rang;
+      }
+    }
+    return Map<String, int>.unmodifiable(rangs);
+  }
+
+  // Pour les trois lecteurs du laboratoire uniquement. Le format historique
+  // plat ("3,7,1") de ces lecteurs garde son ordre. Lorsqu'un séparateur de
+  // groupes est explicite ("1-2-3,4"), la dernière place peut être partagée.
+  static Map<String, int> rangsDuLaboratoire(String texte) {
+    final bool groupes = texte.contains('-');
+    final List<List<int>> rangs = <List<int>>[];
+    for (final bloc in texte.split(groupes ? '-' : ',')) {
+      final List<int> ligne = <int>[];
+      for (final jeton in bloc.split(',')) {
+        final n = int.tryParse(jeton.trim());
+        if (n == null || n < 1) return const <String, int>{};
+        ligne.add(n);
+      }
+      rangs.add(ligne);
+    }
+    return rangsDepuisGroupes(rangs);
+  }
+
+  static int? placesDepuisBorne(int n) => placesPayeesReglementaires(
+    nbInscrits: null,
+    nbPartantsAnalyses: n,
+  );
+
+  Future<({Map<String, int> rangs, String source})> rangsPourBilan(
+      String cle, Map<String, Object?> ligne) async {
+    final Object? texte = ligne['arrivee_groupes'];
+    if (texte is String && texte.trim().isNotEmpty &&
+        ligne['arrivee_definitive'] == 1) {
+      final rangs = rangsDuLaboratoire(texte);
+      if (rangs.isNotEmpty) return (rangs: rangs, source: 'C56');
+    }
+    final IdentiteCoursePmu? id = await identitePmuPour(cle);
+    if (id == null) {
+      return (rangs: const <String, int>{}, source: 'identité non résolue');
+    }
+    final LectureArriveeOfficielle lu = lireArriveeOfficielle(id);
+    final rangs = rangsDepuisGroupes(lu.arrivee);
+    if (rangs.isEmpty) {
+      return (rangs: rangs, source: 'arrivée non confirmée ou illisible');
+    }
+    return (rangs: rangs, source: lu.concordance == ConcordanceL0L1.contradictoires
+        ? 'L0 retenue en désaccord avec L1' : lu.source!);
+  }
+
+  Future<({List<String> payes, String source})> placesPourComparaison(
+      String cle, Map<String, Object?> ligne) async {
+    final Object? n = ligne['nombre_partants'];
+    final int? k = placesDepuisBorne(n is int ? n : 0);
+    if (k == null) {
+      return (payes: const <String>[], source: 'effectif réglementaire inconnu');
+    }
+    final lu = await rangsPourBilan(cle, ligne);
+    if (lu.rangs.length < k) {
+      return (payes: const <String>[],
+          source: lu.rangs.isEmpty ? lu.source : 'arrivée incomplète');
+    }
+    return (payes: <String>[for (final e in lu.rangs.entries) if (e.value <= k) e.key],
+        source: lu.source);
+  }
 
   /// L'identité PMU authentique d'une course, retrouvée depuis sa clé
   /// d'identité canonique `ci_<16>`.
@@ -1517,9 +1603,14 @@ class StatistiquesComparatives {
     }
     final List<List<int>>? l0Brut =
         ArriveeOfficielleService.instance.arrivee(identite.courseKey);
-    final List<List<int>>? l1Brut = ResultatOfficielRepository.instance
-        .entreePourIdentite(identite)
-        ?.arriveeGroupes;
+    final EntreeResultatOfficiel? entree =
+        ResultatOfficielRepository.instance.entreePourIdentite(identite);
+    // Le chargement d'un shard ne garantit pas la confirmation du résultat.
+    // Les rapports financiers ne sont pas requis pour un rang sportif.
+    final List<List<int>>? l1Brut =
+        entree != null && entree.arriveeDefinitive == true
+            ? entree.arriveeGroupes
+            : null;
     final List<List<int>>? l0 =
         (l0Brut != null && l0Brut.isNotEmpty) ? l0Brut : null;
     final List<List<int>>? l1 =
@@ -2548,13 +2639,8 @@ class StatistiquesComparatives {
   //  6. UTILITAIRES
   // ═══════════════════════════════════════════════════════════════════════
 
-  /// Un partant minimal porteur du seul champ dont les indicateurs ont besoin.
-  ///
-  /// ⚠️ Ce n'est PAS une donnée fabriquée : `numero` est la valeur
-  ///    authentiquement conservée. Les autres champs de `ZtPartant` sont
-  ///    laissés à leurs valeurs par défaut parce qu'ils ne sont pas conservés
-  ///    dans `c56_score_normalise` et `c56_actualisation` — les remplir serait
-  ///    précisément le recalcul rétroactif interdit.
+  /// Les indicateurs de classement utilisent les numéros seuls. Les
+  /// scores normalisés sont relus séparément sur le même état B ou S.
   static ZtPartant _partant({required String numero}) => ZtPartant(
         numero: numero,
         nom: '',
@@ -2572,9 +2658,13 @@ class StatistiquesComparatives {
 /// Lecture du classement d'une actualisation : soit les numéros dans l'ordre
 /// des rangs conservés, soit le motif pour lequel le contenu est illisible.
 class LectureClassement {
-  const LectureClassement.lisible(this.numeros) : motifIllisible = null;
+  const LectureClassement.lisible(this.numeros,
+      [this.scoresNormalises = const <String, double>{}])
+      : motifIllisible = null;
+  final Map<String, double> scoresNormalises;
   const LectureClassement.illisible(String motif)
       : numeros = const <String>[],
+        scoresNormalises = const <String, double>{},
         motifIllisible = motif;
 
   final List<String> numeros;

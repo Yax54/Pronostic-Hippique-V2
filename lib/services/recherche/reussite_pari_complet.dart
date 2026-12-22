@@ -68,7 +68,7 @@ import 'raccordement_seuils_d4.dart'
     show
         MotifIndisponibiliteDecision,
         ProbabilitesDecisionnelles,
-        appliquerRecalage;
+        appliquerRecalage, placementCoherent;
 
 /// Libellé imposé quand aucune probabilité validée ne correspond à l'événement.
 ///
@@ -340,6 +340,13 @@ ReussitePari reussiteCompleteDuPari({
     );
   }
 
+  if (dependDesPlaces && (selection.length != 1 ||
+      selection.first != (probabilites.numeroPlace ?? probabilites.numeroGagnant))) {
+    return ReussitePari(typePari: typePari, numeros: selection,
+        probabilite: null, definitionEvenement: definition,
+        motifIndisponibilite: MotifReussiteIndisponible.recalageNonApplicable);
+  }
+
   // ── 3. La probabilité Harville EXACTE de l'événement complet ─────────────
   //
   //   ⚠️ `probabilitesPourPari` est le module du §9 : la convention de
@@ -421,7 +428,12 @@ ReussitePari reussiteCompleteDuPari({
 
   // ── 5. Application du recalage de l'événement, s'il existe ───────────────
   if (evenement != null) {
-    final double? recalifie = appliquerRecalage(probabilites.table, evenement, h);
+    final estimation = appliquerRecalage(probabilites.table, evenement, h);
+    final double? recalifie = evenement == 'simple_place_gp'
+        ? placementCoherent(placement: estimation, victoire: distribution[selection.first],
+            victoireCalibree: selection.first == probabilites.numeroGagnant
+                ? probabilites.probabiliteSimpleGagnant : null)
+        : estimation;
     if (recalifie != null) {
       return ReussitePari(
         typePari: typePari,
@@ -510,8 +522,12 @@ List<String> _selectionParDefaut(
         placesReglementaires: placesReglementaires,
       );
       if (!sp.exploitable) return (null, null);
-      final double? p = appliquerRecalage(
-          probabilites.table, 'simple_place_gp', sp.probabiliteReussitePari);
+      final double? p = placementCoherent(
+          victoire: distribution[selection.first],
+          victoireCalibree: selection.first == probabilites.numeroGagnant
+              ? probabilites.probabiliteSimpleGagnant : null,
+          placement: appliquerRecalage(
+              probabilites.table, 'simple_place_gp', sp.probabiliteReussitePari));
       return (
         'Paiement de la composante Placé uniquement (calibration SP/G+P)',
         p,

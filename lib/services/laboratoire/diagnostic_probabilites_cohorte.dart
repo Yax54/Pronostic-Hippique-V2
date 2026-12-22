@@ -758,6 +758,8 @@ MesureCourseProbabilites construireMesureCourse({
   required Map<String, double> normalises,
   required int effectifConserve,
   required String? arriveeGroupes,
+  Map<String, int>? rangsOfficiels,
+  bool effectifEstBorne = false,
   Map<String, double>? cotes,
   Set<String>? cotesIllisibles,
   double beta = kArbA11Beta,
@@ -777,7 +779,9 @@ MesureCourseProbabilites construireMesureCourse({
     for (final String n in numeros) soft.probabilites[n] ?? 0.0,
   ];
 
-  int? places = placesPayeesSimplePlace(effectifConserve);
+  int? places = effectifEstBorne && effectifConserve < 8
+      ? null
+      : placesPayeesSimplePlace(effectifConserve);
   // Borne inférieure : dès 8 partants analysés, il y a au moins 8 inscrits.
   if (places == null && effectifConserve >= 8) places = 3;
 
@@ -857,21 +861,34 @@ MesureCourseProbabilites construireMesureCourse({
     };
   }
 
-  final List<String> arrivee = _lireArrivee(arriveeGroupes);
-  final String? gagnant = arrivee.isEmpty ? null : arrivee.first;
+  final List<String> arrivee =
+      rangsOfficiels?.keys.toList() ?? _lireArrivee(arriveeGroupes);
+  final List<String> premiers = rangsOfficiels == null
+      ? arrivee.take(1).toList()
+      : <String>[for (final e in rangsOfficiels.entries) if (e.value == 1) e.key];
+  final String? gagnant = premiers.length == 1 ? premiers.single : null;
 
   String? motif;
   if (bruts.isEmpty) {
     motif = kMotifSansBruts;
   } else if (arrivee.isEmpty) {
     motif = kMotifSansArrivee;
+  } else if (gagnant == null) {
+    motif = 'gagnant_non_unique';
   } else if (!soft.probabilites.containsKey(gagnant)) {
     motif = kMotifGagnantHorsDistribution;
   }
 
   final List<String> payes = places == null
       ? const <String>[]
-      : arrivee.take(places).toList(growable: false);
+      : rangsOfficiels == null
+          ? arrivee.take(places).toList(growable: false)
+          : rangsOfficiels.length < places
+              ? const <String>[]
+              : <String>[
+                  for (final e in rangsOfficiels.entries)
+                    if (e.value <= places) e.key,
+                ];
 
   return MesureCourseProbabilites(
     cleIdentite: cleIdentite,

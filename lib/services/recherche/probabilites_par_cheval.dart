@@ -57,7 +57,7 @@ import 'probabilites_pari_ia.dart'
         placesPayeesReglementaires,
         probabilitesPourPari;
 import 'raccordement_seuils_d4.dart'
-    show ProbabilitesDecisionnelles, appliquerRecalage;
+    show ProbabilitesDecisionnelles, appliquerRecalage, placementCoherent, kMotifPlacementIncoherent;
 
 /// La clé d'événement de la table §8.4 employée pour le PLACEMENT.
 ///
@@ -371,7 +371,11 @@ DistributionParCheval probabilitesParCheval({
   //     arbitraire, exactement ce que la consigne interdit.
   //  ⚠️ On ne présente JAMAIS une grandeur Harville brute comme une probabilité
   //     empiriquement calibrée : elle est publiée sous son propre nom.
-  final String numeroPremierIA = cles.first;
+  // Le premier de la sélection enregistrée peut différer du maximum du
+  // modèle, notamment à égalité. Ne jamais inventer un favori manquant.
+  final String? numeroPremierIA =
+      probabilites.numeroPlace ?? probabilites.numeroGagnant;
+  bool incoherent = false;
   final bool effectifSuffisantPourCalibration = cles.length >= 2;
 
   for (final String numero in cles) {
@@ -398,11 +402,16 @@ DistributionParCheval probabilitesParCheval({
         hPlacementHarville = calcul.probabiliteReussitePari;
         //   ★★ G.68 — LE RECALAGE N'EST APPLIQUÉ QUE DANS SON DOMAINE.
         if (numero == numeroPremierIA && effectifSuffisantPourCalibration) {
-          pPlacement = appliquerRecalage(
+          final estimation = appliquerRecalage(
             probabilites.table,
             kEvenementPlacement,
             calcul.probabiliteReussitePari,
           );
+          pPlacement = placementCoherent(placement: estimation,
+              victoire: pVictoire,
+              victoireCalibree: numero == probabilites.numeroGagnant
+                  ? probabilites.probabiliteSimpleGagnant : null);
+          incoherent = estimation != null && pPlacement == null;
         }
       }
     }
@@ -427,7 +436,7 @@ DistributionParCheval probabilitesParCheval({
             '$nbPartants partant(s) analysé(s) < 8) : aucune place payée '
             'ne peut être établie',
     // ★★ G.68 — le motif de la non-calibration est nommé, jamais tu.
-    motifPlacementNonCalibre: (places != null && effectifSuffisantPourCalibration)
+    motifPlacementNonCalibre: incoherent ? kMotifPlacementIncoherent : (places != null && effectifSuffisantPourCalibration)
         ? 'seul le 1er cheval du classement IA est calibré au Placé : le '
             'recalage simple_place_gp a été ajusté sur « le 1er IA est payé '
             'au Placé » (g42, exact) et sur ce seul événement. Aux autres '

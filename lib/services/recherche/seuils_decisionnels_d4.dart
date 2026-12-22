@@ -102,25 +102,10 @@ const bool kD4QuarteAEffetDecisionnel = false;
 ///      de la consigne ne le mentionne pas. Il est désormais PUBLIÉ comme
 ///      observation d'exploitation, sans effet bloquant.
 ///
-/// Validation chronologique réalisée (coupe jour 48, même frontière que
-/// §8.2 / g45), grandeur décisionnelle = score brut V6 (Σw = 1), β = 0,0871 :
-///
-///     bloc ÉVALUATION    décisions   réussite   rendement
-///     Simple Gagnant       248        29,0 %      78,8 %
-///     Gagnant+Placé        246        56,9 %      85,3 %
-///     Simple Placé          21        76,2 %      98,8 %
-///     Couplé Gagnant         9        22,2 %      non mesurable (pas de rapport)
-///     Couplé Placé           0      — (aucune décision)
-///     Tiercé               469        41,8 %      non mesurable (pas de rapport)
-///
-/// Scripts et journaux, ARCHIVÉS :
-///     `outils/validation_d4_20261216/valid_d4_ordre_arrivee.py`
-///     `outils/validation_d4_20261216/valid_d4_ordre.log`
-///
-/// ⚠️ La réussite suit les seuils : décider au-dessus de 30 % produit ~29 %,
-///    au-dessus de 40 % produit ~42 %, au-dessus de 50 % produit ~76 %. La
-///    calibration est juste. Les rendements sous 100 % informent l'utilisateur,
-///    ils ne désactivent pas un mécanisme validé.
+/// Le journal historique valid_d4_ordre.log n'établit pas à lui seul la
+/// calibration. Il confond victoire et placement, et évalue le Couplé
+/// Placé à une profondeur incorrecte. Voir validation_d4_appariee.py.
+/// Les seuils restent ceux du dossier de décision, sans réoptimisation.
 ///
 /// ⚠️ Ce drapeau ne désactive AUCUNE protection : il choisit laquelle de deux
 ///    règles EXISTANTES s'applique. Il ne supprime ni le plancher d'effectif
@@ -150,6 +135,8 @@ class TableCalibrationDecisionnelle {
     this.dateMesure,
     this.dateRupture,
     this.nbCoursesAjustement,
+    this.gammaReestime,
+    this.gammaCourses,
     this.declencheurArme = false,
   });
 
@@ -162,6 +149,9 @@ class TableCalibrationDecisionnelle {
   final DateTime? dateMesure;
   final DateTime? dateRupture;
   final int? nbCoursesAjustement;
+  // null signifie que la provenance n'était pas transmise par la table.
+  final bool? gammaReestime;
+  final int? gammaCourses;
 
   /// L'écart prévu/observé du premier dépasse-t-il deux erreurs-types ?
   final bool declencheurArme;
@@ -194,6 +184,8 @@ class TableCalibrationDecisionnelle {
         'dateMesure': dateMesure?.toIso8601String(),
         'dateRupture': dateRupture?.toIso8601String(),
         'nbCoursesAjustement': nbCoursesAjustement,
+        if (gammaReestime != null) 'gammaReestime': gammaReestime,
+        if (gammaCourses != null) 'gammaCourses': gammaCourses,
         'declencheurArme': declencheurArme,
       };
 
@@ -218,6 +210,8 @@ class TableCalibrationDecisionnelle {
       dateRupture: _dateDepuisJson(json['dateRupture']),
       nbCoursesAjustement:
           json['nbCoursesAjustement'] is int ? json['nbCoursesAjustement'] as int : null,
+      gammaReestime: json['gammaReestime'] is bool ? json['gammaReestime'] as bool : null,
+      gammaCourses: json['gammaCourses'] is int ? json['gammaCourses'] as int : null,
       declencheurArme: json['declencheurArme'] == true,
     );
   }
@@ -239,6 +233,8 @@ class TableCalibrationDecisionnelle {
       dateMesure: objet.dateMesure,
       dateRupture: objet.dateRupture,
       nbCoursesAjustement: objet.nbCoursesAjustement,
+      gammaReestime: objet.gammaReestime,
+      gammaCourses: objet.gammaCourses,
       declencheurArme: objet.declencheurArme,
     );
   }
@@ -266,6 +262,7 @@ class VerdictSeuilD4 {
     this.probabilitePlace,
     this.cote,
     this.seuilApplique,
+    this.probabiliteBranche,
   });
 
   final String typePari;
@@ -283,6 +280,10 @@ class VerdictSeuilD4 {
 
   /// Le seuil effectivement comparé, ou `null` si la règle n'en a pas.
   final double? seuilApplique;
+
+  /// En Gagnant+Placé les deux probabilités sont conservées. Seule la
+  /// branche qui a tranché sait quelle valeur expliquer avec le seuil.
+  final double? probabiliteBranche;
 
   bool get abstention => !satisfait;
 
@@ -374,6 +375,7 @@ VerdictSeuilD4 verdictGagnantPlaceD4({
       probabilitePlace: probabilitePlace,
       cote: cote,
       seuilApplique: kD4GagnantPlaceProbaGagnant,
+      probabiliteBranche: probabiliteGagnant,
     );
   }
   // ② SINON P_SP ≥ 35 %.
@@ -387,6 +389,7 @@ VerdictSeuilD4 verdictGagnantPlaceD4({
       probabilitePlace: probabilitePlace,
       cote: coteConnue ? cote : null,
       seuilApplique: kD4GagnantPlaceProbaPlace,
+      probabiliteBranche: probabilitePlace,
     );
   }
   return VerdictSeuilD4(
@@ -399,6 +402,7 @@ VerdictSeuilD4 verdictGagnantPlaceD4({
     probabilitePlace: probabilitePlace,
     cote: coteConnue ? cote : null,
     seuilApplique: kD4GagnantPlaceProbaPlace,
+    probabiliteBranche: probabilitePlace,
   );
 }
 

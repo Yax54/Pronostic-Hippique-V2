@@ -69,18 +69,12 @@ class _IaTabCriteresMortsState extends State<IaTabCriteresMorts> {
 
     // Tentative lecture cache
     // ★ PC-15 / BL2-A18 — empreinte du CONTENU de la cohorte.
-    final String empreinte = IaAuditCacheService.empreinteCohorte(
-        svc.pronostics
-            .where((p) =>
-                p.resultatsReels &&
-                p.arriveeReelle != null &&
-                p.arriveeReelle!.isNotEmpty)
-            .toList());
-    final valide =
-        await _cache.isCacheValid(nbAvecResultat, empreinteCohorte: empreinte);
-    if (valide) {
-      final cached = await _cache.readCache();
-      final raw = cached?['auditCriteresVivants'];
+    // Les corrélations et les répartitions incluent aussi les courses
+    // en attente. L'identité commune doit couvrir tous les contributeurs.
+    final String empreinte = IaAuditCacheService.empreinteCohorte(svc.pronostics);
+    final cached = await _cache.lireCacheCompatible(nbAvecResultat, empreinte);
+    if (cached != null) {
+      final raw = cached['auditCriteresVivants'];
       if (raw is Map<String, dynamic>) {
         final rawResultats   = raw['resultats']          as List?;
         final nbPartants     = raw['nbPartants']         as int?;
@@ -191,17 +185,15 @@ class _IaTabCriteresMortsState extends State<IaTabCriteresMorts> {
     final nbAvecResultat = svc.pronostics
         .where((p) => p.resultatsReels && p.arriveeReelle != null && p.arriveeReelle!.isNotEmpty)
         .length;
-    final cacheActuel = await _cache.readCache();
+    final String identiteCalcul = IaAuditCacheService.empreinteCohorte(
+      IaMemoryService.instance.pronostics,
+    );
+    final cacheActuel = await _cache.lireCacheCompatible(
+      nbAvecResultat, identiteCalcul,
+    );
     await _cache.writeCache(
       nbPronosticsAvecResultat: nbAvecResultat,
-      empreinteCohorte: IaAuditCacheService.empreinteCohorte(
-        IaMemoryService.instance.pronostics
-            .where((p) =>
-                p.resultatsReels &&
-                p.arriveeReelle != null &&
-                p.arriveeReelle!.isNotEmpty)
-            .toList(),
-      ),
+      empreinteCohorte: identiteCalcul,
       auditUtiliteGlobal:   cacheActuel?['auditUtiliteGlobal'],
       auditCriteresVivants: {
         'resultats':          resultats.map((r) => r.toJson()).toList(),

@@ -175,8 +175,15 @@ void main() {
 
     test('L2-2.12.b — FRONTIÈRE : range immédiatement INFÉRIEUR à 1.0 '
         '⇒ sortie anticipée', () {
-      // `[MESURÉ]` : gains=909 ⇒ range = 0.9997183098591478
-      final cap = _capturer(_courseTrois(gainsTroisieme: '909'));
+      // ★ LOT 22/12/2026 — LA FRONTIÈRE A ÉTÉ RE-CALIBRÉE, PAS DÉPLACÉE.
+      //   Les poids initiaux ont changé (projection V6, Σ = 1) : l'échelle des
+      //   scores bruts a donc changé, et `gains=909` ne tombe plus près de 1,0
+      //   (mesuré : 0,4718819204347966). La limite `range <= 1.0` du code est
+      //   INCHANGÉE ; c'est le levier `gains` qui doit être re-cherché.
+      //   `[MESURÉ]` gains=808 ⇒ range = 0.9956189969613121 (immédiatement < 1)
+      //   `[MESURÉ]` gains=807 ⇒ range = 1.0008045125704967 (immédiatement > 1)
+      //   Les deux forment un encadrement de 0,0052 autour de la limite.
+      final cap = _capturer(_courseTrois(gainsTroisieme: '808'));
       final range = _rangeDesBruts(cap);
 
       expect(range, lessThan(1.0), reason: '★ préalable : $range doit être < 1');
@@ -187,12 +194,25 @@ void main() {
       final p = cap.instantane!.parametres;
       expect(p.normalisationEffectuee, equals(0));
       expect(p.motifSortie, equals(kMotifSortieRangeInexploitable));
+
+      // ── TÉMOIN HISTORIQUE CONSERVÉ (non-régression du levier) ────────────
+      //   `gains=909` était le cas de frontière avec les ANCIENS poids. Il ne
+      //   l'est plus, mais il reste un cas de sortie anticipée valide : on
+      //   exige qu'il continue de produire le même refus, à sa nouvelle
+      //   échelle. Sans cette ligne, une dérive du levier passerait inaperçue.
+      final hist = _capturer(_courseTrois(gainsTroisieme: '909'));
+      final rangeHist = _rangeDesBruts(hist);
+      expect(rangeHist, lessThan(1.0),
+          reason: '★ témoin historique : 909 doit rester sous la limite');
+      expect(rangeHist, closeTo(0.4718819204347966, 1e-9),
+          reason: '★ la valeur historique mesurée doit rester stable');
+      expect(hist.instantane!.parametres.normalisationEffectuee, equals(0));
     });
 
     test('L2-2.12.c — FRONTIÈRE : range immédiatement SUPÉRIEUR à 1.0 '
         '⇒ la normalisation EST appliquée', () {
-      // `[MESURÉ]` : gains=908 ⇒ range = 1.0107042253521143
-      final cap = _capturer(_courseTrois(gainsTroisieme: '908'));
+      // `[MESURÉ]` : gains=807 ⇒ range = 1.0008045125704967 (nouvelle échelle)
+      final cap = _capturer(_courseTrois(gainsTroisieme: '807'));
       final range = _rangeDesBruts(cap);
 
       expect(range, greaterThan(1.0),
@@ -225,10 +245,12 @@ void main() {
         'DIFFÉRENTES (contre-épreuve de discrimination)', () {
       // Sans cette contre-épreuve, on pourrait croire que le test « passe »
       // parce que les deux courses sont identiques. Elles ne le sont pas :
-      // un seul chiffre de gains les sépare (908 contre 909), et l'issue
-      // change de nature.
-      final sous = _capturer(_courseTrois(gainsTroisieme: '909'));
-      final sur = _capturer(_courseTrois(gainsTroisieme: '908'));
+      // un seul chiffre de gains les sépare (807 contre 808 — `[MESURÉ]` :
+      // 1.0008045125704967 contre 0.9956189969613121), et l'issue change de
+      // nature. Le couple historique (908/909) ne sépare plus : les deux
+      // valeurs sont du même côté de la limite depuis la nouvelle échelle.
+      final sous = _capturer(_courseTrois(gainsTroisieme: '808'));
+      final sur = _capturer(_courseTrois(gainsTroisieme: '807'));
 
       expect(sous.instantane!.parametres.normalisationEffectuee,
           isNot(equals(sur.instantane!.parametres.normalisationEffectuee)),

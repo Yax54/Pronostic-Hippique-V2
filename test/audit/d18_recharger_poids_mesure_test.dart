@@ -1,7 +1,7 @@
 // MESURE D18 + MESURE §11 — `IaMemoryService` : recharger(), poids, projection JSON.
 //
 // OBJET 1 (D18, rapport n°19 §4.5) :
-//   `recharger()` affecte `_poids = IaPoidsAdaptatifs.effectif()` AVANT `_load()`.
+//   `recharger()` affecte `_poids = IaMemoryService.poidsInitiauxV6()` AVANT `_load()`.
 //   Question : `_load()` restitue-t-il les poids appris, ou les poids par défaut
 //   survivent-ils — auquel cas le prochain `_save()` écraserait le disque ?
 //
@@ -142,9 +142,9 @@ void main() {
     await svc.recharger();
 
     final obtenu = svc.poids.toJson();
-    // `recharger()` pose `IaPoidsAdaptatifs.effectif()`, PAS `defaut()`.
+    // `recharger()` pose `IaMemoryService.poidsInitiauxV6()`, PAS `defaut()`.
     // `effectif()` = defaut() puis clamp() = normaliser() = projeter() -> SOMME 1,00.
-    final effectif = IaPoidsAdaptatifs.effectif().toJson();
+    final effectif = IaMemoryService.poidsInitiauxV6().toJson();
     final defaut = IaPoidsAdaptatifs.defaut().toJson();
     final blob = await blobSurDisque();
 
@@ -175,7 +175,7 @@ void main() {
     await svc.recharger();
 
     final obtenu = svc.poids.toJson();
-    final effectif = IaPoidsAdaptatifs.effectif().toJson();
+    final effectif = IaMemoryService.poidsInitiauxV6().toJson();
     final blob = await blobSurDisque();
 
     print('=== H3 : blob corrompu, apres recharger() SEUL ===');

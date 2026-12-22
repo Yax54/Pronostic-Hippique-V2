@@ -28,12 +28,15 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
+import 'package:pronostic_hippique/services/ia_pronostic_engine.dart';
 
 // ─── Référentiel recopié de la production — OPPOSÉ, jamais utilisé pour agir ──
 
@@ -172,6 +175,54 @@ Map<String, dynamic> tableHistorique09() {
     'correlations': <String, double>{'forme|cote': 0.4125},
   };
 }
+
+/// Course minimale mais RÉELLE pour E-8 : dix partants aux qualités distinctes,
+/// de sorte que le classement dépende effectivement des pondérations.
+///
+/// ⚠️ Elle n'est pas décorative : si tous les partants étaient équivalents, les
+///    trois classements de E-8 seraient identiques et la contre-épreuve ne
+///    pourrait rien départager. Les qualités sont donc étalées.
+ZtCourse _coursePourRepli() => ZtCourse(
+      numCourse: 1,
+      anchor: 'R1C1',
+      nom: 'PRIX_REPLI_E8',
+      heure: '14:00',
+      distance: '2700',
+      prix: '48000',
+      type: 'Trot Attelé',
+      piste: 'Sable',
+      categorie: 'D',
+      isQuinte: false,
+      pronosticZt: const <int>[1, 2, 3, 4, 5],
+      partants: List<ZtPartant>.generate(
+        10,
+        (int i) => ZtPartant(
+          numero: '${i + 1}',
+          nom: 'CHEVAL_${i + 1}',
+          driver: 'D${i + 1}',
+          entraineur: 'E${i + 1}',
+          proprietaire: 'P${i + 1}',
+          gains: '${10000 + (i + 1) * 370}',
+          record: '1\'1${(i + 1) % 10}"${i % 10}',
+          musique: '${(i % 5) + 1}a${(i % 4) + 1}a${(i % 3) + 1}a',
+          cote: '${4.0 + i + 1}',
+          ageSexe: '6 M',
+          poids: 56.0,
+          placeDepartInt: i + 1,
+          joursRepos: 20 + i,
+          hippodromeActuel: 'VINCENNES',
+          statsJockeyCsv: 'J${i + 1}|14|${30 + i}|${8 + i}',
+          statsHippodromeCsv: 'V|18|${40 + i}|${10 + i}',
+          statsEntraineurCsv: 'E${i + 1}|11|${25 + i}|${5 + i}',
+          eloRating: 1500.0 + (i + 1) * 7,
+          eloNbCourses: 16,
+          eloVariationMois: 2.0 - i * 0.4,
+          statsTerrainCsv: 'bon|5|${2 + (i % 3)}|3',
+          gainsDernierAn: 20000 + (i + 1) * 410,
+        ),
+      ),
+      dateStr: '16122026',
+    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -345,16 +396,16 @@ void main() {
     //    `_instance` est un `static final` initialisé paresseusement : le
     //    PREMIER accès à `IaMemoryService.instance` dans cet isolate construit
     //    le singleton et exécute `IaPoidsAdaptatifs _poids =
-    //    IaPoidsAdaptatifs.effectif();`. C'est le seul instant où ce chemin est
+    //    IaMemoryService.poidsInitiauxV6();`. C'est le seul instant où ce chemin est
     //    observable, donc on le capture ici, avant `recharger()`.
     final champ = lire19(IaMemoryService.instance.poids);
     // ignore: avoid_print
     print('[E-6] initialiseur de champ : Σ = ${f12(somme19(champ))} · '
         'forme = ${f12(champ['forme']!)}');
     verifierContraintes(champ, contexte: 'initialiseur de champ');
-    expect((champ['forme']! - 0.21126760563380267).abs(), lessThan(1e-12),
+    expect((champ['forme']! - 0.06481894511466915).abs(), lessThan(1e-12),
         reason: 'l\'initialiseur de champ doit poser la table PROJETÉE : '
-            'forme = 0,21126760563380267 et non la valeur brute 0,25');
+            'forme = 0,06481894511466915 et non la valeur brute 0,25');
 
     // ── CAS VIERGE : aucune clé `ia_poids_v3` sur le disque simulé ────────
     SharedPreferences.setMockInitialValues(<String, Object>{
@@ -373,19 +424,19 @@ void main() {
     expect(mem.poids.nbMisesAJour, 0,
         reason: 'aucune mise à jour ne doit avoir eu lieu à l\'initialisation');
 
-    // Les poids SERVIS sont bien ceux de `effectif()`, et non ceux de
+    // Les poids SERVIS sont bien ceux de `poidsInitiauxV6()`, et non ceux de
     // `defaut()` : c'est la vérification « dès le premier pronostic ».
-    final attendu = lire19(IaPoidsAdaptatifs.effectif());
+    final attendu = lire19(IaMemoryService.poidsInitiauxV6());
     var ecart = 0.0;
     for (final k in kCles) {
       final d = (vierge[k]! - attendu[k]!).abs();
       if (d > ecart) ecart = d;
     }
     // ignore: avoid_print
-    print('[E-6] vierge vs effectif() : écart max = '
+    print('[E-6] vierge vs poidsInitiauxV6() : écart max = '
         '${ecart.toStringAsExponential(6)}');
     expect(ecart, lessThanOrEqualTo(1e-15),
-        reason: 'le service doit servir EXACTEMENT effectif() sur une '
+        reason: 'le service doit servir EXACTEMENT poidsInitiauxV6() sur une '
             'installation vierge — c\'est le chemin de production');
 
     // ── CAS BLOB HISTORIQUE : la table du fichier est servie TELLE QUELLE ──
@@ -424,9 +475,9 @@ void main() {
   //    `recharger` (l.2308), `resetPoids` (l.6698).
   // ═════════════════════════════════════════════════════════════════════════
   test(
-      'E-7 — les 4 chemins d\'initialisation donnent effectif() à l\'identique',
+      'E-7 — les 4 chemins d\'initialisation donnent poidsInitiauxV6() à l\'identique',
       () async {
-    final reference = lire19(IaPoidsAdaptatifs.effectif());
+    final reference = lire19(IaMemoryService.poidsInitiauxV6());
     final mem = IaMemoryService.instance;
 
     // ── Chemin 3 — repli de `recharger()` (l.2308) ────────────────────────
@@ -481,14 +532,105 @@ void main() {
       }
       // ignore: avoid_print
       print('[E-7] ${e.$1.padRight(16)} Σ = ${f12(somme19(e.$2))} · '
-          'écart à effectif() = ${ecart.toStringAsExponential(6)} '
+          'écart à poidsInitiauxV6() = ${ecart.toStringAsExponential(6)} '
           '(pire="$pire")');
       verifierContraintes(e.$2, contexte: 'chemin ${e.$1}');
       expect(ecart, lessThanOrEqualTo(1e-15),
-          reason: 'le chemin ${e.$1} doit produire EXACTEMENT effectif()');
-      expect((e.$2['forme']! - 0.21126760563380267).abs(), lessThan(1e-12),
+          reason: 'le chemin ${e.$1} doit produire EXACTEMENT poidsInitiauxV6()');
+      expect((e.$2['forme']! - 0.06481894511466915).abs(), lessThan(1e-12),
           reason: 'le chemin ${e.$1} doit servir la table projetée, pas la '
               'table brute (forme brute = 0,25)');
     }
   }, timeout: const Timeout(Duration(minutes: 5)));
+
+  // ═════════════════════════════════════════════════════════════════════════
+  //  E-8 — LE REPLI DU MOTEUR DE PRONOSTIC SERT LA SOURCE CANONIQUE
+  //
+  //  ⛔ LE DÉFAUT QUE CETTE ÉPREUVE FERME.
+  //  `[MESURÉ]` — `ia_pronostic_engine.dart` portait, dans
+  //  `_calculerScoreBrutEtCriteres`, le repli `poids ?? IaPoidsAdaptatifs.defaut()`.
+  //  `defaut()` est la table BRUTE HISTORIQUE, Σ = 1,26. Les trois appelants
+  //  passaient bien `poids: poidsGlobaux`, donc le repli n'était jamais atteint
+  //  en production — mais il RESTAIT une valeur de calcul possible, non
+  //  canonique, qui aurait surévalué tout score de 26 % sans erreur ni trace si
+  //  un appelant l'avait omis.
+  //
+  //  CE QUI EST VÉRIFIÉ ICI, ET COMMENT.
+  //    (1) le repli n'est PLUS `defaut()` : la table brute n'est plus servie
+  //        comme poids de calcul par le moteur ;
+  //    (2) le repli sert EXACTEMENT `poidsInitiauxV6()`, la source canonique
+  //        unique, au bit près ;
+  //    (3) la contre-épreuve DISCRIMINANTE : un calcul complet sans poids
+  //        explicite donne le MÊME score qu'un calcul avec `poidsInitiauxV6()`,
+  //        et un score DIFFÉRENT de celui obtenu avec `defaut()` — donc le
+  //        changement de repli est bien observable, pas cosmétique ;
+  //    (4) `defaut()` reste INTACT : Σ = 1,26, `forme` = 0,25 — sa suppression
+  //        n'était ni demandée ni justifiée, c'est son emploi comme poids de
+  //        calcul qui disparaît.
+  test('E-8 — le repli du moteur sert poidsInitiauxV6(), pas la table brute',
+      () {
+    final source = File('lib/services/ia_pronostic_engine.dart')
+        .readAsStringSync();
+
+    // (1) L'ancien repli n'existe plus dans le code du moteur.
+    expect(source.contains('poids ?? IaPoidsAdaptatifs.defaut()'), isFalse,
+        reason: '★ E-8 : le repli `poids ?? IaPoidsAdaptatifs.defaut()` ne doit '
+            'plus exister dans le moteur');
+    expect(source.contains('poids ?? IaMemoryService.poidsInitiauxV6()'), isTrue,
+        reason: '★ E-8 : le repli doit appeler la source canonique unique');
+
+    // Témoin négatif : la chaîne cherchée est bien celle du défaut corrigé,
+    // sinon le garde serait vide (donc toujours vert).
+    const String violation = 'final w  = poids ?? IaPoidsAdaptatifs.defaut();';
+    expect(violation.contains('poids ?? IaPoidsAdaptatifs.defaut()'), isTrue);
+    expect(
+        violation.contains('poids ?? IaMemoryService.poidsInitiauxV6()'), isFalse,
+        reason: 'un retour à l\'ancien repli serait bien rejeté par ce garde');
+
+    // (2) Les valeurs : la source canonique n'est PAS la table brute.
+    final Map<String, double> canonique =
+        lire19(IaMemoryService.poidsInitiauxV6());
+    final Map<String, double> brute = lire19(IaPoidsAdaptatifs.defaut());
+    expect(somme19(canonique), closeTo(1.0, 1e-12),
+        reason: '★ E-8 : la source canonique somme à 1,00');
+    expect(somme19(brute), closeTo(1.26, 1e-12),
+        reason: '★ E-8 : la table brute reste à 1,26 — elle n\'est PAS modifiée');
+    expect((canonique['forme']! - brute['forme']!).abs(), greaterThan(0.1),
+        reason: '★ E-8 : les deux tables sont franchement distinctes '
+            '(canonique ${canonique['forme']} vs brute ${brute['forme']}) — '
+            'sinon ce changement de repli ne serait pas observable');
+
+    // (3) Contre-épreuve DISCRIMINANTE, par le moteur lui-même : le score sans
+    //     poids explicite doit coïncider avec la source canonique.
+    final ZtCourse c = _coursePourRepli();
+    final List<ZtPartant> sansPoids = IaPronosticEngine.analyserCourse(c);
+    final List<ZtPartant> avecCanonique = IaPronosticEngine.analyserCourse(
+        c, poidsOverride: IaMemoryService.poidsInitiauxV6());
+    final List<ZtPartant> avecBrute =
+        IaPronosticEngine.analyserCourse(c, poidsOverride: IaPoidsAdaptatifs.defaut());
+
+    expect(sansPoids.map((ZtPartant p) => p.numero).toList(),
+        equals(avecCanonique.map((ZtPartant p) => p.numero).toList()),
+        reason: '★ E-8 : le calcul sans poids explicite doit être IDENTIQUE au '
+            'calcul avec la source canonique');
+    expect(sansPoids.map((ZtPartant p) => p.numero).toList(),
+        isNot(equals(avecBrute.map((ZtPartant p) => p.numero).toList())),
+        reason: '★ E-8 : et il doit DIFFÉRER du calcul avec la table brute — '
+            'sinon les deux tables produiraient le même classement et ce '
+            'changement de repli ne serait pas démontré');
+
+    // ignore: avoid_print
+    print('[E-8] Σ canonique = ${f12(somme19(canonique))} · '
+        'Σ brute = ${f12(somme19(brute))} · '
+        'forme canonique = ${canonique['forme']} · forme brute = ${brute['forme']}');
+    // ignore: avoid_print
+    print('[E-8] ordre sans poids    = '
+        '${sansPoids.map((ZtPartant p) => p.numero).toList()}');
+    // ignore: avoid_print
+    print('[E-8] ordre poidsInitiauxV6 = '
+        '${avecCanonique.map((ZtPartant p) => p.numero).toList()}');
+    // ignore: avoid_print
+    print('[E-8] ordre defaut() brut   = '
+        '${avecBrute.map((ZtPartant p) => p.numero).toList()}');
+  });
 }

@@ -116,6 +116,69 @@ List<double> _hauteurs() => find
     .whereType<double>()
     .toList();
 
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★ LOT 22/12/2026 — LECTURE PAR CRITÈRE, PLUS PAR POSITION ABSOLUE.
+//
+//  L'écran n'affiche pas UNE série : il affiche les 3 critères les plus
+//  écartés de `defauts`, chacun avec une série de barres. `_hauteurs()` rend
+//  donc 3 × N barres, et l'ORDRE DES GROUPES dépend du tri de production
+//  `|poids - defauts|` — qui a changé depuis que les poids initiaux passent
+//  par la projection V6 (mesuré : `[cote, forme, gains]`, alors que
+//  `defauts['forme'] = 0.25` reste la plus grande valeur du référentiel).
+//
+//  Lire `b[0..2]` supposait implicitement que le premier groupe était `forme` :
+//  le test mesurait alors la série de `cote`, toutes barres au plancher du
+//  clamp (0.3380281690140845), et concluait à tort à une « saturation ».
+//  La cause n'était PAS l'affichage mais cette hypothèse de position.
+//
+//  Les séries sont donc désormais IDENTIFIÉES par le libellé de leur critère,
+//  tel que l'écran l'écrit (`init: NN%  →  actuel: X%`). Aucune valeur n'est
+//  recopiée : le libellé est construit depuis `defauts` de production.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Séries du graphe, indexées par le libellé du critère, dans l'ordre de
+/// construction. Parcours en profondeur (ordre du document) : chaque
+/// `init: …` ouvre une série, chaque `FractionallySizedBox` l'alimente.
+Map<String, List<double>> _seriesParCritere() {
+  final Map<String, List<double>> out = <String, List<double>>{};
+  String? cle;
+  int compteur = 0;
+  for (final Element e in find
+      .byElementPredicate((Element el) =>
+          el.widget is Text || el.widget is FractionallySizedBox)
+      .evaluate()) {
+    final Widget w = e.widget;
+    if (w is Text) {
+      final String? d = w.data;
+      if (d != null && d.startsWith('init: ')) {
+        cle = '#${compteur++}|$d';
+        out[cle] = <double>[];
+      }
+    } else if (w is FractionallySizedBox) {
+      final double? f = w.heightFactor;
+      if (cle != null && f != null) out[cle]!.add(f);
+    }
+  }
+  return out;
+}
+
+/// Série du critère `critere`, retrouvée par son libellé de production.
+///
+/// Échoue si le critère n'est pas suivi, ou si plusieurs séries portaient ce
+/// libellé (ambiguïté) — auquel cas le test ne doit pas deviner.
+List<double> _serieDe(String critere) {
+  final double d = IaPoidsAdaptatifs.defauts[critere]!;
+  final String attendu = 'init: ${(d * 100).toStringAsFixed(0)}%';
+  final Map<String, List<double>> toutes = _seriesParCritere();
+  final List<MapEntry<String, List<double>>> trouvees =
+      toutes.entries.where((e) => e.key.contains(attendu)).toList();
+  expect(trouvees.length, 1,
+      reason: '★ E8 : le critère `$critere` doit être suivi UNE fois '
+          '(libellé « $attendu »), mesuré ${trouvees.length} série(s) pour les '
+          'libellés ${toutes.keys.toList()}');
+  return trouvees.single.value;
+}
+
 /// Libellés de jour affichés sous les barres (`jj`).
 List<String> _jours() => _textes()
     .where((t) => RegExp(r'^\d{2}$').hasMatch(t))
@@ -434,11 +497,17 @@ void main() {
     ]);
     await _monter(tester);
 
-    final b = _hauteurs();
-    expect(b.length, greaterThanOrEqualTo(3),
-        reason: '★ E8-e : au moins 3 barres attendues, mesuré ${b.length}');
+    expect(_hauteurs().length, greaterThanOrEqualTo(3),
+        reason: '★ E8-e : au moins 3 barres attendues, mesuré '
+            '${_hauteurs().length}');
 
-    // `forme` porte le plus grand écart à `defauts` : il est en tête du tri.
+    // ★ La série de `forme` est identifiée par son LIBELLÉ, pas par sa
+    //   position : le tri de production la place en 2ᵉ position (mesuré
+    //   `[cote, forme, gains]`) et non en tête.
+    final b = _serieDe(critere);
+    expect(b.length, 3,
+        reason: '★ E8-e : 3 jours journalisés ⇒ 3 barres pour `$critere` '
+            '(mesuré ${b.length})');
     final h1 = b[0], h2 = b[1], h3 = b[2];
     expect(h2, greaterThan(h1),
         reason: '★ E8-e : valeur plus élevée ⇒ barre plus haute ($h1 → $h2)');
@@ -459,7 +528,9 @@ void main() {
       _entreeJour(2, _usineAvec(critere, haute)),
     ]);
     await _monter(tester);
-    final b2 = _hauteurs();
+    final b2 = _serieDe(critere);
+    expect(b2.length, 3,
+        reason: '★ E8-e : 3 jours journalisés ⇒ 3 barres (mesuré ${b2.length})');
     expect(b2[0], equals(b2[1]),
         reason: '★ E8-e : deux valeurs sous le plancher d\'affichage donnent la '
             'MÊME hauteur (mesuré ${b2[0]} et ${b2[1]})');
@@ -483,7 +554,9 @@ void main() {
       _entreeJour(2, plateau),
     ]);
     await _monter(tester);
-    final p = _hauteurs().sublist(0, 3);
+    final p = _serieDe(critere);
+    expect(p.length, 3,
+        reason: '★ E8-f : 3 jours journalisés ⇒ 3 barres (mesuré ${p.length})');
     expect(p[2], equals(p[0]),
         reason: '★ E8-f : un plateau doit produire des barres égales ($p)');
 
@@ -494,7 +567,9 @@ void main() {
       _entreeJour(2, _usineAvec(critere, defaut * 0.9)),
     ]);
     await _monter(tester);
-    final r = _hauteurs().sublist(0, 3);
+    final r = _serieDe(critere);
+    expect(r.length, 3,
+        reason: '★ E8-f : 3 jours journalisés ⇒ 3 barres (mesuré ${r.length})');
     expect(r[2], isNot(equals(r[1])),
         reason: '★ E8-f : la rupture du dernier jour doit être VISIBLE ($r) — '
             'sinon « détection de rupture » est sans support');
@@ -526,7 +601,9 @@ void main() {
       _entreeJour(2, recente),
     ]);
     await _monter(tester);
-    final a = _hauteurs().sublist(0, 3);
+    final a = _serieDe(critere);
+    expect(a.length, 3,
+        reason: '★ E8-g : 3 jours journalisés ⇒ 3 barres (mesuré ${a.length})');
 
     // Série B : le jour 0 porte DEUX entrées, l'ancienne (08 h) puis la
     // récente (20 h).
@@ -537,7 +614,9 @@ void main() {
       _entreeJour(2, recente),
     ]);
     await _monter(tester);
-    final b = _hauteurs().sublist(0, 3);
+    final b = _serieDe(critere);
+    expect(b.length, 3,
+        reason: '★ E8-g : 3 jours journalisés ⇒ 3 barres (mesuré ${b.length})');
 
     // Discriminant : les deux valeurs candidates sont-elles discernables ?
     expect((a[2] - a[0]).abs(), greaterThan(0.1),

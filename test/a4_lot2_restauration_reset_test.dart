@@ -385,7 +385,7 @@ const List<String> _clesToutes = <String>[
 // ───────────────────────────────────────────────────────────────────────────
 //  Valeurs d'usine, lues à la source et non recopiées à la main :
 //    • poids      → `IaPoidsAdaptatifs.defaut()`   (référence BRUTE, Σ = 1,26)
-//    • poids      → `IaPoidsAdaptatifs.effectif()` (table EFFECTIVE, Σ = 1,00)
+//    • poids      → `IaMemoryService.poidsInitiauxV6()` (table EFFECTIVE, Σ = 1,00)
 //    • seuils     → `SeuilsConfianceAdaptatifs()` (ia_memory_service.dart:7500)
 //    • calibration→ 50.0 puis `clamp(10, 90)`
 //  On les matérialise une fois pour que les assertions comparent des SNAPSHOTS.
@@ -405,7 +405,7 @@ Map<String, dynamic> get _poidsUsine => IaPoidsAdaptatifs.defaut().toJson();
 /// service après une initialisation ou un reset (cf. `IaPoidsAdaptatifs
 /// .effectif()` dans `ia_memory_models.dart`).
 Map<String, dynamic> get _poidsEffectifUsine =>
-    IaPoidsAdaptatifs.effectif().toJson();
+    IaMemoryService.poidsInitiauxV6().toJson();
 
 Map<String, dynamic> get _seuilsUsine => SeuilsConfianceAdaptatifs().toJson();
 
@@ -1418,7 +1418,7 @@ void main() {
     expect(IaMemoryService.instance.poids.nbMisesAJour, 0,
         reason: 'T7-A : `ia_poids_v3` absente → le champ garde la table posée '
             'par `recharger()` (ia_memory_service.dart:2311-2315), soit '
-            '`IaPoidsAdaptatifs.effectif()`');
+            '`IaMemoryService.poidsInitiauxV6()`');
     expect(_enc(IaMemoryService.instance.poids.toJson()),
         _enc(_poidsEffectifUsine),
         reason: 'T7-A : les poids reviennent aux valeurs d\'usine EFFECTIVES '
@@ -1696,7 +1696,7 @@ void main() {
 
     // ── ③ Poids, seuils et calibration reviennent aux VALEURS D'USINE ────
     expect(_enc(svc.poids.toJson()), _enc(_poidsEffectifUsine),
-        reason: 'T7-B : `_poids = IaPoidsAdaptatifs.effectif()` (étape 5 du '
+        reason: 'T7-B : `_poids = IaMemoryService.poidsInitiauxV6()` (étape 5 du '
             'reset) — valeurs d\'usine EFFECTIVES exactes en RAM');
     expect(_enc(svc.poids.toJson()), isNot(_enc(_poidsUsine)),
         reason: 'TÉMOIN : la table servie n\'est PAS la table brute');

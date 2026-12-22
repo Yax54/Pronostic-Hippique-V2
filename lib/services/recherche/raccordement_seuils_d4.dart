@@ -99,6 +99,7 @@ class ProbabilitesDecisionnelles {
     required this.tierce,
     this.motifIndisponibilite,
     this.coteGagnant,
+    this.motifPlacement,
     this.distributionVictoire = const <String, double>{},
     this.nbInscritsReglementaires,
     this.placesPayeesRetenues,
@@ -154,6 +155,7 @@ class ProbabilitesDecisionnelles {
   /// La cote du gagnant IA, quand elle est exploitable. `null` interdit le
   /// Simple Gagnant (D4 ne tranche pas sans cote).
   final double? coteGagnant;
+  final String? motifPlacement;
 
   /// ★ AFFICHAGE UNIFIÉ DES PROBABILITÉS (§5 de la consigne) — la distribution
   ///   de victoire QUI A PRODUIT ces probabilités, telle que
@@ -226,6 +228,8 @@ double? appliquerRecalage(
   double? h,
 ) {
   if (h == null || !h.isFinite || h <= 0.0 || h >= 1.0) return null;
+  if (!table.parametres.betaDecisionnelValide ||
+      !table.parametres.autorisePlatt(evenement)) return null;
   final Platt? p = table.parametres.platt[evenement];
   if (p == null || !p.estValide) return null;
   final double r = p.appliquer(h);
@@ -233,16 +237,42 @@ double? appliquerRecalage(
   return r;
 }
 
-/// Cote exploitable d'un partant, au sens du dépôt (`estimation_best_bet`) :
-/// présente, finie, strictement positive, et différente de la sentinelle 99,0
-/// qui signifie « absente ».
-///
-/// ⚠️ Rend `null` plutôt qu'un nombre : D4 interdit explicitement de décider
-///    un Simple Gagnant quand la cote nécessaire est inconnue.
+enum EtatCoteD4 { absente, invalide, horsDomaine, exploitable }
+
+({EtatCoteD4 etat, double? valeur}) qualifierCoteD4(String texte) {
+  final brut = texte.trim();
+  if (brut.isEmpty) return (etat: EtatCoteD4.absente, valeur: null);
+  final double? c = double.tryParse(brut.replaceAll(',', '.'));
+  if (c == null || !c.isFinite || c <= 0.0) {
+    return (etat: EtatCoteD4.invalide, valeur: null);
+  }
+  // 99 peut être un prix authentique ou une ancienne sentinelle.
+  // Le nombre seul ne permet pas de trancher. La règle D4 est inchangée.
+  return (etat: c >= 99.0 ? EtatCoteD4.horsDomaine : EtatCoteD4.exploitable,
+      valeur: c);
+}
+
 double? coteDecisionnelle(ZtPartant p) {
-  final double? c = double.tryParse(p.cote.replaceAll(',', '.').trim());
-  if (c == null || !c.isFinite || c <= 0.0 || c >= 99.0) return null;
-  return c;
+  final cote = qualifierCoteD4(p.cote);
+  return cote.etat == EtatCoteD4.exploitable ? cote.valeur : null;
+}
+
+const String kMotifPlacementIncoherent =
+    'Placement calibré indisponible. Estimation incompatible avec la victoire.';
+
+/// Gagner implique être placé. Ne pas corriger le nombre par écrêtage.
+double? placementCoherent({
+  required double? placement,
+  required double? victoire,
+  double? victoireCalibree,
+}) {
+  if (placement == null || !placement.isFinite || placement < 0 ||
+      placement > 1 || victoire == null) return null;
+  for (final v in [victoire, victoireCalibree]) {
+    if (v != null && (!v.isFinite || v < 0 || v > 1 ||
+        v > placement + 1e-12)) return null;
+  }
+  return placement;
 }
 
 /// Calcule les cinq probabilités décisionnelles d'une course avec la [table]
@@ -348,16 +378,15 @@ ProbabilitesDecisionnelles probabilitesDecisionnelles({
   //       0,0871 : les résultats sont STRICTEMENT inchangés.
   //     · Aucune formule n'est modifiée : c'est le même Softmax
   //       `probabilitesVictoireEchelle`, seule la provenance de β change.
-  //     · En cas de β inexploitable (non fini, ≤ 0, ≥ 1), on retombe sur la
-  //       valeur de référence `kS82BetaFige` — jamais sur un calcul
-  //       interrompu ni sur une probabilité inventée.
-  //     · Les règles de repli de la TABLE restent celles de
-  //       `servirTableDecisionnelle` (périmée / illisible ⇒ table livrée de
-  //       Fable), inchangées : la calibration valide applicable est conservée.
-  final double betaLue = table.parametres.beta;
-  final bool betaExploitable =
-      betaLue.isFinite && betaLue > 0.0 && betaLue < 1.0;
-  final double betaEmployee = betaExploitable ? betaLue : kS82BetaFige;
+  //     · Le repli sur la table complète se fait avant cet appel.
+  //       Un objet injecté invalide ne doit pas produire un couple hybride.
+  if (!table.parametres.betaDecisionnelValide) {
+    return ProbabilitesDecisionnelles.indisponible(
+      table: table,
+      motif: MotifIndisponibiliteDecision.distributionIndisponible,
+    );
+  }
+  final double betaEmployee = table.parametres.beta;
   final Map<String, double> distribution =
       probabilitesVictoireEchelle(bruts.scores, beta: betaEmployee);
   if (distribution.isEmpty) {
@@ -417,7 +446,11 @@ ProbabilitesDecisionnelles probabilitesDecisionnelles({
     nbPartants: nbPartants,
     placesReglementaires: placesReglementaires,
   );
-  final ProbabilitesPariIa sp = probabilitesPourPari(
+  // L'API historique déduit deux places de sept analysés si on lui
+  // transmet null. Ici une indétermination doit rester explicite.
+  final ProbabilitesPariIa? sp = placesReglementaires == null
+      ? null
+      : probabilitesPourPari(
     typePari: 'Simple Placé',
     numeros: top1,
     probabilitesVictoireBrutes: distribution,
@@ -451,8 +484,11 @@ ProbabilitesDecisionnelles probabilitesDecisionnelles({
   // celui du Gagnant à un Tiercé serait une faute d'échelle silencieuse.
   final double? pSg =
       appliquerRecalage(table, 'simple_gagnant', sg.probabiliteReussitePronostic);
-  final double? pSp = appliquerRecalage(
-      table, 'simple_place_gp', sp.probabiliteReussitePronostic);
+  final double? pSpEstime = appliquerRecalage(
+      table, 'simple_place_gp', sp?.probabiliteReussitePronostic);
+  final double? pSp = placementCoherent(placement: pSpEstime,
+      victoire: top1.isEmpty ? null : distribution[top1.first],
+      victoireCalibree: pSg);
   final double? pCg = appliquerRecalage(
       table, 'couple_gagnant', cg.probabiliteReussitePronostic);
   final double? pCp = appliquerRecalage(
@@ -468,6 +504,8 @@ ProbabilitesDecisionnelles probabilitesDecisionnelles({
   return ProbabilitesDecisionnelles(
     probabiliteSimpleGagnant: pSg,
     probabiliteSimplePlace: pSp,
+    motifPlacement: pSpEstime != null && pSp == null
+        ? kMotifPlacementIncoherent : null,
     probabiliteCoupleGagnant: pCg,
     probabiliteCouplePlace: pCp,
     probabiliteTierce: pT3,
@@ -640,6 +678,13 @@ TableServie servirTableDecisionnelle({
       //
       //   ⚠️ Rien n'est effacé : l'objet reste sur le disque pour diagnostic, et
       //      la persistance / le refus restent ceux du magasin.
+      if (!objet.parametres.betaDecisionnelValide) {
+        return TableServie(
+          table: livree,
+          etatRestauration: r.etat,
+          motif: 'β hors domaine, table complète livrée conservée',
+        );
+      }
       if (objet.estReestimee && !objet.plattSurBetaPublie) {
         return TableServie(
           table: livree,

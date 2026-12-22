@@ -309,7 +309,7 @@ class IaMemoryService extends ChangeNotifier {
   final Map<String, StatsParLabel> _statsLabels = {};
   // ★ Seuils de confiance adaptatifs (l'IA les ajuste elle-même après chaque analyse)
   SeuilsConfianceAdaptatifs _seuils = SeuilsConfianceAdaptatifs();
-  IaPoidsAdaptatifs _poids = IaPoidsAdaptatifs.effectif();
+  IaPoidsAdaptatifs _poids = poidsInitiauxV6();
   // ★★ BL1-A23 (27/11/2026) — D-3 : trace des anomalies rencontrées lors de la
   //    restauration des poids. Vide si aucune. N'influence AUCUNE décision :
   //    elle sert uniquement à rendre une récupération partielle observable
@@ -2614,7 +2614,12 @@ class IaMemoryService extends ChangeNotifier {
       //    part enrichie de 0,40. Aucune formule nouvelle, aucune valeur
       //    recopiée. Les seuils reprennent les constantes de classe
       //    (ia_memory_service.dart:5891).
-      _poids = IaPoidsAdaptatifs.effectif();
+      _revisionEtatV6++;
+      _poids = poidsInitiauxV6();
+      _thetaV6 = null;
+      _ecartTypeV6 = null;
+      _derniereReestimationV6 = null;
+      _derniereEstimationV6 = null;
       _seuils = SeuilsConfianceAdaptatifs();
 
       // ★ R21 §3 (D18) — LE TÉMOIN EN ATTENTE EST ABANDONNÉ PAR LE RESET.
@@ -2735,6 +2740,24 @@ class IaMemoryService extends ChangeNotifier {
   /// Utilisé après une restauration backup pour mettre à jour
   /// la RAM avec les données restaurées (poids IA, pronostics, journal…).
   Future<void> recharger() async {
+    _revisionEtatV6++;
+    // ★ LOT 22/12/2026 — ORDRE RÉTABLI, DÉFAUT MESURÉ.
+    //
+    //   `[MESURÉ]` Le patch V6 avait placé `await _finPublicationV6;` AVANT le
+    //   vidage synchrone de la RAM. Conséquence mesurée sur la suite :
+    //     · `a7_coherence_elo_test.dart` T-A7-8a — la garde « `recharger()` a
+    //       vidé la RAM » mesurait encore un pronostic en mémoire, car la
+    //       fonction rendait la main sur un `await` AVANT `_pronostics.clear()` ;
+    //     · `v6_d2_concurrence_test.dart` V6/D2-H1 — `recreerPronosticsManquants()`
+    //       s'attachait au chargement pendant cette fenêtre et ses créations
+    //       étaient écrasées : `Actual: Set:[]` (les 2 pronostics annoncés à
+    //       l'UI n'étaient pas en mémoire).
+    //   L'attente reste NÉCESSAIRE (elle protège la publication V6 en vol
+    //   d'une écriture concurrente), mais elle est déplacée APRÈS le vidage :
+    //   le vidage est purement synchrone et n'écrit rien, il peut donc précéder
+    //   l'attente sans affaiblir la protection. Aucune garde n'est retirée :
+    //   `_revisionEtatV6++` reste la première instruction, et `_load()` n'est
+    //   toujours atteint qu'une fois la publication précédente terminée.
     _loaded = false;
     _loadCompleter = null; // ★ v9.90 : forcer un nouveau cycle de chargement
     _pronostics.clear();
@@ -2750,13 +2773,17 @@ class IaMemoryService extends ChangeNotifier {
     // Si `_load()` trouve un blob `ia_poids_v3`, il ÉCRASE le champ via
     // `fromJson`, qui ne projette pas : les poids historiques sont restitués
     // tels quels. Ce repli ne sert donc QUE lorsqu'aucune table n'existe.
-    _poids = IaPoidsAdaptatifs.effectif();
+    _poids = poidsInitiauxV6();
     // ★ §4 — `_load()` relit θ V6 persisté juste après ; on remet d'abord à
     //   zéro pour qu'une restauration sans θ ne laisse pas traîner celui de la
     //   session précédente. Un θ absent est une information exacte.
     _thetaV6 = null;
     _ecartTypeV6 = null;
     _derniereEstimationV6 = null;
+    // L'attente de la publication V6 en vol est faite ICI, une fois la RAM
+    // vidée et avant le chargement : `_load()` ne démarre donc toujours pas
+    // pendant qu'une publication V6 est en cours.
+    await _finPublicationV6;
     await _load();
     notifyListeners();
   }
@@ -2815,7 +2842,11 @@ class IaMemoryService extends ChangeNotifier {
       // ★ §4 — lecture de θ V6 persisté. Fait AVANT toute estimation : sans
       //   cela, un redémarrage repartirait de l'a priori d'initialisation et
       //   l'apprentissage accumulé serait perdu à chaque lancement.
-      _decoderThetaV6(prefs.getString(_thetaV6Key));
+      final String? blobTheta = prefs.getString(_thetaV6Key);
+      _thetaV6 = null;
+      _ecartTypeV6 = null;
+      _poids = poidsInitiauxV6();
+      _decoderThetaV6(blobTheta);
       // ★ R21 §23 (D18) — la variable locale a été remplacée par le CHAMP
       //   `_blobPoidsFautif` (déclaré au niveau du service) : une locale
       //   serait perdue à la sortie de `_load()`, donc inutilisable par
@@ -3096,6 +3127,7 @@ class IaMemoryService extends ChangeNotifier {
       final String? drV6 = prefs.getString(_derniereReestimationV6Key);
       _derniereReestimationV6 =
           (drV6 == null || drV6.isEmpty) ? null : DateTime.tryParse(drV6);
+      _reconcilierEtatV6(blobTheta);
       // ★ R21 §3 (D18) — CALCUL DE L'ÉTAT D'INTÉGRITÉ.
       //
       //   Fait après la lecture de TOUTES les clés concernées (poids l.~2428,
@@ -3499,10 +3531,8 @@ class IaMemoryService extends ChangeNotifier {
         }
         await prefs.setString(_poidsKey, json.encode(_poids.toJson()));
         // ★ §4 — persistance de θ V6 (clé distincte, jamais mélangée aux poids)
-        final String? thetaBlob = _encoderThetaV6();
-        if (thetaBlob != null) {
-          await prefs.setString(_thetaV6Key, thetaBlob);
-        }
+        // θ, poids et cadence sont publiés ensemble par _publierEtatV6.
+        // Ne pas reconstruire cette version lors d'une sauvegarde ordinaire.
         // ★ Lot 4 : Compression des pronostics si activée
         // ★ C1-a / E1 : protéger la tranche excédentaire AVANT l'écriture
         //   tronquée (elle serait sinon détruite sur le disque sans archive).
@@ -4986,21 +5016,8 @@ class IaMemoryService extends ChangeNotifier {
   ///
   /// Appelée UNIQUEMENT après une estimation menée à son terme. Un échec ne
   /// l'écrit pas : la réestimation sera rejouée à la prochaine occasion.
-  Future<void> _poserDerniereReestimationV6(DateTime quand) async {
-    _derniereReestimationV6 = quand;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-          _derniereReestimationV6Key, quand.toIso8601String());
-    } catch (e) {
-      // Un échec d'écriture ne doit rien bloquer : au pire, la cadence sera
-      // rejouée une fois de plus au prochain démarrage. Elle n'est jamais
-      // avancée à tort.
-      if (kDebugMode) {
-        debugPrint('[V6] date de réestimation non persistée : $e');
-      }
-    }
-  }
+  // La date de cadence est dans le même enregistrement que θ.
+  // L'ancienne clé reste un miroir de compatibilité pour les sauvegardes.
 
   /// ★ §6.3 — force la cadence (tests UNIQUEMENT) : rend la réestimation due.
   @visibleForTesting
@@ -5025,6 +5042,27 @@ class IaMemoryService extends ChangeNotifier {
 
   /// Coefficients V6 persistés (19 valeurs, ordre [criteresV6]).
   /// `null` = installation neuve : le premier apprentissage les produira.
+  // Un seul a priori pour le classement, le calcul décisionnel et le reset.
+  // defaut() reste disponible pour la table historique (somme 1,26).
+  static Map<String, double> projectionV6(List<double>? theta) {
+    final cles = criteresV6;
+    final valeurs = theta ?? [for (final k in cles) kThetaInitialV6[k]!];
+    if (valeurs.length != cles.length || valeurs.any((v) => !v.isFinite)) {
+      throw ArgumentError('Vecteur V6 invalide');
+    }
+    final w = poidsPositifsNormalises(valeurs);
+    return IaPoidsAdaptatifs.projeter({
+      for (int i = 0; i < cles.length; i++) cles[i]: w[i],
+    });
+  }
+
+  static IaPoidsAdaptatifs poidsInitiauxV6() =>
+      IaPoidsAdaptatifs.depuisEtatV6(projectionV6(null));
+
+  // Ce compteur invalide un calcul démarré avant un reset ou une restauration.
+  int _revisionEtatV6 = 0;
+  bool _resetPoidsEnCours = false;
+  Future<void>? _finPublicationV6;
   List<double>? _thetaV6;
   List<double>? get thetaV6 => _thetaV6 == null ? null : List<double>.from(_thetaV6!);
 
@@ -5064,21 +5102,136 @@ class IaMemoryService extends ChangeNotifier {
   /// Sérialise θ V6. Rend `null` s'il n'y a rien à écrire — on n'écrit jamais
   /// un θ nul pour « faire propre » : un blob absent est une information
   /// exacte (« aucune estimation »), un blob vide serait un mensonge.
-  String? _encoderThetaV6() {
-    if (_thetaV6 == null || _thetaV6!.length != criteresV6.length) return null;
-    return json.encode(<String, dynamic>{
-      'version': 1,
-      'date': DateTime.now().toIso8601String(),
-      'criteres': criteresV6,
-      'theta': _thetaV6,
-      'ecartType': _ecartTypeV6,
-      'penalisation': 1e-2,
-      'echelle': 10.0,
-    });
+  // L'enveloppe conserve les champs V1 lus par l'ancienne application.
+  // Les 19 poids projetés sont confrontés à θ lors de la restauration.
+  void _reconcilierEtatV6(String? texte) {
+    final theta = _thetaV6;
+    if (theta == null || texte == null) {
+      if (texte != null && texte.isNotEmpty) {
+        _derniereReestimationV6 = null;
+        _derniereErreurEcriture = const FormatException('Vecteur V6 illisible');
+      }
+      // Ne pas confondre une table historique éditée avec le défaut d'usine.
+      // Seul le défaut reconnu sans apprentissage est migré en mémoire.
+      //
+      // ★ LOT 22/12/2026 — LIMITE DE LA MIGRATION, MESURÉE ET VOLONTAIRE.
+      //   La reconnaissance porte sur la SEULE `effectif()` (table d'usine
+      //   projetée, Σ = 1,00). Un blob VIERGE écrit depuis `defaut()`
+      //   (table brute, Σ = 1,26) n'est donc PAS migré ici, et c'est
+      //   nécessaire : `[MESURÉ]` un élargissement de cette reconnaissance à
+      //   `defaut()` a fait ÉCHOUER deux tests de non-régression —
+      //   `apprentissage_gel_degel_test.dart` E1 et E3, dont la garde
+      //   « au chargement, Σ doit valoir 1,26 telle qu'écrite (poids non
+      //   projetés) » est un contrôle anti-faux-négatif du harnais. En
+      //   migrant au chargement, on rendait invisible la table brute que le
+      //   harnais venait justement de semer. La frontière sauvegardé/nouveau
+      //   est du ressort du COORDONNATEUR de resynchronisation
+      //   (`_verifierPoidsIa`, qui reconnaît les trois états vierges
+      //   historiques), pas de `_load()`.
+      //   La comparaison reste EXACTE (1e-12) sur les 19 critères et exige
+      //   `nbMisesAJour == 0` : un poids réellement appris, une table
+      //   personnalisée ou un état ambigu ne peuvent pas correspondre.
+      if (_poids.nbMisesAJour == 0 && _blobPoidsFautif == null) {
+        final usine = IaPoidsAdaptatifs.effectif();
+        if (criteresV6.every((k) =>
+            (_poids.getPoids(k) - usine.getPoids(k)).abs() <= 1e-12)) {
+          _poids = IaPoidsAdaptatifs.depuisEtatV6(projectionV6(null), base: _poids);
+        }
+      }
+      return;
+    }
+    try {
+      final j = jsonDecode(texte) as Map<String, dynamic>;
+      final poids = projectionV6(theta);
+      int? compte;
+      DateTime? date;
+      if (j.containsKey('etatV6')) {
+        final Map<String, dynamic> etat = j['etatV6'] as Map<String, dynamic>;
+        final table = etat['poids'] as Map<String, dynamic>;
+        compte = etat['compteur'] as int;
+        date = DateTime.parse(etat['cadence'] as String);
+        if (etat['schema'] != 1 || compte < 1 ||
+            j['date'] != etat['cadence'] || table.length != poids.length ||
+            !poids.entries.every((e) => table[e.key] is num &&
+               ((table[e.key] as num).toDouble() - e.value).abs() <= 1e-12)) {
+          throw const FormatException('État V6 incohérent');
+        }
+      }
+      _poids = IaPoidsAdaptatifs.depuisEtatV6(poids, base: _poids, compteur: compte);
+      if (date != null) _derniereReestimationV6 = date;
+    } catch (e) {
+      _thetaV6 = null;
+      _ecartTypeV6 = null;
+      _derniereReestimationV6 = null;
+      _poids = IaPoidsAdaptatifs.depuisEtatV6(projectionV6(null), base: _poids);
+      _derniereErreurEcriture = e;
+      debugPrint('[V6] instantané refusé, repli sur la référence : $e');
+    }
   }
 
-  /// Relit θ V6 persisté. Toute anomalie rend `null` : on ne reconstitue pas un
-  /// θ partiel, on repart de l'a priori d'initialisation.
+  // Point de publication unique. La clé θ contient aussi les poids, le
+  // compteur et la date. Les miroirs peuvent être reconstruits après coupure.
+  Future<bool> _publierEtatV6(ResultatV6 estimation,
+      Map<String, double> poids, DateTime quand, int revision) async {
+    if (_resetEnCours || _resetPoidsEnCours || revision != _revisionEtatV6) {
+      return false;
+    }
+    final String date = quand.toIso8601String();
+    final String texte = jsonEncode({
+      'version': 1, 'date': date, 'criteres': criteresV6,
+      'theta': estimation.theta,
+      'ecartType': [for (final v in estimation.ecartType) v.isFinite ? v : null],
+      'penalisation': estimation.penalisation, 'echelle': 10.0,
+      'etatV6': {'schema': 1, 'poids': poids,
+        'compteur': _poids.nbMisesAJour + 1, 'cadence': date},
+    });
+    final fin = Completer<void>();
+    _finPublicationV6 = fin.future;
+    try {
+      final issue = await _ecrireProtege((prefs) async {
+        if (revision != _revisionEtatV6) throw StateError('Génération V6 expirée');
+        final avant = prefs.getString(_thetaV6Key);
+        try {
+          final ok = await prefs.setString(_thetaV6Key, texte);
+          await prefs.reload();
+          if (!ok || prefs.getString(_thetaV6Key) != texte) {
+            throw StateError('Instantané V6 non confirmé');
+          }
+        } catch (_) {
+          // Un refus peut avoir modifié le cache local. N'écraser aucune
+          // version que nous n'avons pas produite, notamment après restauration.
+          await prefs.reload();
+          if (revision == _revisionEtatV6 && prefs.getString(_thetaV6Key) == texte) {
+            final retour = avant == null ? await prefs.remove(_thetaV6Key)
+                : await prefs.setString(_thetaV6Key, avant);
+            await prefs.reload();
+            if (!retour || prefs.getString(_thetaV6Key) != avant) {
+              throw StateError('Récupération du précédent V6 non confirmée');
+            }
+          }
+          rethrow;
+        }
+        if (_resetEnCours || revision != _revisionEtatV6) {
+          throw StateError('Réinitialisation pendant la publication V6');
+        }
+        // Un défaut du miroir ne change pas la validité de l'instantané.
+        try {
+          if (!await prefs.setString(_derniereReestimationV6Key, date)) {
+            throw StateError('Date miroir V6 refusée');
+          }
+        } catch (e) {
+          _derniereErreurEcriture = e;
+          debugPrint('[V6] miroir de cadence à resynchroniser : $e');
+        }
+      });
+      return issue == ResultatEcriture.ecrite && !_resetEnCours &&
+          !_resetPoidsEnCours && revision == _revisionEtatV6;
+    } finally {
+      _finPublicationV6 = null;
+      fin.complete();
+    }
+  }
+
   void _decoderThetaV6(String? blob) {
     if (blob == null || blob.isEmpty) return;
     try {
@@ -5097,7 +5250,12 @@ class IaMemoryService extends ChangeNotifier {
       }
       final List<dynamic> th = j['theta'] as List<dynamic>? ?? const <dynamic>[];
       if (th.length != attendus.length) return;
-      _thetaV6 = <double>[for (final dynamic v in th) (v as num).toDouble()];
+      final valeurs = <double>[for (final dynamic v in th) (v as num).toDouble()];
+      if (valeurs.any((v) => !v.isFinite)) return;
+      if (j.containsKey('etatV6') &&
+          (j['version'] != 1 || j['echelle'] != 10 ||
+           valeurs.every((v) => v <= 0))) return;
+      _thetaV6 = valeurs;
       final List<dynamic> et =
           j['ecartType'] as List<dynamic>? ?? const <dynamic>[];
       if (et.length == attendus.length) {
@@ -5214,6 +5372,8 @@ class IaMemoryService extends ChangeNotifier {
   /// le verrou `_v6EnCours` et après la porte de cadence. Ne pas appeler
   /// directement : la cadence et la non-concurrence seraient contournées.
   Future<void> _apprendreV6Corps({double facteurAtypique = 1.0}) async {
+    if (_resetEnCours || _resetPoidsEnCours) return;
+    final int revision = _revisionEtatV6;
     final List<IaPronostic> avecResultat =
         pronosticsAvecResultat.where((IaPronostic p) => p.scoresCriteres.isNotEmpty).toList();
 
@@ -5469,6 +5629,13 @@ class IaMemoryService extends ChangeNotifier {
     // ── conversion θ → poids de production ──────────────────────────────────
     // 1) parties positives, somme 1 (échelle notes/10 → échelle poids)
     // 2) projection : bornes individuelles + budget base/enrichie
+    if (!res.converge || res.theta.length != criteres.length ||
+        res.theta.any((v) => !v.isFinite) || res.ecartType.length != criteres.length ||
+        res.theta.every((v) => v <= 0.0)) {
+      debugPrint('[V6] estimation sans convergence ou sans signal positif. '
+          'État validé conservé, cadence inchangée.');
+      return;
+    }
     final List<double> positifs = poidsPositifsNormalises(res.theta);
     final Map<String, double> brut = <String, double>{
       for (int i = 0; i < criteres.length; i++) criteres[i]: positifs[i],
@@ -5490,6 +5657,13 @@ class IaMemoryService extends ChangeNotifier {
       return;
     }
 
+    if (!somme.isFinite || projetes.values.any((v) => !v.isFinite) ||
+        !await _publierEtatV6(res, projetes, maintenant, revision) ||
+        revision != _revisionEtatV6 || _resetEnCours) {
+      debugPrint('[V6] publication annulée, état RAM et cadence conservés');
+      return;
+    }
+    _derniereReestimationV6 = maintenant;
     _ecrirePoidsDepuisMap(projetes);
     _thetaV6 = List<double>.from(res.theta);
     _ecartTypeV6 = <double?>[
@@ -5595,7 +5769,7 @@ class IaMemoryService extends ChangeNotifier {
     // ★ §6.3 — LA CADENCE N'EST ARMÉE QU'ICI : après θ écrit, journal écrit et
     //   `_save()` réussi. Une interruption avant cette ligne laisse la date
     //   inchangée → la réestimation est rejouée. C'est la reprise.
-    await _poserDerniereReestimationV6(maintenant);
+    // Cadence déjà confirmée dans la version V6 publiée.
     if (kDebugMode) {
       debugPrint('[V6] #${_poids.nbMisesAJour} — ${res.nbCourses} courses, '
           'convergence ${res.converge}, Σθ = '
@@ -8061,19 +8235,66 @@ class IaMemoryService extends ChangeNotifier {
   ///   différents et ne décrivent pas le même défaut.
   Future<void> resetPoids() async {
     await _load();
-    // Table EFFECTIVE d'usine (Σ = 1,00), projection existante réutilisée.
-    _poids = IaPoidsAdaptatifs.effectif();
-    // ★ §4 — θ V6 revient à l'a priori d'initialisation. Sans cela, le
-    //   prochain apprentissage repartirait du θ appris alors que les poids
-    //   affichés sont ceux d'usine : deux états incohérents.
-    _thetaV6 = null;
-    _ecartTypeV6 = null;
-    _derniereEstimationV6 = null;
-    // Raccordement du registre statique : sans lui, la confiance affichée
-    // resterait pondérée par l'ancienne calibration (BL1-A05).
-    IaCalibrationRegistry.update(_poids.calibrationScore);
-    await _save();
-    notifyListeners();
+    if (_resetEnCours || _resetPoidsEnCours) return;
+    _resetPoidsEnCours = true;
+    final revision = ++_revisionEtatV6;
+    try {
+      await _finPublicationV6;
+      final usine = poidsInitiauxV6();
+      final issue = await _ecrireProtege((prefs) async {
+        final defaut = jsonEncode(usine.toJson());
+        final cible = <String,String?>{
+          _poidsKey: defaut, _derniereReestimationV6Key: null, _thetaV6Key: null,
+        };
+        final avant = {for (final k in cible.keys) k: prefs.getString(k)};
+        final touches = <String>[];
+        Future<bool> appliquer(String cle, String? valeur) async =>
+            valeur == null ? prefs.remove(cle) : prefs.setString(cle, valeur);
+        try {
+          for (final k in cible.keys) {
+            if (_resetEnCours || revision != _revisionEtatV6) {
+              throw StateError('Reset V6 remplacé par une autre opération');
+            }
+            if (avant[k] == cible[k]) continue;
+            touches.add(k);
+            if (!await appliquer(k, cible[k])) {
+              throw StateError('Reset V6 non confirmé pour $k');
+            }
+          }
+          await prefs.reload();
+          if (cible.keys.any((k) => prefs.getString(k) != cible[k])) {
+            throw StateError('Relecture du reset V6 incohérente');
+          }
+        } catch (_) {
+          await prefs.reload();
+          for (final k in touches.reversed) {
+            if (_resetEnCours || revision != _revisionEtatV6) rethrow;
+            if (prefs.getString(k) == cible[k] && !await appliquer(k, avant[k])) {
+              throw StateError('Rétablissement V6 non confirmé pour $k');
+            }
+          }
+          await prefs.reload();
+          if (touches.any((k) => prefs.getString(k) != avant[k])) {
+            throw StateError('Rétablissement V6 incomplet après refus');
+          }
+          rethrow;
+        }
+      });
+      if (revision != _revisionEtatV6 || _resetEnCours) return;
+      if (issue != ResultatEcriture.ecrite) {
+        throw StateError('Réinitialisation V6 incomplète');
+      }
+      _poids = usine;
+      _thetaV6 = null;
+      _ecartTypeV6 = null;
+      _derniereEstimationV6 = null;
+      _derniereReestimationV6 = null;
+      IaCalibrationRegistry.update(_poids.calibrationScore);
+      await _save();
+      notifyListeners();
+    } finally {
+      _resetPoidsEnCours = false;
+    }
   }
 
   // ★ v10.37 v1 : Conservé pour compatibilité (ne plus appeler directement)

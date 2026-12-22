@@ -151,6 +151,20 @@ ArbitrageD4 arbitrerParD4({
     );
   }
 
+  // Le type reste dans le domaine D4 mais son événement n'est pas chiffrable.
+  // Garder le contrat existant de D4 indisponible, sans inventer un verdict.
+  if ((typePariHistorique == 'Simple Placé' ||
+          typePariHistorique == 'Gagnant+Placé') &&
+      probabilites.probabiliteSimplePlace == null &&
+      (probabilites.placesPayeesRetenues == null || probabilites.motifPlacement != null)) {
+    return ArbitrageD4(
+      typePari: typePariHistorique,
+      origine: OrigineArbitrageD4.d4Indisponible,
+      motif: probabilites.motifPlacement ?? 'Placement indisponible (effectif réglementaire indéterminé ou '
+          'insuffisant). Décision historique conservée.',
+    );
+  }
+
   // ── ③ Le verdict du type effectivement proposé. ────────────────────────
   final VerdictSeuilD4? verdict = verdictD4PourType(
     typePari: typePariHistorique,
@@ -202,4 +216,4 @@ ArbitrageD4 arbitrerParD4({
 /// ⚠️ Le Gagnant+Placé peut être satisfait par sa branche « sinon » (P_SP) :
 ///    publier systématiquement P_SG donnerait un chiffre qui n'a pas décidé.
 double? _probabiliteComparee(VerdictSeuilD4 v) =>
-    v.probabilitePlace ?? v.probabiliteGagnant;
+    v.probabiliteBranche ?? v.probabilitePlace ?? v.probabiliteGagnant;

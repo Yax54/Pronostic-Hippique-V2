@@ -632,6 +632,7 @@ Future<void> _installerDeclenchementRecalibration() async {
         //    · `!estReussie`   → le module validé a REFUSÉ, pour un motif de
         //                        fond (plancher 2 000, découpage impossible,
         //                        β non estimable…) ;
+        //    · echecEcriture   → armé mais non persisté, à retenter
         //    · sinon           → le calcul a abouti mais n'a RIEN persisté
         //                        (déclencheur statistique non armé). Ce n'est
         //                        pas une panne : le corpus a été examiné.
@@ -641,10 +642,8 @@ Future<void> _installerDeclenchementRecalibration() async {
           executee: bilan.persistee,
           empreinteUtilisee: bilan.empreinteCorpus,
           refusScientifique: refusScientifique,
-          // ⚠️ Aucune branche ci-dessus ne conclut à une panne : une exception
-          //    éventuelle remonte et devient un échec technique dans le
-          //    gestionnaire, qui refusera alors d'enregistrer l'empreinte.
-          echecTechnique: false,
+          // Une écriture refusée peut rendre false sans lever d’exception.
+          echecTechnique: bilan.echecEcriture,
         );
       },
     );

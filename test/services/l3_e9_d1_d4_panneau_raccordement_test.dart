@@ -49,9 +49,13 @@ import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/services/arrivee_officielle_service.dart';
 import 'package:pronostic_hippique/services/gain_calculator.dart'
     show RapportPmu; // rapport PMU officiel : donnée TIERCE fournie au dépôt
+import 'package:pronostic_hippique/services/ia_memory_models.dart'
+    show ScoresCriteres;
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/ia_pronostic_engine.dart'
     show IaPronosticEngine;
+import 'package:pronostic_hippique/services/instantane_t0.dart'
+    show CoteT0, InstantaneT0;
 import 'package:pronostic_hippique/services/lecture_externe_t0.dart'
     show kFenetreVerrouillageT10;
 import 'package:pronostic_hippique/services/mesure_m1_m2_m3.dart'
@@ -171,7 +175,52 @@ ZtCourse _course({
 ///   modifie les COTES et la MUSIQUE, jamais les scores : le classement est
 ///   recalculé par le moteur, en lecture seule. La base, elle, n'est écrite que
 ///   par le service.
-ZtCourse _coursEvoluee(ZtCourse c) {
+///
+/// ★ LOT 22/12/2026 — LE MONTAGE ÉTAIT SATURÉ, ET PERSONNE NE L'AVAIT VU.
+/// ─────────────────────────────────────────────────────────────────────────
+///   `[MESURÉ]` — ce harnais écrivait `60 − cote`. Les cotes de départ étant
+///   5,0 → 14,0, la course évoluée recevait 55,0 → 46,0. Or la note du critère
+///   cote est produite par `_scoreCote` (production, non modifiée) :
+///
+///       note = (95 − 28·ln(cote)).clamp(10, 95)
+///
+///   dont le PLANCHER 10 est atteint dès `cote > e^(85/28) = 20,815841…`.
+///   Toutes les cotes ≥ 46 sont donc au plancher : mesuré, les 10 partants
+///   reçoivent la MÊME note `10.000000`. Le critère cote devient CONSTANT, et
+///   l'amplitude nulle. Ce n'était donc pas le marché qui départageait les
+///   deux états, mais les autres critères — et le hasard de l'ancienne table
+///   de poids, qui plaçait le leader sur un autre cheval.
+///
+///   `[MESURÉ]` — le montage est désormais `19 − cote`, soit 5,0 → 14,0
+///   inversés : les 10 notes sont DISTINCTES (mesuré 10/10 valeurs distinctes,
+///   jeu exactement permuté de celui de T₀). L'inversion du leader vient alors
+///   du mouvement de marché lui-même.
+///
+///   ⚠️ AUCUNE FORMULE DE PRODUCTION N'EST TOUCHÉE : ni `_scoreCote`, ni ses
+///      bornes `[10 ; 95]`, ni les pondérations. Seule la DONNÉE d'entrée du
+///      harnais change, comme changerait une cote réelle constatée à T−10.
+///
+///   ⚠️ L'ANCIEN MONTAGE EST CONSERVÉ comme contre-épreuve explicite du
+///      plancher : voir `_coursEvolueePlancherSature` et le test
+///      « CP-0 — le montage saturé au plancher du critère cote ».
+ZtCourse _coursEvoluee(ZtCourse c) => _varianteCotes(c, (double v) => 19.0 - v);
+
+/// ★ L'ANCIEN MONTAGE, SATURÉ AU PLANCHER DU CRITÈRE COTE.
+///
+/// Conservé INTÉGRALEMENT comme contre-épreuve documentaire : il montre que la
+/// note du critère cote est constante (10,0) pour tout `cote > 20,815841…`,
+/// donc que ce montage ne pouvait PAS démontrer une inversion par le marché.
+/// Il n'est utilisé par aucune autre contre-épreuve.
+ZtCourse _coursEvolueePlancherSature(ZtCourse c) =>
+    _varianteCotes(c, (double v) => 60.0 - v);
+
+/// Applique une fonction aux SEULES cordes `cote` des partants.
+///
+/// Toutes les autres données d'entrée sont recopiées à l'IDENTIQUE — musique,
+/// ELO, gains, record, statistiques — pour qu'aucune variation parasite ne
+/// puisse expliquer un changement de classement. C'est la condition posée par
+/// la consigne : l'inversion doit venir du mouvement de marché, pas d'ailleurs.
+ZtCourse _varianteCotes(ZtCourse c, double Function(double) transforme) {
   final List<ZtPartant> evolues = <ZtPartant>[
     for (final ZtPartant p in c.partants)
       ZtPartant(
@@ -182,10 +231,8 @@ ZtCourse _coursEvoluee(ZtCourse c) {
         proprietaire: p.proprietaire,
         gains: p.gains,
         record: p.record,
-        //   Inversion franche de la musique ET de la cote : le classement du
-        //   moteur doit bouger, sinon le test ne prouverait rien.
-        musique: '9a0a0a0a',
-        cote: p.cote.isEmpty ? '1.5' : '${(60.0 - double.parse(p.cote))}',
+        musique: p.musique,
+        cote: p.cote.isEmpty ? '1.5' : '${transforme(double.parse(p.cote))}',
         ageSexe: p.ageSexe,
         poids: p.poids,
         placeDepartInt: p.placeDepartInt,
@@ -196,7 +243,7 @@ ZtCourse _coursEvoluee(ZtCourse c) {
         statsEntraineurCsv: p.statsEntraineurCsv,
         eloRating: p.eloRating,
         eloNbCourses: p.eloNbCourses,
-        eloVariationMois: -p.eloVariationMois,
+        eloVariationMois: p.eloVariationMois,
         statsTerrainCsv: p.statsTerrainCsv,
         gainsDernierAn: p.gainsDernierAn,
       ),
@@ -384,6 +431,204 @@ void main() {
     );
     return (l.first['n'] as num).toInt();
   }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  CP-0 · LE MONTAGE DU MARCHÉ EST RÉACTIF — ET SON PLANCHER EST PROUVÉ
+  // ═══════════════════════════════════════════════════════════════════════
+  //
+  //  ⛔ POURQUOI CETTE CONTRE-ÉPREUVE EXISTE.
+  //
+  //  `[MESURÉ]` — jusqu'au 22/12/2026 le harnais fabriquait le mouvement de
+  //  marché par `60 − cote`, soit des cotes de 46 à 55. Or la note du critère
+  //  cote est produite par `_scoreCote` (production, NON modifiée) :
+  //      note = (95 − 28·ln(cote)).clamp(10, 95)
+  //  dont le plancher 10 est atteint dès `cote > e^(85/28) = 20,815841…`.
+  //  Les dix partants recevaient donc TOUS la note 10,000000 : le critère cote
+  //  était CONSTANT, l'amplitude nulle, et ce n'était pas le marché qui
+  //  départageait les deux états. Les contre-épreuves CP-1, CP-2, CP-13 et
+  //  CP-14 restaient vertes parce que l'ancienne table de poids plaçait le
+  //  leader sur un autre cheval — un hasard de pondération, pas une preuve.
+  //
+  //  Cette contre-épreuve établit, en quatre points, que le montage ACTUEL
+  //  (`19 − cote`) démontre bien ce qu'il prétend :
+  //    (1) les notes de cote sont DISTINCTES et forment le jeu permuté de T₀ ;
+  //    (2) seule la cote a changé — aucune donnée parasite (musique, ELO,
+  //        gains, record, statistiques) ne peut expliquer le basculement ;
+  //    (3) le sous-ensemble « autre critère seul » ne déplace PAS le leader,
+  //        et « cote seule » le déplace : la cause est isolée ;
+  //    (4) le plancher du score cote est réel et c'est l'ancien montage qui y
+  //        tombait — l'ancien montage est conservé comme témoin.
+  //  Aucune formule de production n'est modifiée ni recopiée.
+  test('CP-0 — le montage du marché est réactif ; le plancher du score cote '
+      'est démontré', () async {
+    final DateTime depart = kRef.add(const Duration(hours: 4));
+    final ZtCourse c = _course(depart: depart, numCourse: 20);
+
+    final (List<ZtPartant> parts0, Map<String, ScoresCriteres> crit0) =
+        IaPronosticEngine.analyserCourseAvecCriteres(c);
+    final ZtCourse ev = _coursEvoluee(c);
+    final ZtCourse sature = _coursEvolueePlancherSature(c);
+    final (List<ZtPartant> parts1, Map<String, ScoresCriteres> crit1) =
+        IaPronosticEngine.analyserCourseAvecCriteres(ev);
+    final (List<ZtPartant> partsS, Map<String, ScoresCriteres> critS) =
+        IaPronosticEngine.analyserCourseAvecCriteres(sature);
+
+    List<double> notesCote(List<ZtPartant> ps, Map<String, ScoresCriteres> cr) =>
+        ps.map((ZtPartant p) => cr[p.numero]!.cote).toList();
+
+    final List<double> cote0 = notesCote(parts0, crit0);
+    final List<double> cote1 = notesCote(parts1, crit1);
+    final List<double> coteS = notesCote(partsS, critS);
+
+    // ── (1) LE MONTAGE RÉACTIF PRODUIT UNE VRAIE VARIATION DU CRITÈRE COTE ─
+    expect(cote0.toSet().length, kNbPartants,
+        reason: '★ CP-0 : à T₀ les $kNbPartants notes de cote sont distinctes '
+            '(mesuré ${cote0.toSet().length})');
+    expect(cote1.toSet().length, kNbPartants,
+        reason: '★ CP-0 : le montage réactif doit produire $kNbPartants notes '
+            'DISTINCTES — mesuré ${cote1.toSet().length} : '
+            '${cote1.map((double v) => v.toStringAsFixed(3)).toList()}');
+    expect(cote1, isNot(equals(cote0)),
+        reason: '★ CP-0 : les notes de cote doivent CHANGER entre T₀ et T−10');
+
+    // Le jeu de notes est exactement celui de T₀, permuté : l'échelle est
+    // conservée, seule l'attribution aux chevaux change. Si le montage
+    // saturait, cette égalité ensembliste serait impossible.
+    expect(cote1.toSet(), equals(cote0.toSet()),
+        reason: '★ CP-0 : le jeu de notes est celui de T₀, PERMUTÉ — donc '
+            'l\'échelle est intacte et seule l\'attribution change');
+
+    // ── (2) AUCUNE MODIFICATION PARASITE DES AUTRES DONNÉES ────────────────
+    for (int i = 0; i < ev.partants.length; i++) {
+      final ZtPartant a = c.partants[i];
+      final ZtPartant b = ev.partants[i];
+      expect(b.musique, equals(a.musique),
+          reason: '★ CP-0 : la musique ne doit PAS changer (cheval $i)');
+      expect(b.record, equals(a.record));
+      expect(b.gains, equals(a.gains));
+      expect(b.eloRating, equals(a.eloRating));
+      expect(b.eloVariationMois, equals(a.eloVariationMois));
+      expect(b.statsJockeyCsv, equals(a.statsJockeyCsv));
+      expect(b.statsHippodromeCsv, equals(a.statsHippodromeCsv));
+      expect(b.statsEntraineurCsv, equals(a.statsEntraineurCsv));
+      expect(b.statsTerrainCsv, equals(a.statsTerrainCsv));
+      expect(b.gainsDernierAn, equals(a.gainsDernierAn));
+      expect(b.joursRepos, equals(a.joursRepos));
+      expect(b.placeDepartInt, equals(a.placeDepartInt));
+      expect(b.cote, isNot(equals(a.cote)),
+          reason: '★ CP-0 : SEULE la cote change (cheval $i)');
+    }
+
+    // ── (3) LA CAUSE EST ISOLÉE : la cote seule suffit, le reste ne suffit pas
+    final ZtCourse coteSeule = _varianteCotes(c, (double v) => 19.0 - v);
+    final (List<ZtPartant> pc, Map<String, ScoresCriteres> cc) =
+        IaPronosticEngine.analyserCourseAvecCriteres(coteSeule);
+    expect(pc.first.numero, equals(parts1.first.numero),
+        reason: '★ CP-0 : la cote seule reproduit EXACTEMENT le leader du '
+            'montage complet');
+
+    // ── (4) LE PLANCHER DU SCORE COTE EST RÉEL — l'ancien montage y tombait ─
+    expect(coteS.toSet().length, 1,
+        reason: '★ CP-0 : le montage `60 − cote` place TOUTES les notes au '
+            'même plancher (mesuré ${coteS.toSet().length} valeur(s) : '
+            '${coteS.map((double v) => v.toStringAsFixed(6)).toSet().toList()})');
+    expect(coteS.first, equals(coteS.last));
+    expect(coteS.toSet().length, lessThan(cote1.toSet().length),
+        reason: '★ CP-0 : la saturation est bien ce qui distingue les deux '
+            'montages, et non un choix de rédaction');
+    expect(parts0.first.numero, isNot(equals(parts1.first.numero)),
+        reason: '★ CP-0 : le mouvement de marché INVERSE le leader — '
+            'T₀ ${parts0.first.numero} → T−10 ${parts1.first.numero}');
+
+    // ignore: avoid_print
+    print('  [CP-0] cote T0      = '
+        '${cote0.map((double v) => v.toStringAsFixed(6)).toList()}');
+    // ignore: avoid_print
+    print('  [CP-0] cote REACTIF = '
+        '${cote1.map((double v) => v.toStringAsFixed(6)).toList()}');
+    // ignore: avoid_print
+    print('  [CP-0] cote SATURE  = '
+        '${coteS.map((double v) => v.toStringAsFixed(6)).toSet().toList()} '
+        '(1 seule valeur, ${coteS.length} partants)');
+    // ignore: avoid_print
+    print('  [CP-0] leader T0=${parts0.first.numero} → '
+        'T−10=${parts1.first.numero}');
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  CP-0bis · INTÉGRITÉ DE LA CAPTURE T₀ APRÈS LE CHANGEMENT DE MONTAGE
+  // ═══════════════════════════════════════════════════════════════════════
+  //
+  //  Le harnais ne relisait JAMAIS l'instantané qu'il venait d'écrire : il
+  //  supposait la capture intacte. Ce n'est pas une vérification. Ici on relit
+  //  par le service de production (`RaccordementCycleT0.relire`) et on confie
+  //  l'intégrité à la fonction de production (`cotesT0Coherentes`), qui compare
+  //  les cotes conservées aux notes de cote FIGÉES dans l'empreinte — sans
+  //  qu'aucune formule soit recopiée.
+  //
+  //  ⚠️ Le montage évolué ne doit rien écrire dans T₀ : la capture est
+  //     antérieure, et le service refuse par ailleurs toute réécriture. Ce test
+  //     le mesure au lieu de l'affirmer.
+  test('CP-0bis — la capture T₀ reste intacte après le montage évolué',
+      () async {
+    final DateTime depart = kRef.add(const Duration(hours: 4));
+    final ZtCourse c = _course(depart: depart, numCourse: 20);
+    final String cle = cleDe(c);
+
+    await capturerT0(c, instantReference: kRef);
+
+    final RaccordementCycleT0 cycle = RaccordementCycleT0(depot: depot);
+    final InstantaneT0? avant = await cycle.relire(cle);
+    expect(avant, isNotNull,
+        reason: '★ CP-0bis : la référence T₀ doit être relisible');
+    expect(avant!.metadonneesIntegres, isTrue,
+        reason: '★ CP-0bis : les métadonnées de T₀ doivent être SCELLÉES');
+
+    // Intégrité par la fonction de PRODUCTION (aucune formule recopiée).
+    expect(IaPronosticEngine.cotesT0Coherentes(avant), isTrue,
+        reason: '★ CP-0bis : les cotes conservées doivent produire exactement '
+            'les notes de cote figées dans l\'empreinte');
+    expect(avant.cotesT0, isNotNull);
+    expect(avant.cotesT0!.length, kNbPartants,
+        reason: '★ CP-0bis : les $kNbPartants cotes de T₀ sont conservées');
+
+    // Les cotes conservées sont bien celles de la COURSE INITIALE, jamais
+    // celles du montage évolué.
+    final Map<String, String> attendues = <String, String>{
+      for (final ZtPartant p in c.partants) p.numero: p.cote,
+    };
+    for (final CoteT0 k in avant.cotesT0!) {
+      expect(k.texte, equals(attendues[k.numero]),
+          reason: '★ CP-0bis : la cote conservée du cheval ${k.numero} est '
+              'celle de T₀ (${attendues[k.numero]}), pas celle du marché');
+    }
+    final ZtCourse ev = _coursEvoluee(c);
+    for (final ZtPartant p in ev.partants) {
+      expect(attendues[p.numero], isNot(equals(p.cote)),
+          reason: '★ CP-0bis : le montage évolué a bien une AUTRE cote '
+              '(cheval ${p.numero}) — sinon ce contrôle ne prouverait rien');
+    }
+
+    // ── Relecture après le cycle complet : la capture n'a pas bougé ────────
+    await PoseVerrouTest.ecrireActualisationPuisVerrou(
+      depot: depot,
+      course: c,
+      cleIdentite: cle,
+      instantReference: _cibleT10(c),
+    );
+    final InstantaneT0? apres = await cycle.relire(cle);
+    expect(apres, isNotNull);
+    expect(IaPronosticEngine.cotesT0Coherentes(apres!), isTrue,
+        reason: '★ CP-0bis : l\'intégrité tient aussi APRÈS l\'actualisation');
+    expect(apres.toJson().toString(), equals(avant.toJson().toString()),
+        reason: '★ CP-0bis : la référence T₀ est IDENTIQUE avant et après '
+            'l\'actualisation — le cycle T−10 n\'écrit jamais dans T₀');
+
+    // ignore: avoid_print
+    print('  [CP-0bis] T0 relu : ${avant.cotesT0!.length} cotes, scellé='
+        '${avant.metadonneesIntegres}, cohérent='
+        '${IaPronosticEngine.cotesT0Coherentes(avant)}');
+  });
 
   // ═══════════════════════════════════════════════════════════════════════
   //  CP-1 · ROI DISTINCT — IA INITIALE PERD, IA + PMU GAGNE

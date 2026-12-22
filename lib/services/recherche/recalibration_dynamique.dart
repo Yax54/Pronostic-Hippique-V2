@@ -48,15 +48,11 @@ import 'calibration_probabilites.dart';
 ///    jamais le corpus d'apprentissage V6, qui reste cumulatif et sans limite.
 const int kEffectifMinimalRecalibration = 2000;
 
-/// Coefficient de l'erreur-type de l'écart prévu/observé du premier, prescrit
-/// par D2 : `ET = 0,9 / √n`.
-///
-/// Mesure de contrôle : 0,9 / √600 = 0,036742, soit 3,7 points — la valeur
-/// citée par la consigne (« 3,7 points pour 600 courses »).
-const double kFacteurErreurTypeEcartPremier = 0.9;
-
-/// Le déclencheur est franchi quand l'écart dépasse DEUX erreurs-types (D2).
+/// D2, dossier du 15 décembre, lignes 291–292. Le seuil complet
+/// 2 ET vaut 0,9 / √n (3,674 points à 600). C'est la convention D2,
+/// pas une estimation empirique de l'incertitude de chaque journée.
 const int kMultiplicateurSeuilEcart = 2;
+const double kFacteurErreurTypeEcartPremier = 0.9 / kMultiplicateurSeuilEcart;
 
 /// Rythme MENSUEL de la recalibration.
 ///
@@ -181,6 +177,7 @@ class ParametresCalibration {
     required this.beta,
     required this.gamma,
     required this.platt,
+    this.plattNonApplicables = const <String>{},
   });
 
   /// Température du Softmax `pᵢ = exp(β·sᵢ) / Σⱼ exp(β·sⱼ)`, sur l'échelle
@@ -192,6 +189,12 @@ class ParametresCalibration {
 
   /// Les sept recalages, indexés par membre de [kEvenementsCalibres].
   final Map<String, Platt> platt;
+
+  // Repli historique conservé pour lecture, interdit sur le nouveau bêta.
+  final Set<String> plattNonApplicables;
+
+  bool get betaDecisionnelValide => beta.isFinite && beta > 0 && beta < 1;
+  bool autorisePlatt(String e) => !plattNonApplicables.contains(e);
 
   /// Cohérence INTERNE : toutes les grandeurs sont finies, β > 0, γ > 0,
   /// les sept événements sont présents, chaque pente est > 0.
@@ -208,6 +211,8 @@ class ParametresCalibration {
   Map<String, dynamic> toJson() => <String, dynamic>{
         'beta': beta,
         'gamma': gamma,
+        if (plattNonApplicables.isNotEmpty)
+          'plattNonApplicables': (plattNonApplicables.toList()..sort()),
         'platt': <String, dynamic>{
           for (final String e in kEvenementsCalibres)
             e: (platt[e] ?? const Platt(ordonnee: 0.0, pente: 1.0)).toJson(),
@@ -221,6 +226,11 @@ class ParametresCalibration {
     final Object? b = brut['beta'];
     final Object? g = brut['gamma'];
     if (b is! num || g is! num) return null;
+    final Object? exclus = brut['plattNonApplicables'];
+    if (brut.containsKey('plattNonApplicables') &&
+        (exclus is! List || exclus.any((e) => e is! String || !kEvenementsCalibres.contains(e)))) {
+      return null;
+    }
     final Object? brutPlatt = brut['platt'];
     if (brutPlatt is! Map) return null;
     final Map<String, Platt> table = <String, Platt>{};
@@ -233,6 +243,9 @@ class ParametresCalibration {
       beta: b.toDouble(),
       gamma: g.toDouble(),
       platt: table,
+      plattNonApplicables: exclus is List
+          ? Set<String>.unmodifiable(exclus.whereType<String>())
+          : const <String>{},
     );
     return parametres.estCoherent ? parametres : null;
   }
@@ -313,7 +326,7 @@ class EcartPremier {
   /// `premierPrevuMoyen − premierObserve`. Positif = le modèle SURESTIME.
   final double ecart;
 
-  /// Erreur-type de l'écart, prescrite par D2 : `0,9 / √n`.
+  /// Demi-seuil conventionnel D2, 0,45 / √n.
   final double erreurType;
 
   /// Seuil de déclenchement : `2 × erreurType` (D2, « deux erreurs-types »).
@@ -371,9 +384,13 @@ EcartPremier? ecartPremier(
 ) {
   if (observations.isEmpty) return null;
   double somme = 0.0;
+  double correction = 0.0;
   int gagnants = 0;
   for (final ObservationPremier o in observations) {
-    somme += o.premierPrevu;
+    final v = o.premierPrevu - correction;
+    final suivant = somme + v;
+    correction = (suivant - somme) - v;
+    somme = suivant;
     if (o.premierGagnant) gagnants++;
   }
   final int n = observations.length;
@@ -1104,6 +1121,7 @@ enum MotifRefusRecalibration {
   /// Platt sur des `H(β₀)` pour publier un β̂ ≠ β₀ apparie deux grandeurs qui
   /// ne mesurent pas la même échelle.
   pairesNonRecalculables,
+  ameliorationNonDemontree,
 }
 
 /// Le résultat d'une candidature : soit un objet daté, soit un refus motivé.
@@ -1155,6 +1173,7 @@ ResultatRecalibration recalibrer({
   required Map<String, double> ponderations,
   DateTime? maintenant,
   RecalculateurPairesCalibrees? recalculateurPaires,
+  double? betaReference,
 }) {
   // ── ① effectif ───────────────────────────────────────────────────────────
   final List<CourseCalibrable> exploitables = <CourseCalibrable>[
@@ -1183,6 +1202,9 @@ ResultatRecalibration recalibrer({
     );
   }
   final DateTime rupture = decoupage.dateRupture!;
+  // Même partition civile que PC11, y compris si c.date est UTC.
+  bool avantRupture(CourseCalibrable c) =>
+      DateTime(c.date.year, c.date.month, c.date.day).isBefore(rupture);
 
   // ⚠️ La partition est refaite ICI sur les COURSES, pas sur les valeurs : le
   //    module de découpage ne transporte que des `double`, il ne peut pas
@@ -1191,11 +1213,11 @@ ResultatRecalibration recalibrer({
   //    vérifiée par le témoin ci-dessous plutôt que supposée.
   final List<CourseCalibrable> ajustement = <CourseCalibrable>[
     for (final CourseCalibrable c in exploitables)
-      if (c.date.isBefore(rupture)) c,
+      if (avantRupture(c)) c,
   ];
   final List<CourseCalibrable> evaluation = <CourseCalibrable>[
     for (final CourseCalibrable c in exploitables)
-      if (!c.date.isBefore(rupture)) c,
+      if (!avantRupture(c)) c,
   ];
   // TÉMOIN DE NON-CHEVAUCHEMENT : la somme des deux parts est l'effectif
   // total, et aucune course n'est des deux côtés. Sans ce témoin, une règle
@@ -1330,7 +1352,8 @@ ResultatRecalibration recalibrer({
   //  aucune cote, sans rien protéger.
   final List<(List<double>, int)> coursesGamma = <(List<double>, int)>[];
   for (final CourseCalibrable c in ajustement) {
-    if (c.cotes.length < 2) {
+    if (c.cotes.length < 2 || c.cotes.length != c.scoresBruts.length ||
+        !c.cotes.keys.toSet().containsAll(c.scoresBruts.keys)) {
       continue;
     }
     //   Ordre STABLE et reproductible : mêmes clés triées que pour β. Le rang
@@ -1452,6 +1475,8 @@ ResultatRecalibration recalibrer({
             'exploitables, ${ajustement.length} dans la période d\'ajustement',
       );
     }
+    // La garantie porte sur les couples servis. Les autres sont
+    // identifiés par événement et bloqués à chaque point d'application.
     plattSurBetaPublie = true;
   }
 
@@ -1463,6 +1488,7 @@ ResultatRecalibration recalibrer({
   //    mêlées — exactement ce que « ne jamais associer silencieusement des
   //    paramètres Platt incompatibles avec le β retenu » interdit. Une course
   //    écartée du recalcul est donc écartée de l'ajustement Platt aussi.
+  final Set<String> horsDomaine = <String>{};
   final Map<String, Platt> platt = <String, Platt>{};
   for (final String e in kEvenementsCalibres) {
     final List<PaireCalibration> paires = <PaireCalibration>[
@@ -1476,6 +1502,7 @@ ResultatRecalibration recalibrer({
           c.paires[e]!,
     ];
     final Platt? ajuste = ajusterPlatt(paires);
+    if (ajuste == null && beta != initiaux.beta) horsDomaine.add(e);
     platt[e] = ajuste ?? initiaux.platt[e]!;
   }
   final bool aucunPlattEstime = kEvenementsCalibres.every(
@@ -1492,8 +1519,10 @@ ResultatRecalibration recalibrer({
     beta: beta,
     gamma: gamma,
     platt: platt,
+    plattNonApplicables: Set<String>.unmodifiable(horsDomaine),
   );
-  if (!parametres.estCoherent) {
+  if (!parametres.estCoherent ||
+      (recalculateurPaires != null && !parametres.betaDecisionnelValide)) {
     return const ResultatRecalibration.refusee(
       MotifRefusRecalibration.betaNonEstimable,
       'paramètres estimés incohérents',
@@ -1501,10 +1530,20 @@ ResultatRecalibration recalibrer({
   }
 
   // ── ④ ÉVALUATION INDÉPENDANTE, paramètres FIGÉS ─────────────────────────
-  final List<ObservationPremier> obsEval = <ObservationPremier>[
-    for (final CourseCalibrable c in evaluation)
-      if (c.observationPremier != null) c.observationPremier!,
-  ];
+  // Pour une seconde estimation, la référence est le modèle applicable
+  // au début du cycle. Conserver les probabilités fournies au premier cycle.
+  ObservationPremier? reference(CourseCalibrable c) {
+    final double? b = betaReference;
+    if (b == null) return c.observationPremier;
+    if (!b.isFinite || b <= 0.0 || b >= 1.0 || c.scoresBruts.length < 2) {
+      return null;
+    }
+    return c.observationPremierPour(
+        probabilitesVictoireEchelle(c.scoresBruts, beta: b));
+  }
+
+  final List<ObservationPremier> obsEval =
+      evaluation.map(reference).whereType<ObservationPremier>().toList();
   final EcartPremier? ecartApres = ecartPremier(obsEval);
   if (ecartApres == null) {
     return const ResultatRecalibration.refusee(
@@ -1512,10 +1551,8 @@ ResultatRecalibration recalibrer({
       'aucune observation sur la période d\'évaluation',
     );
   }
-  final List<ObservationPremier> obsAjust = <ObservationPremier>[
-    for (final CourseCalibrable c in ajustement)
-      if (c.observationPremier != null) c.observationPremier!,
-  ];
+  final List<ObservationPremier> obsAjust =
+      ajustement.map(reference).whereType<ObservationPremier>().toList();
   final EcartPremier? ecartAvant = ecartPremier(obsAjust);
 
   // ── ★★ G.66 — LE MODÈLE CANDIDAT EST ÉVALUÉ SUR LA MÊME PÉRIODE ─────────
@@ -1534,6 +1571,16 @@ ResultatRecalibration recalibrer({
   //     comparables. Aucune seconde règle de départage n'est écrite ici.
   final List<ObservationPremier> obsEvalCandidat = <ObservationPremier>[];
   for (final CourseCalibrable c in evaluation) {
+    // Une comparaison exige le même champ et les mêmes courses. Empêcher
+    // une apparente amélioration due aux seules exclusions du candidat.
+    if (recalculateurPaires != null &&
+        (c.scoresBruts.length != c.probabilites.length ||
+         !c.scoresBruts.keys.toSet().containsAll(c.probabilites.keys))) {
+      return const ResultatRecalibration.refusee(
+        MotifRefusRecalibration.evaluationImpossible,
+        'champ incomplet ou différent sur la période indépendante',
+      );
+    }
     if (c.scoresBruts.isEmpty) continue;
     final Map<String, double> probsCandidat = probabilitesVictoireEchelle(
       c.scoresBruts,
@@ -1541,6 +1588,13 @@ ResultatRecalibration recalibrer({
     );
     final ObservationPremier? obs = c.observationPremierPour(probsCandidat);
     if (obs != null) obsEvalCandidat.add(obs);
+  }
+  if (recalculateurPaires != null &&
+      (obsEval.length != evaluation.length || obsEvalCandidat.length != evaluation.length)) {
+    return const ResultatRecalibration.refusee(
+      MotifRefusRecalibration.evaluationImpossible,
+      'observations non appariées entre modèle servi et candidat',
+    );
   }
   final EcartPremier? ecartApresCandidat =
       obsEvalCandidat.isEmpty ? null : ecartPremier(obsEvalCandidat);
@@ -1662,4 +1716,63 @@ Map<String, double> probabilitesReferencePmu(
   return <String, double>{
     for (final MapEntry<String, double> e in brut.entries) e.key: e.value / somme,
   };
+}
+
+
+/// Comparaison du gagnant réalisé, sur les mêmes courses et journées.
+/// Les H et les recalages par pari ne sont jamais interprétés comme une
+/// distribution de victoire. La précision des mises fait l'objet d'un bilan distinct.
+class ComparaisonHorsAjustement {
+  const ComparaisonHorsAjustement(
+      this.courses, this.jours, this.gainLog, this.erreurParJour);
+  final int courses;
+  final int jours;
+  final double gainLog;
+  final double erreurParJour;
+
+  bool get favorable => jours >= 2 && gainLog.isFinite &&
+      erreurParJour.isFinite && gainLog > 2 * erreurParJour;
+}
+
+ComparaisonHorsAjustement? comparerDistributionsDatees({
+  required List<CourseCalibrable> courses,
+  required DateTime rupture,
+  required double betaServi,
+  required double betaCandidat,
+  required int effectifAttendu,
+}) {
+  if (![betaServi, betaCandidat].every((v) => v.isFinite && v > 0 && v < 1)) {
+    return null;
+  }
+  final parJour = <int, (int, double)>{};
+  double total = 0.0;
+  int n = 0;
+  final frontiere = rupture.year * 10000 + rupture.month * 100 + rupture.day;
+  for (final c in courses) {
+    if (!c.estExploitable) continue;
+    final j = c.date.year * 10000 + c.date.month * 100 + c.date.day;
+    if (j < frontiere) continue;
+    if (c.scoresBruts.length != c.probabilites.length ||
+        !c.scoresBruts.keys.toSet().containsAll(c.probabilites.keys) ||
+        c.scoresBruts.values.any((v) => !v.isFinite)) return null;
+    final a = probabilitesVictoireEchelle(c.scoresBruts, beta: betaServi)[c.gagnant];
+    final b = probabilitesVictoireEchelle(c.scoresBruts, beta: betaCandidat)[c.gagnant];
+    if (a == null || b == null || !a.isFinite || !b.isFinite ||
+        a <= 0 || b <= 0 || a > 1 || b > 1) return null;
+    final gain = math.log(b) - math.log(a);
+    final precedent = parJour[j] ?? (0, 0.0);
+    parJour[j] = (precedent.$1 + 1, precedent.$2 + gain);
+    total += gain;
+    n++;
+  }
+  final jours = parJour.length;
+  if (n != effectifAttendu || n == 0 || jours < 2) return null;
+  final moyenne = total / n;
+  double somme = 0.0;
+  for (final jour in parJour.values) {
+    final residu = jour.$2 - jour.$1 * moyenne;
+    somme += residu * residu;
+  }
+  return ComparaisonHorsAjustement(n, jours, moyenne,
+      math.sqrt(somme * jours / (jours - 1)) / n);
 }

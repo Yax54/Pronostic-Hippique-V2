@@ -10,7 +10,7 @@
 //    R-3  Échantillon d'au moins 2 000 courses TERMINÉES ADMISSIBLES.
 //    R-4  Recalibration de β, de γ et des paramètres concernés.
 //    R-5  DÉCLENCHEUR : écart prévu/observé du premier > DEUX erreurs-types,
-//         l'erreur-type étant `0,9 / √n` (D2).
+//         le seuil complet étant `0,9 / √n` (D2).
 //    R-6  Rythme MENSUEL — proposé, jamais présenté comme optimisé.
 //    R-7  SÉPARATION CHRONOLOGIQUE ajustement / évaluation indépendante.
 //    R-8  PERSISTANCE et RESTAURATION.
@@ -218,7 +218,7 @@ void main() {
   //  R-5 — LE DÉCLENCHEUR DE D2, MESURÉ À LA MAIN
   // ═══════════════════════════════════════════════════════════════════════
   group('R-5 — déclencheur : écart prévu/observé du premier > 2 erreurs-types', () {
-    test('R-5.1 — l\'erreur-type est exactement 0,9/√n (D2)', () {
+    test('R-5.1 — le seuil entier est exactement 0,9/√n (D2)', () {
       // Témoin de la valeur CITÉE par la consigne : 0,9/√600 = 3,7 points.
       final List<ObservationPremier> obs600 = <ObservationPremier>[
         for (int i = 0; i < 600; i++)
@@ -233,15 +233,17 @@ void main() {
       expect(e!.nbCourses, 600);
 
       // Calcul INDÉPENDANT : 0,9 / √600.
-      final double etAttendu = 0.9 / math.sqrt(600);
+      final double etAttendu = 0.45 / math.sqrt(600);
+      expect(e.seuil, closeTo(0.9 / math.sqrt(600), kTol));
+      expect(e.seuil, isNot(closeTo(1.8 / math.sqrt(600), kTol)));
       expect(e.erreurType, closeTo(etAttendu, kTol),
-          reason: 'D2 : ET = 0,9 / √n. Mesuré=${e.erreurType}, '
+          reason: 'D2 : ET = 0,45 / √n. Mesuré=${e.erreurType}, '
               'attendu=$etAttendu');
       // CONFRONTATION À LA VALEUR CITÉE PAR LA CONSIGNE : « 3,7 points pour
       // 600 courses ».
-      expect(etAttendu * 100, closeTo(3.7, 0.05),
+      expect(e.seuil * 100, closeTo(3.7, 0.05),
           reason: 'la consigne cite 3,7 points pour 600 courses ; '
-              '0,9/√600 = ${etAttendu * 100} points');
+              '0,9/√600 = ${e.seuil * 100} points');
       expect(e.seuil, closeTo(2 * etAttendu, kTol),
           reason: 'le seuil est DEUX erreurs-types');
     });
@@ -251,7 +253,7 @@ void main() {
       // Observé = 0, prévu = 2·ET, ce qui est réalisable en posant p = 2·ET
       // pour toutes les courses et aucun gagnant du premier.
       const int n = 600;
-      final double et = 0.9 / math.sqrt(n);
+      final double et = 0.45 / math.sqrt(n);
       final double p = 2.0 * et;
       final List<ObservationPremier> obs = <ObservationPremier>[
         for (int i = 0; i < n; i++)
@@ -271,7 +273,7 @@ void main() {
 
     test('R-5.3 — juste au-dessus du seuil, le déclencheur est ARMÉ', () {
       const int n = 600;
-      final double et = 0.9 / math.sqrt(n);
+      final double et = 0.45 / math.sqrt(n);
       // Une course de plus où le premier gagne : observé = 1/600 > 0, donc
       // l'écart descend ; on veut l'écart qui MONTE, donc on abaisse observé.
       // On pose p = 2,5·ET et observé = 0 → écart = 2,5·ET > 2·ET.

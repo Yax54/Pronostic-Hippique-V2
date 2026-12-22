@@ -326,7 +326,12 @@ class MagasinCalibration {
       return relu != null &&
           relu.dateMesure == objet.dateMesure &&
           relu.empreintePonderations == objet.empreintePonderations &&
-          relu.parametres.beta == objet.parametres.beta;
+          relu.parametres.beta == objet.parametres.beta &&
+          relu.plattSurBetaPublie == objet.plattSurBetaPublie &&
+          relu.gammaReestime == objet.gammaReestime &&
+          relu.gammaCourses == objet.gammaCourses &&
+          jsonEncode(relu.parametres.toJson()) ==
+              jsonEncode(objet.parametres.toJson());
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[Calibration] ⚠️ écriture en échec : $e');

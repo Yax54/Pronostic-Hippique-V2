@@ -634,6 +634,10 @@ class PoidsIndices {
     required double deltasConfiance,
     required double deltasReussite,
   }) {
+    if ([deltasCriteres, deltasConfiance, deltasReussite]
+        .any((d) => !d.isFinite || d < 0 || d > 1)) {
+      throw ArgumentError('Delta TOP3 invalide, état conservé');
+    }
     const double lr = 0.01; // taux d'apprentissage doux (1% par jour)
     poidsCriteres  += lr * (deltasCriteres - 0.33);
     poidsConfiance += lr * (deltasConfiance - 0.33);
@@ -650,6 +654,30 @@ class PoidsIndices {
       poidsCriteres  /= total;
       poidsConfiance /= total;
       poidsReussite  /= total;
+      // Garantir les bornes APRÈS division. Si le résultat est déjà légal,
+      // aucune opération supplémentaire sur les trois valeurs.
+      final valeurs = <double>[poidsCriteres, poidsConfiance, poidsReussite];
+      if (valeurs.every((x) => x.isFinite && x > 0.0) &&
+          valeurs.any((x) => x < _min || x > _max)) {
+        // Un même facteur pour les composantes libres. Chaque terme
+        // plafonné reste dans sa boîte et la somme croît avec le facteur.
+        double bas = 0.0;
+        double haut = 4.0;
+        double borne(double x) => x.clamp(_min, _max).toDouble();
+        for (int i = 0; i < 64; i++) {
+          final facteur = (bas + haut) / 2.0;
+          final somme = valeurs.fold<double>(0.0, (s, x) => s + borne(x * facteur));
+          if (somme < 1.0) {
+            bas = facteur;
+          } else {
+            haut = facteur;
+          }
+        }
+        final facteur = (bas + haut) / 2.0;
+        poidsCriteres = borne(valeurs[0] * facteur);
+        poidsConfiance = borne(valeurs[1] * facteur);
+        poidsReussite = borne(valeurs[2] * facteur);
+      }
     }
   }
 
@@ -1799,6 +1827,21 @@ class IaPoidsAdaptatifs {
   factory IaPoidsAdaptatifs.effectif() {
     final p = IaPoidsAdaptatifs.defaut();
     p.clamp();
+    return p;
+  }
+
+  /// Installation ou relecture d'un jeu V6 déjà projeté. Ne jamais
+  /// réapprendre depuis un miroir de discipline. Copie les autres réglages.
+  factory IaPoidsAdaptatifs.depuisEtatV6(
+      Map<String, double> valeurs, {IaPoidsAdaptatifs? base, int? compteur}) {
+    final p = base ?? IaPoidsAdaptatifs.defaut();
+    if (valeurs.length != kClesOrdonnees.length ||
+        kClesOrdonnees.any((k) => !(valeurs[k]?.isFinite ?? false)) ||
+        (valeurs.values.fold<double>(0.0, (a, b) => a + b) - 1).abs() > 1e-9) {
+      throw ArgumentError('Projection V6 incomplète');
+    }
+    p._ecrireDepuisMap(valeurs);
+    if (compteur != null) p.nbMisesAJour = compteur;
     return p;
   }
 

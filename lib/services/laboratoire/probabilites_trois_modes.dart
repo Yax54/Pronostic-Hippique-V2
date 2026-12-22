@@ -267,7 +267,20 @@ ProbabilitesTroisModes probabilitesTroisModes({
       if (referencePmu) {
         //   Les cotes employées sont celles de CETTE référence, telles que lues
         //   par `StatistiquesComparatives` — jamais celles de sa voisine.
-        if (!etat.porteDesCotes) {
+        final EtatPronostic? champIa = quatreReferences[
+            ref == ReferenceTemporelle.pmuT0
+                ? ReferenceTemporelle.iaInitialeT0
+                : ReferenceTemporelle.iaPmuT10];
+        final List<String> attendus = <String>[
+          for (final ZtPartant p in (champIa ?? etat).classement)
+            if (!p.estHorsCourse) p.numero,
+        ];
+        // Une cote manquante change le dénominateur de tous les chevaux.
+        if (!etat.porteDesCotes || attendus.length < 2 ||
+            attendus.toSet().length != attendus.length ||
+            etat.cotes.length != attendus.length ||
+            !etat.cotes.keys.toSet().containsAll(attendus) ||
+            etat.cotes.values.any((v) => !v.isFinite || v <= 0.0)) {
           ligne[ref] = ProbabilitesCase.absente(
             mode: mode,
             reference: ref,
@@ -293,10 +306,26 @@ ProbabilitesTroisModes probabilitesTroisModes({
         // ── Distribution de victoire de CETTE case ────────────────────────
         // Les scores employés sont ceux des partants DE LA CASE, jamais ceux
         // d'une autre référence.
+        final Map<String, double>? notes = etat.scoresNormalisesConserves;
+        final List<ZtPartant> actifs = etat.classement
+            .where((ZtPartant p) => !p.estHorsCourse)
+            .toList();
         final Map<String, double> scores = <String, double>{
-          for (final ZtPartant p in etat.classement)
-            if (!p.estHorsCourse) p.numero: p.scoreIA,
+          for (final ZtPartant p in actifs)
+            if (notes == null || notes.containsKey(p.numero))
+              p.numero: notes == null ? p.scoreIA : notes[p.numero]!,
         };
+        // Zéro conservé et note absente sont deux situations différentes.
+        if (scores.length != actifs.length ||
+            scores.values.any((double v) => !v.isFinite)) {
+          ligne[ref] = ProbabilitesCase.absente(
+            mode: mode,
+            reference: ref,
+            table: table,
+            motif: MotifProbabiliteAbsente.distributionIndisponible,
+          );
+          continue;
+        }
         if (scores.length < 3) {
           ligne[ref] = ProbabilitesCase.absente(
             mode: mode,
@@ -338,13 +367,19 @@ ProbabilitesTroisModes probabilitesTroisModes({
       //  tamis d'une correction estimée sur autre chose que lui.
       //
       //  ⚠️ Conséquence, publiée par [ProbabilitesCase.plattApplique] :
-      //     · distribution MODÈLE (références IA) → recalage APPLIQUÉ ;
+      //     · score normalisé conservé → jamais de Platt emprunté à V6 ;
+      //     · état modèle fourni directement → contrat historique ;
       //     · distribution MARCHÉ (références PMU) → recalage NON appliqué, et
       //       le fait est DÉCLARÉ. Aucune valeur n'est « recalée par
       //       ressemblance ».
       final Platt? platt = table.parametres.platt['simple_gagnant'];
       final bool appliqueRecalage =
-          !referencePmu && platt != null && platt.estValide;
+          !referencePmu &&
+          etat.scoresNormalisesConserves == null &&
+          table.parametres.betaDecisionnelValide &&
+          table.parametres.autorisePlatt('simple_gagnant') &&
+          platt != null &&
+          platt.estValide;
       final double recal =
           appliqueRecalage ? platt.appliquer(top1) : top1;
 

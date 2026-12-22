@@ -535,12 +535,12 @@ void main() {
           reason: 'un blob non décodable doit être signalé comme illisible');
       // La table par défaut est utilisée. ⚠️ DEPUIS LA CLÔTURE (28/11/2026),
       //   le repli de `_load()` n'est PLUS la table BRUTE `defaut()` : le champ
-      //   est initialisé à `IaPoidsAdaptatifs.effectif()` (table EFFECTIVE,
+      //   est initialisé à `IaMemoryService.poidsInitiauxV6()` (table EFFECTIVE,
       //   Σ = 1,00) et il est CONSERVÉ tel quel quand le blob est illisible.
       //   La référence attendue est donc `effectif()`, et non `defauts` (qui
       //   reste la table brute de référence, Σ = 1,26).
       var ecartInit = 0.0;
-      final effectif = IaPoidsAdaptatifs.effectif();
+      final effectif = IaMemoryService.poidsInitiauxV6();
       for (final k in kCles) {
         final d = (mem.poids.getPoids(k) - effectif.getPoids(k)).abs();
         if (d > ecartInit) ecartInit = d;

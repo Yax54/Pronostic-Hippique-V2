@@ -64,10 +64,12 @@ class ProbabilitesCourseTroisModes {
   const ProbabilitesCourseTroisModes({
     required this.cleIdentite,
     required this.probabilites,
+    this.sourceArrivee,
   });
 
   final String cleIdentite;
   final ProbabilitesTroisModes probabilites;
+  final String? sourceArrivee;
 }
 
 /// ★ L'AGRÉGAT PUBLIÉ — une seule entrée par case (mode, référence).
@@ -141,6 +143,30 @@ class CohortesProbabilitesTroisModes {
 
   bool get estDisponible => motifIndisponibilite == null;
 
+  Map<String, int> get decompteArrivees {
+    final out = <String, int>{};
+    for (final c in courses) {
+      final String? source = c.sourceArrivee;
+      if (source != null) out[source] = (out[source] ?? 0) + 1;
+    }
+    return out;
+  }
+
+  // Un écart de confiance ne mesure ni la réussite ni le rendement.
+  ({int n, double? ecart}) comparerPremiers(
+      ModePronostic mode, ReferenceTemporelle gauche, ReferenceTemporelle droite) {
+    int n = 0;
+    double somme = 0.0;
+    for (final c in courses) {
+      final double? a = c.probabilites.probabiliteVictoire(mode, gauche);
+      final double? b = c.probabilites.probabiliteVictoire(mode, droite);
+      if (a == null || b == null || !a.isFinite || !b.isFinite) continue;
+      somme += a - b;
+      n++;
+    }
+    return (n: n, ecart: n == 0 ? null : somme / n);
+  }
+
   AgregatCaseProbabilites? agregatDe(
       ModePronostic m, ReferenceTemporelle r) {
     for (final AgregatCaseProbabilites a in agregats) {
@@ -196,7 +222,7 @@ Future<CohortesProbabilitesTroisModes> lireProbabilitesTroisModes({
       //   qu'il rend le mode ③ disponible, et que PC-19 n'admet les références
       //   PMU QUE dans ce mode. Sans lui, les cases PMU du tableau comparatif
       //   étaient TOUJOURS vides — mesuré par sonde : `pmuT0 top1 = null`.
-      'SELECT p.cle_identite, p.arrivee_groupes FROM c56_pronostic_initial p '
+      'SELECT p.cle_identite, p.arrivee_groupes, p.arrivee_definitive, p.nombre_partants FROM c56_pronostic_initial p '
       'WHERE p.cle_identite IS NOT NULL AND p.cle_identite <> \'\' '
       'ORDER BY p.instant_t0 DESC '
       'LIMIT ?',
@@ -226,21 +252,17 @@ Future<CohortesProbabilitesTroisModes> lireProbabilitesTroisModes({
       final Map<ReferenceTemporelle, EtatPronostic?> quatre =
           await st.lireQuatreReferences(ci);
       // ── Les probabilités, par le module EXISTANT ─────────────────────────
-      //   ★★ G.70 — l'arrivée conservée est TRANSMISE : c'est elle qui rend
-      //   le mode ③ disponible, donc les références PMU. Le décodeur est celui
-      //   de l'agenceur PC-19 (même format `"3,7,1"`, aucune seconde règle).
-      final List<String> arriveePayee = _lireArriveeConservee(
-        l['arrivee_groupes'] is String ? l['arrivee_groupes']! as String : null,
-      );
+      final arrivee = await st.placesPourComparaison(ci, l);
       final ProbabilitesTroisModes p = probabilitesTroisModes(
         cleIdentite: ci,
         quatreReferences: quatre,
         table: table,
-        arriveePayee: arriveePayee,
+        arriveePayee: arrivee.payes,
       );
       courses.add(ProbabilitesCourseTroisModes(
         cleIdentite: ci,
         probabilites: p,
+        sourceArrivee: arrivee.source,
       ));
     }
 
@@ -276,33 +298,6 @@ Future<CohortesProbabilitesTroisModes> lireProbabilitesTroisModes({
       tableServie: servie,
     );
   }
-}
-
-/// ★★ G.70 — L'ARRIVÉE CONSERVÉE, DÉCODÉE TELLE QU'ELLE EST ÉCRITE.
-///
-/// Format vérifié à la source : `arrivee_groupes` est une chaîne du type
-/// `"3,7,1"` — ce n'est PAS du JSON (`lecture_externe_t0.dart:497`).
-///
-/// ⚠️ La règle de décodage est celle de l'agenceur PC-19 (`_lireArrivee`),
-///    reprise à l'identique : un jeton non entier ou non strictement positif
-///    est IGNORÉ, jamais converti ni complété. Aucun numéro n'est ajouté.
-///
-/// ⚠️ Une arrivée vide ou illisible rend une liste VIDE : le mode ③ reste
-///    alors indisponible avec `resultat_officiel_requis`, et AUCUNE arrivée
-///    n'est fabriquée.
-List<String> _lireArriveeConservee(String? arrivee) {
-  if (arrivee == null) return const <String>[];
-  final String s = arrivee.trim();
-  if (s.isEmpty) return const <String>[];
-  final List<String> out = <String>[];
-  for (final String jeton in s.split(',')) {
-    final String t = jeton.trim();
-    if (t.isEmpty) continue;
-    final int? n = int.tryParse(t);
-    if (n == null || n <= 0) continue;
-    out.add(t);
-  }
-  return out;
 }
 
 /// ★ AGRÉGATION PURE — testable sans SQLite, donc sans base réelle.

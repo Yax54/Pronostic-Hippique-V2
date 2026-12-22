@@ -1453,6 +1453,7 @@ class _SimulationScreenState extends State<SimulationScreen> {
   Widget _buildTableauComparaison(SimulationResultat res) {
     final a = res.avant;
     final s = res.apres;
+    final bool deuxRoi = a.nbCoursesRoi > 0 && s.nbCoursesRoi > 0;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
@@ -1496,11 +1497,13 @@ class _SimulationScreenState extends State<SimulationScreen> {
             '${a.top5.toStringAsFixed(1)}%', '${s.top5.toStringAsFixed(1)}%',
             s.top5 - a.top5, pct: true),
           _ligneCompa('ROI théorique',
-            '${a.roi.toStringAsFixed(1)}%', '${s.roi.toStringAsFixed(1)}%',
-            s.roi - a.roi, pct: true),
+            a.nbCoursesRoi > 0 ? '${a.roi.toStringAsFixed(1)}%' : 'N/D',
+            s.nbCoursesRoi > 0 ? '${s.roi.toStringAsFixed(1)}%' : 'N/D',
+            deuxRoi ? s.roi - a.roi : null, pct: true),
           _ligneCompa('Gain net (€)',
-            '${a.gainNet.toStringAsFixed(2)}€', '${s.gainNet.toStringAsFixed(2)}€',
-            s.gainNet - a.gainNet),
+            a.nbCoursesRoi > 0 ? '${a.gainNet.toStringAsFixed(2)}€' : 'N/D',
+            s.nbCoursesRoi > 0 ? '${s.gainNet.toStringAsFixed(2)}€' : 'N/D',
+            deuxRoi ? s.gainNet - a.gainNet : null),
           _ligneCompa('Outsiders Top3',
             '${a.outsiders}', '${s.outsiders}',
             (s.outsiders - a.outsiders).toDouble()),
@@ -1570,8 +1573,11 @@ class _SimulationScreenState extends State<SimulationScreen> {
                 '${avant.top3.toStringAsFixed(0)}%', '${apres.top3.toStringAsFixed(0)}%',
                 apres.top3 - avant.top3),
               _miniStat('ROI',
-                '${avant.roi.toStringAsFixed(1)}%', '${apres.roi.toStringAsFixed(1)}%',
-                apres.roi - avant.roi),
+                avant.nbCoursesRoi > 0 ? '${avant.roi.toStringAsFixed(1)}%' : 'N/D',
+                apres.nbCoursesRoi > 0 ? '${apres.roi.toStringAsFixed(1)}%' : 'N/D',
+                avant.nbCoursesRoi > 0 && apres.nbCoursesRoi > 0
+                    ? apres.roi - avant.roi
+                    : null),
               _miniStat('Top1',
                 '${avant.top1.toStringAsFixed(0)}%', '${apres.top1.toStringAsFixed(0)}%',
                 apres.top1 - avant.top1),

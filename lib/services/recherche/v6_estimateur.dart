@@ -108,7 +108,14 @@ ResultatV6 estimerV6(
     throw ArgumentError(
         'estimerV6 : ${notes.length} courses pour ${gagnants.length} gagnants');
   }
+  if (notes.first.isEmpty) throw ArgumentError('Course sans partant');
   final int k = notes.first.first.length;
+  if ((theta0 != null && theta0.length != k) ||
+      (precision0 != null && (precision0.length != k ||
+          precision0.any((ligne) => ligne.length != k ||
+              ligne.any((v) => !v.isFinite))))) {
+    throw ArgumentError('Dimensions ou précision V6 invalides');
+  }
   if (k == 0) throw ArgumentError('estimerV6 : vecteur de notes vide');
   for (int r = 0; r < notes.length; r++) {
     if (notes[r].isEmpty) {
@@ -123,6 +130,12 @@ ResultatV6 estimerV6(
     if (gagnants[r] < 0 || gagnants[r] >= notes[r].length) {
       throw ArgumentError('estimerV6 : gagnant hors effectif course $r');
     }
+  }
+  if (!rho.isFinite || !echelle.isFinite || !tolerance.isFinite ||
+      tolerance <= 0 || iterationsMax < 0 ||
+      (theta0 != null && theta0.any((v) => !v.isFinite)) ||
+      notes.any((c) => c.any((x) => x.any((v) => !v.isFinite)))) {
+    throw ArgumentError('Entrées non finies ou paramètres de Newton invalides');
   }
   if (echelle <= 0) throw ArgumentError('estimerV6 : échelle doit être > 0');
   if (rho < 0) throw ArgumentError('estimerV6 : ρ ne peut pas être négatif');
@@ -151,24 +164,30 @@ ResultatV6 estimerV6(
   ];
   final List<double> thRef = List<double>.from(th);
   double objectif = _objectif(th, notes, gagnants, thRef, precision0, rho, echelle);
-  double pasMax = 1.0;
+  double pasMax = double.infinity;
+  bool pasAccepte = false;
   int it = 0;
   for (it = 1; it <= iterationsMax; it++) {
     final _Derivees d =
         _derivees(th, notes, gagnants, thRef, precision0, rho, echelle);
     final List<double> direction = _resoudre(d.hessienne, d.gradient);
-    // Recherche de pas par dichotomie : garantit la décroissance monotone de
-    // l'objectif, donc la convergence depuis n'importe quel point de départ.
+    pasAccepte = false;
+    if (!objectif.isFinite || direction.any((x) => !x.isFinite)) break;
+    // Maximisation pénalisée. Un pas refusé ne peut modifier le dernier état.
     double alpha = 1.0;
     List<double>? candidat;
     double objCandidat = objectif;
     for (int h = 0; h < 40; h++) {
       candidat = <double>[for (int a = 0; a < k; a++) th[a] + alpha * direction[a]];
       objCandidat = _objectif(candidat, notes, gagnants, thRef, precision0, rho, echelle);
-      if (objCandidat >= objectif) break;
+      if (objCandidat.isFinite && objCandidat >= objectif &&
+          candidat.every((v) => v.isFinite)) {
+        pasAccepte = true;
+        break;
+      }
       alpha *= 0.5;
     }
-    if (candidat == null) break;
+    if (!pasAccepte || candidat == null) break;
     pasMax = 0.0;
     for (int a = 0; a < k; a++) {
       pasMax = math.max(pasMax, (candidat[a] - th[a]).abs());
@@ -203,8 +222,11 @@ ResultatV6 estimerV6(
     information: info,
     poidsPositifs: poidsPositifsNormalises(th),
     criteresConstantes: List<int>.unmodifiable(constantes),
-    iterations: it,
-    converge: pasMax < 1e-8,
+    iterations: it > iterationsMax ? iterationsMax : it,
+    converge: pasAccepte && it <= iterationsMax &&
+        pasMax < tolerance && pasMax < 1e-8 &&
+        finales.gradient.every((v) => v.isFinite) &&
+        info.every((ligne) => ligne.every((x) => x.isFinite)),
     penalisation: rho,
     nbCourses: notes.length,
     nbPartants: nPartants,

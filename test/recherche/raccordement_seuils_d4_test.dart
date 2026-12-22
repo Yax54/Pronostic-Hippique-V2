@@ -26,6 +26,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/services/recalibration_dynamique_store.dart';
 import 'package:pronostic_hippique/services/recherche/raccordement_seuils_d4.dart';
+import 'package:pronostic_hippique/services/recherche/calibration_probabilites.dart'
+    show kS82BetaFige;
 import 'package:pronostic_hippique/services/recherche/recalibration_dynamique.dart';
 import 'package:pronostic_hippique/services/recherche/seuils_decisionnels_d4.dart';
 
@@ -581,8 +583,18 @@ void main() {
       //      raccordement FAUTIF ; il est réécrit dans le sens de la décision,
       //      sans perdre sa capacité de détection : il bannit désormais les
       //      DEUX β des autres échelles.
-      expect(src.contains('kS82BetaFige'), isTrue,
-          reason: '★ la β de la décision doit être celle qui est employée');
+      // ★ LOT 22/12/2026 — LE CONTRAT EST INCHANGÉ, SA REPRÉSENTATION A CHANGÉ.
+      //   Le patch a supprimé le REPLI sur `kS82BetaFige` (une table injectée
+      //   avec un β hors domaine produisait auparavant un couple hybride) :
+      //   le module lit désormais UNIQUEMENT `table.parametres.beta` et REFUSE
+      //   la table plutôt que de mélanger deux échelles. Le garde exige donc
+      //   la source unique + le refus, au lieu du nom de la constante.
+      expect(src.contains('table.parametres.beta'), isTrue,
+          reason: '★ la β employée doit être celle de la table servie');
+      expect(src.contains('betaDecisionnelValide'), isTrue,
+          reason: '★ un β hors domaine doit être REFUSÉ, pas replacé');
+      expect(src.contains('kS82BetaFige'), isFalse,
+          reason: '★ plus aucun repli local sur 0,0871 : β vient de la table');
       expect(src.contains('kBetaMesure20261216'), isFalse,
           reason: '★ 0,025733 (échelle affichée) est exclu de ce chemin');
       expect(src.contains('kBetaScoreBrut20261216'), isFalse,
@@ -605,6 +617,19 @@ void main() {
       // ── Non-vacuité : un automate cassé rendrait ces gardes vides ─────
       expect(src.length, greaterThan(4000),
           reason: 'automate suspect : ${src.length} caractères de code');
+
+      // ── Preuve de COMPORTEMENT : la β employée EST bien 0,0871 ───────────
+      //   La table livrée porte `kParametresInitiaux.beta` ; on vérifie que
+      //   c'est exactement la β de la décision, et que la distribution
+      //   produite sur une même course coïncide avec β = 0,0871.
+      expect(kParametresInitiaux.beta, closeTo(kS82BetaFige, kTol),
+          reason: '★ la table livrée doit porter la β de la décision');
+      expect(kParametresInitiaux.betaDecisionnelValide, isTrue);
+
+      // ── Témoin négatif : le garde détecte encore une violation réelle ────
+      const String violation = 'final b = betaExploitable ? bLu : kS82BetaFige;';
+      expect(violation.contains('kS82BetaFige'), isTrue,
+          reason: 'un repli local serait bien rejeté par ce garde');
     });
   });
 }

@@ -392,7 +392,7 @@ List<ObservationPremier> _observations(
 }
 
 /// L'écart calculé À LA MAIN : moyenne des prévus, taux observé, et
-/// `ET = 0,9/√n`, `seuil = 2·ET` (D2). Aucun appel à `ecartPremier`.
+/// `ET = 0,45/√n`, `seuil = 2·ET` (D2). Aucun appel à `ecartPremier`.
 Map<String, double> _ecartALaMain(List<ObservationPremier> obs) {
   final int n = obs.length;
   double somme = 0.0;
@@ -403,7 +403,7 @@ Map<String, double> _ecartALaMain(List<ObservationPremier> obs) {
   }
   final double prevu = somme / n;
   final double observe = gagnants / n;
-  final double et = 0.9 / math.sqrt(n);
+  final double et = 0.45 / math.sqrt(n);
   return <String, double>{
     'nbCourses': n.toDouble(),
     'prevu': prevu,
@@ -749,7 +749,7 @@ void main() {
       expect(publie.ecart, closeTo(m['ecart']!, 1e-9),
           reason: 'écart publié ${publie.ecart} contre ${m['ecart']}');
       expect(publie.erreurType, closeTo(m['erreurType']!, 1e-15),
-          reason: 'D2 : ET = 0,9/√n');
+          reason: 'D2 : ET = 0,45/√n');
       expect(publie.seuil, closeTo(m['seuil']!, 1e-15),
           reason: 'D2 : seuil = 2·ET');
       // ignore: avoid_print
@@ -824,7 +824,7 @@ void main() {
       expect(candidat.premierObserve, closeTo(courant.premierObserve, 1e-12),
           reason: 'le taux observé est une propriété des DONNÉES : '
               '${courant.premierObserve} contre ${candidat.premierObserve}');
-      // Même erreur-type, donc même effectif (D2 : 0,9/√n).
+      // Même erreur-type, donc même effectif (D2, seuil complet 0,9/√n).
       expect(candidat.erreurType, closeTo(courant.erreurType, 1e-15),
           reason: 'même effectif ⇒ même erreur-type');
       // Les prévus, eux, DOIVENT différer : c'est le modèle qui change.

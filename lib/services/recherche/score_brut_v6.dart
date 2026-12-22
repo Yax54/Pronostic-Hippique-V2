@@ -74,7 +74,6 @@ import '../ia_memory_models.dart';
 import '../ia_memory_service.dart';
 import '../ia_pronostic_engine.dart';
 import 'calibration_probabilites.dart' show kS82BetaFige;
-import 'v6_estimateur.dart' show poidsPositifsNormalises;
 
 /// D'où vient le θ employé pour construire les poids projetés.
 ///
@@ -201,23 +200,8 @@ ScoresBrutsV6 scoresBrutsV6(
 /// jour, et deux jeux de poids « V6 » circuleraient.
 ///
 /// [theta] absent ⇒ le θ courant du service, ou l'a priori d'initialisation.
-Map<String, double> poidsV6Projetes(List<double>? theta) {
-  final List<String> criteres = IaMemoryService.criteresV6;
-  final List<double>? thetaCourant = theta ?? IaMemoryService.instance.thetaV6;
-  final bool appris = thetaCourant != null &&
-      thetaCourant.length == IaMemoryService.criteresV6.length;
-  final List<double> thetaEmploye = appris
-      ? thetaCourant
-      : <double>[
-          for (final String c in criteres)
-            IaMemoryService.kThetaInitialV6[c] ?? 0.0,
-        ];
-  final List<double> positifs = poidsPositifsNormalises(thetaEmploye);
-  final Map<String, double> brut = <String, double>{
-    for (int i = 0; i < criteres.length; i++) criteres[i]: positifs[i],
-  };
-  return IaPoidsAdaptatifs.projeter(brut);
-}
+Map<String, double> poidsV6Projetes(List<double>? theta) =>
+    IaMemoryService.projectionV6(theta ?? IaMemoryService.instance.thetaV6);
 
 /// ★★ ARBITRAGE DU 18/12/2026 (option A) — LE SCORE BRUT V6 DE NOTES DÉJÀ
 ///     CONSERVÉES : `sᵢ = Σⱼ wⱼ · noteᵢⱼ`, `w` = poids V6 projetés (Σw = 1).

@@ -73,6 +73,8 @@ import 'recherche/probabilites_pari_ia.dart'
 import 'recherche/recalibration_dynamique.dart'
     show
         CourseCalibrable,
+        MotifRefusRecalibration,
+        comparerDistributionsDatees,
         ObjetCalibrationDate,
         PaireCalibration,
         ResultatRecalibration,
@@ -93,6 +95,7 @@ import 'statistiques_comparatives.dart'
 ///
 /// ⚠️ Chaînes littérales et NON des codes numériques : un journal relu doit
 ///    rester lisible sans le code qui l'a écrit.
+const String kDecisionEchecEcritureCalibration = 'recalibration_echec_ecriture';
 const String kDecisionRecalibrationAcceptee = 'recalibration_acceptee';
 const String kDecisionRecalibrationRefusee = 'recalibration_refusee';
 const String kDecisionRecalibrationNonArmee = 'recalibration_non_armee';
@@ -162,6 +165,11 @@ class BilanRecalibration {
   /// Vrai si la décision a été écrite dans le journal borné.
   final bool journalisee;
 
+  /// Un candidat armé qui échoue au stockage ne constitue ni une
+  /// abstention statistique ni un corpus identique.
+  bool get echecEcriture =>
+      !persistee && (resultat?.objet?.declencheurArme ?? false);
+
   /// Nombre de courses admissibles présentées à `recalibrer()`.
   final int effectifDisponible;
 
@@ -225,6 +233,7 @@ Future<BilanRecalibration> executerRecalibration({
   required List<CourseCalibrable> courses,
   required Map<String, double> ponderations,
   required MagasinCalibration magasin,
+  bool verifierPoidsActifs = false,
   DateTime? maintenant,
 }) async {
   // ── ① RESTAURATION, ET PUBLICATION DE CE QUI A ÉTÉ TROUVÉ ────────────────
@@ -256,6 +265,11 @@ Future<BilanRecalibration> executerRecalibration({
   //   ⚠️ `recalibrer` applique LUI-MÊME le plancher de 2 000 courses et rend
   //      un refus motivé. On ne duplique pas ce contrôle : le dupliquer
   //      rendrait possible une divergence entre deux planchers.
+  final double? betaActif = objetServi != null &&
+      objetServi.estReestimee && objetServi.plattSurBetaPublie &&
+      objetServi.parametres.betaDecisionnelValide &&
+      !objetServi.estPerimeePour(ponderations)
+      ? objetServi.parametres.beta : null;
   final ResultatRecalibration resultat = recalibrer(
     courses: courses,
     ponderations: ponderations,
@@ -264,6 +278,7 @@ Future<BilanRecalibration> executerRecalibration({
     //   `probabilitesPourPari`. `recalibration_dynamique.dart` ne l'importe
     //   pas (R-13.1) : il reçoit une fonction pure, sans `dynamic`.
     recalculateurPaires: _recalculerLesSeptPaires,
+    betaReference: betaActif,
   );
 
   final int effectif = courses.length;
@@ -320,6 +335,41 @@ Future<BilanRecalibration> executerRecalibration({
   }
 
   // ── ④ PERSISTANCE — REFUSÉE SI INCOHÉRENT, DERNIER ÉTAT VALIDE CONSERVÉ ─
+  // Un déclenchement justifie l'examen du candidat, jamais son adoption
+  // automatique. Comparaison appariée sur les seules journées indépendantes.
+  final rupture = objet.dateRupture;
+  final comparaison = rupture == null ? null : comparerDistributionsDatees(
+    courses: courses, rupture: rupture,
+    betaServi: betaActif ?? kS82BetaFige,
+    betaCandidat: objet.parametres.beta,
+    effectifAttendu: objet.nbCoursesEvaluation,
+  );
+  final ancien = objet.ecartApres;
+  final suivant = objet.ecartApresCandidat;
+  final trace = comparaison == null
+      ? 'comparaison indépendante impossible'
+      : 'gain log=${comparaison.gainLog} ET jour=${comparaison.erreurParJour} '
+        'jours=${comparaison.jours} courses=${comparaison.courses}';
+  if (comparaison == null || !comparaison.favorable ||
+      ancien == null || suivant == null ||
+      !ancien.ecart.isFinite || !suivant.ecart.isFinite ||
+      suivant.ecart.abs() > ancien.ecart.abs()) {
+    final motif = 'Modèle en place conservé. $trace. '
+        'Écart premier ${ancien?.ecart} → ${suivant?.ecart}';
+    final journal = await magasin.journaliser(
+      decision: kDecisionRecalibrationRefusee,
+      detail: motif, origine: MotifRefusRecalibration.ameliorationNonDemontree.name,
+    );
+    return BilanRecalibration(
+      etatRestauration: restauration.etat, objetServi: objetServi,
+      resultat: ResultatRecalibration.refusee(
+        MotifRefusRecalibration.ameliorationNonDemontree, motif),
+      persistee: false, journalisee: journal, effectifDisponible: effectif,
+    );
+  }
+  if (verifierPoidsActifs && objet.estPerimeePour(poidsV6Projetes(null))) {
+    throw StateError('Pondérations modifiées pendant la validation');
+  }
   final bool ok = await magasin.enregistrer(objet);
   if (ok) {
     // ── ⑤ L'OBJET RÉELLEMENT SERVI DEVIENT CELUI QUI VIENT D'ÊTRE PERSISTÉ.
@@ -335,8 +385,8 @@ Future<BilanRecalibration> executerRecalibration({
   //     propre verdict : depuis G.69/A6-5, le magasin peut la refuser (barrière
   //     de génération), et `journalisee` doit alors valoir `false`.
   final bool journalise = await magasin.journaliser(
-    decision: kDecisionRecalibrationAcceptee,
-    detail: 'β ${objet.parametres.beta.toStringAsFixed(6)}, '
+    decision: ok ? kDecisionRecalibrationAcceptee : kDecisionEchecEcritureCalibration,
+    detail: '$trace. β ${objet.parametres.beta.toStringAsFixed(6)}, '
         'γ ${objet.parametres.gamma.toStringAsFixed(4)}, '
         'déclencheur ARMÉ, écriture ${ok ? "acceptée" : "REFUSÉE"}',
     origine: objet.origine,
@@ -533,7 +583,11 @@ enum MotifExclusionCorpus {
 
 /// Le corpus construit, avec ses exclusions comptées par motif.
 class CorpusRecalibration {
+  // Les poids ayant réellement produit les scores, avant toute lecture asynchrone.
+  final Map<String, double> ponderationsUtilisees;
+
   const CorpusRecalibration({
+    this.ponderationsUtilisees = const <String, double>{},
     required this.courses,
     required this.exclusions,
     required this.parL0,
@@ -591,8 +645,8 @@ Future<CorpusRecalibration> construireCorpusRecalibration({
   for (final ObservationCourseConservee o in lecture.observations) {
     // ── ① LES SCORES, par la chaîne canonique ──────────────────────────────
     final Map<String, double> scores =
-        scoresBrutsV6DepuisNotes(notes: o.notes, poidsProjetes: poids);
-    if (scores.length < 2) {
+        scoresBrutsV6DepuisNotes(notes: o.notes, poidsProjetes: o.poidsScelles ?? poids);
+    if (scores.length < 2 || scores.length != o.notes.length) {
       exclure(MotifExclusionCorpus.scoresIndisponibles);
       continue;
     }
@@ -707,7 +761,7 @@ Future<CorpusRecalibration> construireCorpusRecalibration({
     );
 
     courses.add(CourseCalibrable(
-      date: o.date,
+      date: o.jourCourse ?? o.date,
       probabilites: probs,
       scoresBruts: scores,
       gagnant: gagnant,
@@ -734,6 +788,7 @@ Future<CorpusRecalibration> construireCorpusRecalibration({
   }
 
   return CorpusRecalibration(
+    ponderationsUtilisees: Map<String, double>.unmodifiable(poids),
     courses: courses,
     exclusions: exclusions,
     parL0: parL0,
@@ -1129,11 +1184,12 @@ Future<BilanRecalibration?> recalibrerDepuisObservationsConservees({
   List<double>? theta,
   DateTime? maintenant,
 }) async {
-  final List<CourseCalibrable> courses = await construireCorpusRecalibrationCourses(
+  final CorpusRecalibration corpus = await construireCorpusRecalibration(
     lecture: lecture,
     statistiques: statistiques,
     theta: theta,
   );
+  final List<CourseCalibrable> courses = corpus.courses;
   // ★★ G.69 — ANOMALIE 6 (A6-2) : L'EMPREINTE EST CELLE DES DONNÉES QUI ONT
   //     SERVI AU CALCUL, ET D'ELLES SEULES.
   //
@@ -1156,10 +1212,11 @@ Future<BilanRecalibration?> recalibrerDepuisObservationsConservees({
   //  Il n'y a plus deux lectures : il y en a une, et son empreinte accompagne
   //  le résultat jusqu'à son appelant. `BilanRecalibration.empreinteCorpus`
   //  publie donc l'identité EXACTE des données utilisées.
-  final String empreinte = empreinteCorpusDepuisCourses(courses);
+  final String empreinte = empreinteCorpusDepuisCourses(courses, poidsActivation: corpus.ponderationsUtilisees);
   final BilanRecalibration bilan = await executerRecalibration(
     courses: courses,
-    ponderations: poidsV6Projetes(theta),
+    ponderations: corpus.ponderationsUtilisees,
+    verifierPoidsActifs: theta == null,
     magasin: magasin,
     maintenant: maintenant,
   );
@@ -1172,7 +1229,8 @@ Future<BilanRecalibration?> recalibrerDepuisObservationsConservees({
 ///    [empreinteCorpusRecalibration] — conservé pour ses appelants — passe par
 ///    ici, de sorte qu'il ne peut pas exister deux définitions divergentes de
 ///    « l'identité du corpus ».
-String empreinteCorpusDepuisCourses(List<CourseCalibrable> courses) {
+String empreinteCorpusDepuisCourses(List<CourseCalibrable> courses,
+    {Map<String, double>? poidsActivation}) {
   //  ⚠️ Ce service est un importateur AUTORISÉ du moteur : il CONVERTIT ses
   //     `CourseCalibrable` en descripteurs. Le module d'empreinte, lui,
   //     n'importe pas `recalibration_dynamique.dart` — R-13.1 reste intacte
@@ -1198,7 +1256,7 @@ String empreinteCorpusDepuisCourses(List<CourseCalibrable> courses) {
         cotes: c.cotes,
       ),
   ];
-  return empreinteCorpusCanonique(descripteurs);
+  return empreinteCorpusCanonique(descripteurs, poidsActivation: poidsActivation);
 }
 
 /// Le seul fragment de [construireCorpusRecalibration] que le raccordement
@@ -1256,13 +1314,13 @@ Future<({String empreinte, int nbCourses})> empreinteCorpusRecalibration({
   required StatistiquesComparatives statistiques,
   List<double>? theta,
 }) async {
-  final List<CourseCalibrable> courses =
-      await construireCorpusRecalibrationCourses(
+  final CorpusRecalibration corpus = await construireCorpusRecalibration(
     lecture: lecture,
     statistiques: statistiques,
     theta: theta,
   );
-  // ★★ G.69 — ANOMALIE 6 : L'EMPREINTE COUVRE TOUTES LES DONNÉES PERTINENTES.
+  final courses = corpus.courses;
+  // L’empreinte porte sur les scores historiques et sur la version à activer.
   //
   //  ── LES DEUX DÉFAUTS MESURÉS QUE CE BLOC FERME ────────────────────────
   //  ① l'empreinte ne retenait que `date|gagnant|nbProbabilites`. Un résultat
@@ -1289,7 +1347,7 @@ Future<({String empreinte, int nbCourses})> empreinteCorpusRecalibration({
   //     seraient exactement le défaut que G.69 ferme : l'une des deux
   //     finirait par diverger de l'autre.
   return (
-    empreinte: empreinteCorpusDepuisCourses(courses),
+    empreinte: empreinteCorpusDepuisCourses(courses, poidsActivation: corpus.ponderationsUtilisees),
     nbCourses: courses.length,
   );
 }

@@ -55,14 +55,14 @@ class PanneauProbabilitesTroisModes extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const Text('🎯 Probabilités calibrées par case (3 × 4)',
+          const Text('🎯 Probabilités de victoire (3 × 4)',
               style: TextStyle(
                   color: _cyan, fontSize: 14, fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
           const Text(
-            'Probabilité de victoire du 1er du classement de la case, '
-            'recalibrée par l\'événement du Simple Gagnant. Elle décrit le '
-            'MODÈLE : le versement reste décidé par le moteur officiel.',
+            'Chaque colonne mesure la probabilité de son propre premier. '
+            'Les scores normalisés conservés et les cotes PMU sont utilisés '
+            'sans recalage Platt. Les effectifs peuvent différer.',
             style: TextStyle(color: _gris, fontSize: 11),
           ),
           const SizedBox(height: 8),
@@ -71,7 +71,7 @@ class PanneauProbabilitesTroisModes extends StatelessWidget {
           if (!cohorte.estDisponible)
             Text(
               'Indisponible (${cohorte.motifIndisponibilite ?? "—"}). '
-              'Aucune probabilité n\'est inventée.',
+              'Aucune probabilité inventée.',
               style: const TextStyle(
                   color: Colors.orangeAccent, fontSize: 12),
             )
@@ -80,12 +80,17 @@ class PanneauProbabilitesTroisModes extends StatelessWidget {
             const SizedBox(height: 6),
             for (final ModePronostic m in ModePronostic.values) _ligne(m),
             const SizedBox(height: 8),
-            Divider(color: Colors.white12),
+            _comparaison(ReferenceTemporelle.iaInitialeT0, ReferenceTemporelle.pmuT0, 'T0'),
+            _comparaison(ReferenceTemporelle.iaPmuT10, ReferenceTemporelle.pmuT10, 'T−10'),
+            const Divider(color: Colors.white12),
             Text(
               'Cohorte : ${cohorte.courses.length} courses porteuses '
               'sur ${cohorte.nbCoursesLues} lues.',
               style: const TextStyle(color: _gris, fontSize: 11),
             ),
+            for (final e in cohorte.decompteArrivees.entries)
+              Text('Arrivées · ${e.key} · ${e.value}',
+                  style: const TextStyle(color: _gris, fontSize: 10.5)),
             if (cohorte.exclusions.isNotEmpty) ...<Widget>[
               const SizedBox(height: 4),
               for (final MapEntry<String, int> e in cohorte.exclusions.entries)
@@ -99,12 +104,23 @@ class PanneauProbabilitesTroisModes extends StatelessWidget {
   }
 
   /// Provenance de la table : sans elle, une probabilité n'est pas lisible.
+  Widget _comparaison(ReferenceTemporelle ia, ReferenceTemporelle pmu, String instant) {
+    final paire = cohorte.comparerPremiers(ModePronostic.iaPmuResultats, ia, pmu);
+    final String valeur = paire.ecart == null
+        ? 'indisponible'
+        : '${(100 * paire.ecart!).toStringAsFixed(2)} points';
+    return Text('③ $instant · écart de confiance IA − PMU sur ${paire.n} courses communes · $valeur',
+        style: const TextStyle(color: _gris, fontSize: 11));
+  }
+
   Widget _bandeauTable() {
     final bool reestimee = cohorte.table.estReestimee;
     return Text(
       'Table : ${reestimee ? "RÉESTIMÉE" : "LIVRÉE de Fable"} · '
       'β=${cohorte.table.parametres.beta.toStringAsFixed(6)} · '
       'γ=${cohorte.table.parametres.gamma.toStringAsFixed(3)}'
+      '${!reestimee ? " initial" : cohorte.table.gammaReestime == null ? " (origine non conservée)" : cohorte.table.gammaReestime! ? " réestimé" : " initial de repli"}'
+      '${cohorte.table.gammaCourses == null ? "" : " · ${cohorte.table.gammaCourses} courses admissibles"}'
       '${cohorte.tableServie.motif == null ? "" : " · ${cohorte.tableServie.motif}"}',
       style: TextStyle(
         color: reestimee ? Colors.orangeAccent : _gris,

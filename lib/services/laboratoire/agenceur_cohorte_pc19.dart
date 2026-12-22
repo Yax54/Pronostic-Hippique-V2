@@ -149,7 +149,7 @@ Future<CohorteTroisModes> lireCohorteTroisModes({
     // ── 1. Inventaire — une seule requête ──────────────────────────────────
     final List<Map<String, Object?>> lignes =
         await depot.requeteBruteParametree(
-      'SELECT p.cle_identite, p.nombre_partants, p.arrivee_groupes '
+      'SELECT p.cle_identite, p.nombre_partants, p.arrivee_groupes, p.arrivee_definitive '
       'FROM c56_pronostic_initial p '
       'WHERE p.cle_identite IS NOT NULL AND p.cle_identite <> \'\' '
       'ORDER BY p.instant_t0 DESC '
@@ -186,12 +186,9 @@ Future<CohorteTroisModes> lireCohorteTroisModes({
           await st.lireQuatreReferences(ci);
 
       // ── 4. L'arrivée conservée, seule source du résultat officiel ────────
-      final List<String> arriveePayee =
-          _lireArrivee(l['arrivee_groupes'] as String?);
-
       final Object? np = l['nombre_partants'];
-      final int? nbInscrits = np is int ? np : null;
-
+      final int analyses = np is int ? np : 0;
+      final arrivee = await st.placesPourComparaison(ci, l);
       courses.add(CourseMatrice(
         cleIdentite: ci,
         aIdentitePmu: aIdentitePmu,
@@ -199,12 +196,9 @@ Future<CohorteTroisModes> lireCohorteTroisModes({
         matrice: construireMatriceTroisModes(
           cleIdentite: ci,
           quatreReferences: quatre,
-          arriveePayee: arriveePayee,
-          nbInscrits: nbInscrits,
-          // ⚠️ `nombre_partants` est l'effectif du CHAMP ANALYSÉ, pas le
-          //    nombre d'inscrits réglementaire. On ne s'en sert que comme
-          //    BORNE INFÉRIEURE, jamais comme effectif exact.
-          nbPlacesPayees: _placesBornees(nbInscrits),
+          arriveePayee: arrivee.payes,
+          nbInscrits: null,
+          nbPlacesPayees: StatistiquesComparatives.placesDepuisBorne(analyses),
         ),
       ));
     }
@@ -231,33 +225,4 @@ Future<CohorteTroisModes> lireCohorteTroisModes({
     }
     return const CohorteTroisModes.indisponible(kMotifAgenceurLectureEchouee);
   }
-}
-
-/// Places payées à partir d'une borne INFÉRIEURE d'effectif.
-///
-/// ⚠️ Règle PMU : 2 places de 4 à 7 inscrits, 3 dès 8, aucun pari sous 4.
-///    Avec une simple borne, on ne peut CONCLURE que si la borne garantit
-///    déjà le maximum (≥ 8 ⇒ 3 places). Entre 4 et 7, la borne suffit aussi
-///    pour 2 places. Sous 4, le doute interdit de conclure : `null`.
-int? _placesBornees(int? borne) {
-  if (borne == null) return null;
-  if (borne >= 8) return 3;
-  if (borne >= 4) return 2;
-  return null;
-}
-
-/// Décode l'arrivée conservée. Format réel `"3,7,1"`, jamais du JSON.
-List<String> _lireArrivee(String? arrivee) {
-  if (arrivee == null) return const <String>[];
-  final String s = arrivee.trim();
-  if (s.isEmpty) return const <String>[];
-  final List<String> out = <String>[];
-  for (final String jeton in s.split(',')) {
-    final String t = jeton.trim();
-    if (t.isEmpty) continue;
-    final int? n = int.tryParse(t);
-    if (n == null || n <= 0) continue;
-    out.add(t);
-  }
-  return out;
 }

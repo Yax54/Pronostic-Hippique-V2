@@ -29,7 +29,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
-import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/preservation_donnees.dart';
 
 const String kPoids = 'ia_poids_v3';
@@ -413,7 +412,7 @@ void main() {
       });
 
       // Le reset garde son comportement : table effective d'usine.
-      expect(ia.poids.forme, IaPoidsAdaptatifs.effectif().forme);
+      expect(ia.poids.forme, IaMemoryService.poidsInitiauxV6().forme);
       expect(ia.seuilsConfiance.seuilSimpleGagnant, 80.0);
       expect(ia.apprentissageSurDonneesDeSecours, isFalse,
           reason: 'un reset explicitement autorisé repart sur une base '

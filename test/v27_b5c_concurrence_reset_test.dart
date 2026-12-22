@@ -589,7 +589,7 @@ void main() {
             'sans l\'attente de l\'étape 3, ces pronostics réapparaîtraient');
     // Le service pose la table EFFECTIVE d'usine (`effectif()`, Σ = 1,00) :
     // contrat d'INITIALISATION du service, pas la référence brute.
-    expect(mem.poids.toJson(), IaPoidsAdaptatifs.effectif().toJson(),
+    expect(mem.poids.toJson(), IaMemoryService.poidsInitiauxV6().toJson(),
         reason: 'les poids doivent rester aux valeurs d\'usine EFFECTIVES');
 
     // ── Le disque ne contient plus le poison non plus ────────────────────
@@ -656,7 +656,7 @@ void main() {
             '(mutation : sans lui, un getAll a lieu)');
 
     // ── Et la RAM n\'a pas été repeuplée par le poison ───────────────────
-    expect(formePendantReset, IaPoidsAdaptatifs.effectif().forme,
+    expect(formePendantReset, IaMemoryService.poidsInitiauxV6().forme,
         reason: 'aucun chargement n\'a eu lieu : `forme` n\'est pas passée '
             'à la valeur poison 0.77 — on contrôle l\'effet en RAM, pas '
             'seulement le nombre d\'appels');
@@ -666,7 +666,7 @@ void main() {
 
     // ── État final cohérent ──────────────────────────────────────────────
     expect(mem.pronostics, isEmpty);
-    expect(mem.poids.toJson(), IaPoidsAdaptatifs.effectif().toJson());
+    expect(mem.poids.toJson(), IaMemoryService.poidsInitiauxV6().toJson());
     expect(mem.nbEcrituresEnCours, 0);
   });
 
@@ -782,7 +782,7 @@ void main() {
 
     // ── La RAM est aux valeurs d'usine (échec disque, pas RAM) ───────────
     expect(mem.pronostics, isEmpty);
-    expect(mem.poids.toJson(), IaPoidsAdaptatifs.effectif().toJson());
+    expect(mem.poids.toJson(), IaMemoryService.poidsInitiauxV6().toJson());
   });
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -835,12 +835,12 @@ void main() {
         //    d'usine servie est la table EFFECTIVE (`effectif()`), pas la
         //    table BRUTE (`defaut()`). Comparer ici à `defaut()` afficherait
         //    un « false » trompeur alors que l'état est correct.
-        'poidsUsine=${jsonEncode(mem.poids.toJson()) == jsonEncode(IaPoidsAdaptatifs.effectif().toJson())} '
+        'poidsUsine=${jsonEncode(mem.poids.toJson()) == jsonEncode(IaMemoryService.poidsInitiauxV6().toJson())} '
         'enCours=${mem.nbEcrituresEnCours} archives=${store.clesArchive}');
 
     // ── Aucune corruption : état final déterministe ──────────────────────
     expect(mem.pronostics, isEmpty, reason: 'RAM vide après les deux resets');
-    expect(mem.poids.toJson(), IaPoidsAdaptatifs.effectif().toJson(),
+    expect(mem.poids.toJson(), IaMemoryService.poidsInitiauxV6().toJson(),
         reason: 'poids aux valeurs d\'usine EFFECTIVES, pas dans un état '
             'intermédiaire');
     expect(mem.nbEcrituresEnCours, 0, reason: 'aucun Future orphelin');
@@ -974,7 +974,7 @@ void main() {
         reason: 'TÉMOIN : l\'effacement disque a bien eu lieu');
     expect(mem.pronostics, isEmpty,
         reason: 'TÉMOIN : la RAM a bien été vidée par le reset');
-    expect(mem.poids.toJson(), IaPoidsAdaptatifs.effectif().toJson(),
+    expect(mem.poids.toJson(), IaMemoryService.poidsInitiauxV6().toJson(),
         reason:
             'TÉMOIN : les poids sont revenus aux valeurs d\'usine EFFECTIVES');
 

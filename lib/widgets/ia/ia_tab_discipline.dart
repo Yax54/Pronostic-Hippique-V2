@@ -115,18 +115,12 @@ class _IaTabDisciplineState extends State<IaTabDiscipline>
         .length;
 
     // ★ PC-15 / BL2-A18 — empreinte du CONTENU de la cohorte.
-    final String empreinte = IaAuditCacheService.empreinteCohorte(
-        svc.pronostics
-            .where((p) =>
-                p.resultatsReels &&
-                p.arriveeReelle != null &&
-                p.arriveeReelle!.isNotEmpty)
-            .toList());
-    final valide =
-        await _cache.isCacheValid(nbAvecResultat, empreinteCohorte: empreinte);
-    if (valide) {
-      final cached = await _cache.readCache();
-      final rawDisc = cached?['auditParDiscipline'];
+    // Les corrélations et les répartitions incluent aussi les courses
+    // en attente. L'identité commune doit couvrir tous les contributeurs.
+    final String empreinte = IaAuditCacheService.empreinteCohorte(svc.pronostics);
+    final cached = await _cache.lireCacheCompatible(nbAvecResultat, empreinte);
+    if (cached != null) {
+      final rawDisc = cached['auditParDiscipline'];
       if (rawDisc is Map<String, dynamic> && rawDisc.isNotEmpty) {
         bool allOk = true;
         for (final d in ['Plat', 'Trot', 'Obstacle']) {
@@ -169,17 +163,15 @@ class _IaTabDisciplineState extends State<IaTabDiscipline>
     final nbAvecResultat = svc2.pronostics
         .where((p) => p.resultatsReels && p.arriveeReelle != null && p.arriveeReelle!.isNotEmpty)
         .length;
-    final cacheActuel = await _cache.readCache();
+    final String identiteCalcul = IaAuditCacheService.empreinteCohorte(
+      IaMemoryService.instance.pronostics,
+    );
+    final cacheActuel = await _cache.lireCacheCompatible(
+      nbAvecResultat, identiteCalcul,
+    );
     await _cache.writeCache(
       nbPronosticsAvecResultat: nbAvecResultat,
-      empreinteCohorte: IaAuditCacheService.empreinteCohorte(
-        IaMemoryService.instance.pronostics
-            .where((p) =>
-                p.resultatsReels &&
-                p.arriveeReelle != null &&
-                p.arriveeReelle!.isNotEmpty)
-            .toList(),
-      ),
+      empreinteCohorte: identiteCalcul,
       auditUtiliteGlobal:   cacheActuel?['auditUtiliteGlobal'],
       auditCriteresVivants: cacheActuel?['auditCriteresVivants'],
       auditCorrelations:    cacheActuel?['auditCorrelations'],

@@ -16,6 +16,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
@@ -112,6 +113,30 @@ ZtPartant partant(int num) => ZtPartant(
       ageSexe: '5H',
     );
 
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★ MONTAGE FAVORABLE (lot 22/12/2026) — MÊME CONSTRUCTION QUE
+//    `audit_trot_monte_apprentissage_test.dart`.
+//
+//  `[MESURÉ]` — `scoresDe(i)` croît AVEC `i` : plus le numéro est grand,
+//  meilleure est la note. Avec `arriveeReelle = [1,2,3,4,5]`, le gagnant est
+//  donc le MOINS bien noté des cinq, sur les critères qui varient. Le corpus
+//  est ANTI-PRÉDICTIF : θ converge vers une valeur NÉGATIVE (mesuré Σθ =
+//  −8,2717 à 3 courses, −9,1547 à 6 courses), aucune composante positive, et
+//  la garde V6 refuse légitimement de publier.
+//
+//  Ce corpus est CONSERVÉ — il reste la référence des tests dont l'objectif
+//  EST ce refus. Mais S63-3, S63-5 et S63-6 doivent démontrer la CADENCE :
+//  qu'une réestimation ÉCHUE 2ᵉ cycle laisse le corpus inchangé ne prouve rien
+//  du double comptage, puisque `nbCourses` appartiendrait à l'état VALIDÉ
+//  conservé. Il leur faut donc un cycle qui RÉUSSISSE.
+//
+//  `scoresDeFavorable(i)` lit le même `scoresDe` par index décroissant : le
+//  gagnant `1` devient le MIEUX noté. Aucune formule n'est touchée, aucune
+//  borne déplacée, aucune note inventée — les valeurs sont les mêmes, seule
+//  leur attribution aux partants change.
+// ═══════════════════════════════════════════════════════════════════════════
+ScoresCriteres scoresDeFavorable(int i) => scoresDe(6 - i);
+
 ScoresCriteres scoresDe(int i) => ScoresCriteres(
       forme: 40.0 + i * 8.0,
       gains: 50.0 + i * 5.0,
@@ -137,13 +162,15 @@ ScoresCriteres scoresDe(int i) => ScoresCriteres(
 Future<void> enregistrerPronosticSeul(
   IaMemoryService mem, {
   required int index,
+  bool signalFavorable = false,
 }) async {
   await mem.enregistrerPronostic(
     courseKey: 'R${index}C1_$dateIso',
     course: courseTest(index),
     partantsClasses: <ZtPartant>[for (int i = 1; i <= 5; i++) partant(i)],
     scoresCriteresMap: <String, ScoresCriteres>{
-      for (int i = 1; i <= 5; i++) '$i': scoresDe(i),
+      for (int i = 1; i <= 5; i++)
+        '$i': signalFavorable ? scoresDeFavorable(i) : scoresDe(i),
     },
     confiancePredite: 70.0,
   );
@@ -153,8 +180,10 @@ Future<bool> enregistrerCourseResolue(
   IaMemoryService mem, {
   required int index,
   List<int> arrivee = const <int>[1, 2, 3, 4, 5],
+  bool signalFavorable = false,
 }) async {
-  await enregistrerPronosticSeul(mem, index: index);
+  await enregistrerPronosticSeul(mem,
+      index: index, signalFavorable: signalFavorable);
   return mem.enregistrerResultat(
       courseKey: 'R${index}C1_$dateIso', arriveeReelle: arrivee);
 }
@@ -257,8 +286,14 @@ void main() {
     await IaMemoryService.init();
     final IaMemoryService mem = IaMemoryService.instance;
 
+    // ★ LOT 22/12/2026 — montage FAVORABLE exigé par l'OBJECTIF de S63-3 :
+    //   il faut qu'une NOUVELLE estimation RÉUSSISSE pour observer la date
+    //   avancée. Avec le corpus anti-prédictif, la garde V6 refuse de publier
+    //   (« estimation sans convergence ou sans signal positif. État validé
+    //   conservé ») et la date reste celle de l'état validé : le test
+    //   mesurerait le refus, pas la réouverture de la cadence.
     for (int i = 1; i <= 4; i++) {
-      await enregistrerCourseResolue(mem, index: i);
+      await enregistrerCourseResolue(mem, index: i, signalFavorable: true);
     }
     final int apres1 = mem.journal
         .where((JournalEntree e) => e.methode == 'v6')
@@ -270,6 +305,17 @@ void main() {
     final DateTime vieille = DateTime.now().subtract(const Duration(days: 30));
     store.semer(
         'ia_v6_derniere_reestimation_v1', vieille.toIso8601String());
+    // Un miroir isolé ne doit pas contredire la version publiée.
+    mem.resetPourTest();
+    SharedPreferences.resetStatic();
+    await IaMemoryService.init();
+    expect(IaMemoryService.instance.reestimationV6Due, isFalse);
+    // Vieillir aussi la date dans la version faisant autorité.
+    final v6 = jsonDecode(store.lire('ia_v6_theta_v1')! as String)
+        as Map<String, dynamic>;
+    v6['date'] = vieille.toIso8601String();
+    (v6['etatV6'] as Map<String, dynamic>)['cadence'] = v6['date'];
+    store.semer('ia_v6_theta_v1', jsonEncode(v6));
     mem.resetPourTest();
     SharedPreferences.resetStatic();
     await IaMemoryService.init();
@@ -279,7 +325,7 @@ void main() {
         reason: 'une date vieille de 30 jours rend la réestimation due');
 
     // Une nouvelle course déclenche la réestimation.
-    await enregistrerCourseResolue(mem2, index: 5);
+    await enregistrerCourseResolue(mem2, index: 5, signalFavorable: true);
     expect(mem2.derniereReestimationV6!.isAfter(vieille), isTrue,
         reason: 'la date doit avoir été avancée par la nouvelle réussite');
     expect(mem2.reestimationV6Due, isFalse,
@@ -349,8 +395,14 @@ void main() {
     await IaMemoryService.init();
     final IaMemoryService mem = IaMemoryService.instance;
 
+    // ★ LOT 22/12/2026 — montage FAVORABLE exigé par l'OBJECTIF de S63-5 :
+    //   le 2ᵉ cycle doit être une estimation RÉELLEMENT PUBLIÉE, sinon
+    //   `derniereEstimationV6` resterait celle de l'état validé et la valeur
+    //   attendue (5) serait inatteignable pour une raison étrangère au
+    //   double comptage. Le corpus anti-prédictif reste la contre-épreuve
+    //   du refus V6 (cf. S63-8).
     for (int i = 1; i <= 4; i++) {
-      await enregistrerCourseResolue(mem, index: i);
+      await enregistrerCourseResolue(mem, index: i, signalFavorable: true);
     }
     // ★ MESURÉ : la cadence s'arme dès la 3ᵉ course (seuil minimal d'estimation).
     //   La 4ᵉ course n'a donc PAS déclenché de réestimation, et le corpus de la
@@ -366,7 +418,7 @@ void main() {
     // résolues (toutes distinctes). S'il y avait double comptage, le corpus
     // serait > 4.
     mem.forcerCadenceV6PourTest();
-    await enregistrerCourseResolue(mem, index: 5);
+    await enregistrerCourseResolue(mem, index: 5, signalFavorable: true);
 
     final ResultatV6? r2 = mem.derniereEstimationV6;
     expect(r2, isNotNull);
@@ -387,10 +439,14 @@ void main() {
     await IaMemoryService.init();
     final IaMemoryService mem = IaMemoryService.instance;
 
+    // ★ LOT 22/12/2026 — montage FAVORABLE exigé par l'OBJECTIF de S63-6 :
+    //   la 2ᵉ estimation doit être PUBLIÉE pour que le corpus grossisse. Un
+    //   cycle refusé par la garde V6 laisserait `nbCourses` à 3 et le test
+    //   conclurait à tort que le résultat tardif est écarté.
     // Pronostic créé SANS résultat.
-    await enregistrerPronosticSeul(mem, index: 42);
+    await enregistrerPronosticSeul(mem, index: 42, signalFavorable: true);
     for (int i = 1; i <= 3; i++) {
-      await enregistrerCourseResolue(mem, index: i);
+      await enregistrerCourseResolue(mem, index: i, signalFavorable: true);
     }
     final int corpus1 = mem.derniereEstimationV6!.nbCourses;
     expect(corpus1, 3,
@@ -405,7 +461,7 @@ void main() {
     // La cadence est ouverte (elle s'était armée à la 3ᵉ course) : on la
     // neutralise pour que la réestimation due ait réellement lieu.
     mem.forcerCadenceV6PourTest();
-    await enregistrerCourseResolue(mem, index: 43);
+    await enregistrerCourseResolue(mem, index: 43, signalFavorable: true);
 
     expect(mem.derniereEstimationV6!.nbCourses, greaterThan(corpus1),
         reason: 'un résultat officiel tardif doit entrer dans le corpus à la '

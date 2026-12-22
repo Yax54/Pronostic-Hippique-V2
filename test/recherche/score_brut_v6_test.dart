@@ -327,10 +327,29 @@ void main() {
       expect(src.contains('probabilitesVictoireEchelle'), isFalse,
           reason: 'ce module produit un score, pas une probabilité');
       // Et ce qui DOIT être employé y est bien.
+      //
+      // ★ LOT 22/12/2026 — LE CONTRAT EST INCHANGÉ, SA REPRÉSENTATION A CHANGÉ.
+      //   Le patch a MUTUALISÉ la conversion θ → poids : `poidsV6Projetes` ne
+      //   refait plus `poidsPositifsNormalises` + `IaPoidsAdaptatifs.projeter`
+      //   localement, elle DÉLÈGUE à `IaMemoryService.projectionV6`, seule
+      //   source canonique. Deux jeux de poids V6 ne peuvent donc plus
+      //   circuler — ce que le garde visait est MIEUX tenu, pas moins.
+      //   On exige donc la délégation, et l'ABSENCE de tableau local.
       expect(src.contains('kS82BetaFige'), isTrue);
-      expect(src.contains('poidsPositifsNormalises'), isTrue);
-      expect(src.contains('IaPoidsAdaptatifs.projeter'), isTrue);
+      expect(src.contains('IaMemoryService.projectionV6'), isTrue,
+          reason: '★ la conversion doit passer par la source canonique');
+      expect(src.contains('poidsPositifsNormalises'), isFalse,
+          reason: '★ aucune seconde conversion locale ne doit subsister');
+      expect(src.contains('IaPoidsAdaptatifs.projeter'), isFalse,
+          reason: '★ la projection est déjà dans projectionV6');
       expect(src.contains('extraireScoresCriteres'), isTrue);
+
+      // ── Témoin négatif : le garde détecte encore une violation réelle ────
+      const String violation =
+          'final w = poidsPositifsNormalises(theta); IaPoidsAdaptatifs.projeter(w);';
+      expect(violation.contains('poidsPositifsNormalises'), isTrue);
+      expect(violation.contains('IaMemoryService.projectionV6'), isFalse,
+          reason: 'une conversion locale serait bien rejetée par ce garde');
     });
   });
 

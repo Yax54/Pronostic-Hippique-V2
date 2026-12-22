@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/elo_empreinte.dart' show empreinte64Brut;
+import 'ia_memory_models.dart' show IaPronostic, ScoresCriteres;
 
 class IaAuditCacheService {
   static const String _key = 'ia_audit_cache_v1';
@@ -54,15 +55,20 @@ class IaAuditCacheService {
     int nbPronosticsAvecResultat, {
     String? empreinteCohorte,
   }) async {
+    return (await lireCacheCompatible(
+      nbPronosticsAvecResultat, empreinteCohorte,
+    )) != null;
+  }
+
+  /// Le contenu rendu et son identité proviennent de la même lecture.
+  Future<Map<String, dynamic>?> lireCacheCompatible(
+      int effectif, String? empreinte) async {
+    if (empreinte == null) return null;
     final cache = await readCache();
-    if (cache == null) return false;
-    final cached = cache['nbPronosticsAvecResultat'] as int? ?? 0;
-    if (cached != nbPronosticsAvecResultat) return false;
-    final cachedEmpreinte = cache['empreinteCohorte'] as String?;
-    // Un cache SANS empreinte est périmé par construction (format ancien).
-    if (cachedEmpreinte == null) return false;
-    if (empreinteCohorte == null) return false;
-    return cachedEmpreinte == empreinteCohorte;
+    if (cache == null ||
+        cache['nbPronosticsAvecResultat'] != effectif ||
+        cache['empreinteCohorte'] != empreinte) return null;
+    return cache;
   }
 
   /// ★ PC-15 / BL2-A18 — EMPREINTE DÉTERMINISTE D'UNE COHORTE.
@@ -87,13 +93,20 @@ class IaAuditCacheService {
           ..sort();
         for (final String k in cles) {
           final dynamic v = sc[k];
-          scores[k] = v is num ? v.toStringAsFixed(6) : v.toString();
+          // Les vrais objets de production ont 19 champs, et non une
+          // représentation textuelle spécifique à leurs valeurs.
+          scores[k] = v is ScoresCriteres
+              ? v.toJson().map((c, note) => MapEntry(c, note.toString()))
+              : v.toString();
         }
       }
-      lignes.add('$cle|$arrivee|$scores');
+      lignes.add(jsonEncode(<Object?>[
+        cle, arrivee, scores,
+        if (p is IaPronostic) ...<Object?>[p.discipline, p.resultatsReels],
+      ]));
     }
     lignes.sort();
-    return empreinte64Brut(lignes.join('\n'));
+    return empreinte64Brut('cohorte-v2|${jsonEncode(lignes)}');
   }
 
   // ── Écriture ──────────────────────────────────────────────────────────────

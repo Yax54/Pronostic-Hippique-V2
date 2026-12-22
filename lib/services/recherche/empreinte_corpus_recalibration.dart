@@ -191,7 +191,8 @@ String _canoniser(DescripteurCourseEmpreinte c) {
 /// · un corpus VIDE a une empreinte, elle aussi, distincte de tout corpus
 ///   non vide — c'est ce qui permet de ne pas confondre « vide » et
 ///   « inchangé ».
-String empreinteCorpusCanonique(List<DescripteurCourseEmpreinte> courses) {
+String empreinteCorpusCanonique(List<DescripteurCourseEmpreinte> courses,
+    {Map<String, double>? poidsActivation}) {
   final List<String> canoniques = <String>[
     for (final DescripteurCourseEmpreinte c in courses) _canoniser(c),
   ]..sort();
@@ -201,6 +202,14 @@ String empreinteCorpusCanonique(List<DescripteurCourseEmpreinte> courses) {
   //    pouvoir être comparée à une empreinte v2 : le préfixe de version
   //    rend ce mélange impossible par construction (deux matières
   //    différentes → deux SHA-256 différents).
+  if (poidsActivation != null) {
+    // Les scores restent strictement historiques. L'activation a sa propre
+    // identité pour que le changement de θ ne passe pas inaperçu.
+    matiere.write('v3|activation|');
+    for (final cle in (poidsActivation.keys.toList()..sort())) {
+      matiere.write('${cle.length}:$cle=${poidsActivation[cle]};');
+    }
+  }
   matiere.write('v2|n=${courses.length}|');
   for (final String c in canoniques) {
     matiere.write(c);

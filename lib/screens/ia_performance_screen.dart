@@ -3988,7 +3988,7 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
       // Problème : historiqueComplet ne contient pas aujourd'hui (mis à jour après analyseJournee)
       // Fix : on combine les 6j passés + aujourd'hui depuis la source temps réel
       final now7   = DateTime.now();
-      final debutHier = DateTime(now7.year, now7.month, now7.day).subtract(const Duration(days: 6));
+      final debutHier = DateTime(now7.year, now7.month, now7.day - 6);
       final finHier   = DateTime(now7.year, now7.month, now7.day - 1, 23, 59, 59, 999);
       final stats6j = p.statsPourPeriode(debutHier, finHier);
 
@@ -4036,7 +4036,7 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
       }
 
       final Map<String, int> passe = aujC.isAfter(debutJ)
-          ? p.statsPourPeriode(debutJ, aujC.subtract(const Duration(days: 1)))
+          ? p.statsPourPeriode(debutJ, DateTime(aujC.year, aujC.month, aujC.day - 1))
           : <String, int>{'nb': 0, 'bons': 0, 'ordre': 0, 'desordre': 0};
       final Map<String, int> jour = p.statsJourUnique(aujC, nowC);
       return <String, int>{

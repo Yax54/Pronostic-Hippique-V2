@@ -33,9 +33,11 @@ import 'dart:developer' as developer;
 import 'package:flutter/foundation.dart' show kDebugMode;
 
 import '../../data/connaissances/_adapters/depot_sqlite.dart';
-import '../ia_memory_models.dart' show ScoresCriteres;
+import '../ia_memory_models.dart' show ScoresCriteres, IaPoidsAdaptatifs;
 import '../instantane_t0.dart';
+import '../statistiques_comparatives.dart' show StatistiquesComparatives;
 import 'diagnostic_probabilites_cohorte.dart';
+import 'lecture_cotes_reference.dart' show blocCotesT0Rattache;
 
 /// Résultat d'une lecture : la cohorte, ou le MOTIF de son absence.
 class LectureCohorte {
@@ -85,7 +87,7 @@ Future<LectureCohorte> lireCohorteProbabilites({
       //     requête SQLite supplémentaire par course. Une seconde lecture
       //     aurait coûté `N` allers-retours pour une donnée déjà présente.
       'SELECT p.id, p.cle_identite, p.nombre_partants, p.arrivee_groupes, '
-      'p.contenu '
+      'p.arrivee_definitive, p.contenu '
       'FROM c56_pronostic_initial p '
       'WHERE p.cle_identite IS NOT NULL AND p.cle_identite <> \'\' '
       'ORDER BY p.instant_t0 DESC '
@@ -103,19 +105,27 @@ Future<LectureCohorte> lireCohorteProbabilites({
     //      sur 400 courses, 800 requêtes pour un affichage. On lit donc chaque
     //      table UNE fois, puis on regroupe en mémoire. C'est le même souci
     //      que l'index d'identités de `statistiques_comparatives_panel.dart`.
-    final List<Map<String, Object?>> lignesBrut =
-        await depot.requeteBruteParametree(
-      'SELECT b.id_pronostic_initial, b.numero, b.score_brut '
-      'FROM c56_score_brut b',
-      const <Object?>[],
-    );
-    final List<Map<String, Object?>> lignesNorm =
-        await depot.requeteBruteParametree(
-      'SELECT n.id_pronostic_initial, n.numero, n.score_normalise '
-      'FROM c56_score_normalise n',
-      const <Object?>[],
-    );
-
+    final List<Map<String, Object?>> lignesBrut = <Map<String, Object?>>[];
+    final List<Map<String, Object?>> lignesNorm = <Map<String, Object?>>[];
+    // Utiliser les identifiants lus, sans rescanner l'historique ni refaire
+    // un LIMIT dont le résultat pourrait changer entre deux lectures.
+    final List<String> ids = courses.map((c) => c['id']).whereType<String>()
+        .where((id) => id.isNotEmpty).toSet().toList();
+    for (int i = 0; i < ids.length; i += 400) {
+      final List<String> bloc = ids.skip(i).take(400).toList();
+      final String marqueurs = List<String>.filled(bloc.length, '?').join(',');
+      lignesBrut.addAll(await depot.requeteBruteParametree(
+        'SELECT b.id_pronostic_initial, b.numero, b.score_brut '
+        'FROM c56_score_brut b WHERE b.id_pronostic_initial IN ($marqueurs)',
+        bloc,
+      ));
+      lignesNorm.addAll(await depot.requeteBruteParametree(
+        'SELECT n.id_pronostic_initial, n.numero, n.score_normalise '
+        'FROM c56_score_normalise n WHERE n.id_pronostic_initial IN ($marqueurs)',
+        bloc,
+      ));
+    }
+    final StatistiquesComparatives lectures = StatistiquesComparatives(depot: depot);
     final Map<String, Map<String, double>> brutsParPronostic =
         _regrouper(lignesBrut, 'score_brut');
     final Map<String, Map<String, double>> normParPronostic =
@@ -161,6 +171,10 @@ Future<LectureCohorte> lireCohorteProbabilites({
         normalises: norm,
         effectifConserve: effectif,
         arriveeGroupes: c['arrivee_groupes'] as String?,
+        effectifEstBorne: true,
+        rangsOfficiels: ci is String
+            ? (await lectures.rangsPourBilan(ci, c)).rangs
+            : const <String, int>{},
         cotes: cotesT0?.exploitables,
         cotesIllisibles: cotesT0?.illisibles,
         // ★ §5.1 — LA DISCIPLINE EST LUE DANS LE MÊME CONTENU QUE LES COTES.
@@ -246,13 +260,14 @@ String? _disciplineDuContenu(Object? contenu) {
 ///
 /// ⚠️ Les DIVIDENDES officiels d'après-course (`cotesPmuParNumero`) ne sont
 ///    jamais lus ici : ce sont deux natures de données différentes.
-LectureCotesT0? _cotesT0DuContenu(Object? contenu) {
+LectureCotesT0? _cotesT0DuContenu(Object? contenu, {DateTime? rattachement}) {
   if (contenu is! String || contenu.trim().isEmpty) return null;
   final Object? brut;
   try {
     final Object? decode = jsonDecode(contenu);
     if (decode is! Map) return null;
     brut = decode['cotes_t0'];
+    if (rattachement != null && !blocCotesT0Rattache(brut, rattachement)) return null;
   } catch (_) {
     //   Un contenu illisible n'est pas une absence de cote : il est déclaré
     //   tel quel en rendant `null` (indisponible), sans exception propagée.
@@ -369,6 +384,8 @@ Map<String, Map<String, double>> _regrouper(
 ///    « aucune note conservée » sont deux faits distincts, et les fondre
 ///    rendrait le diagnostic impossible.
 enum MotifExclusionObservation {
+  instantaneNonVerifiable,
+  doublonIdentite,
   /// La colonne `instant_t0` est absente ou n'est pas une date lisible.
   dateIllisible,
 
@@ -400,11 +417,19 @@ class ObservationCourseConservee {
     required this.date,
     required this.nombrePartants,
     required this.notes,
+    this.poidsScelles,
+    this.jourCourse,
     required this.arriveeGroupesTexte,
     required this.discipline,
     this.cotesT0 = const <String, double>{},
   });
 
+  /// Présents pour chaque ligne réellement lue en SQLite.
+  /// Les observations artificielles de laboratoire peuvent les omettre.
+  final Map<String, double>? poidsScelles;
+
+  /// Date civile de la réunion, distincte du jour où T0 a été enregistré.
+  final DateTime? jourCourse;
   final String idPronostic;
   final String cleIdentite;
 
@@ -490,10 +515,10 @@ Future<LectureObservationsConservees> lireObservationsConservees({
     final List<Map<String, Object?>> lignes =
         await depot.requeteBruteParametree(
       'SELECT p.id, p.cle_identite, p.nombre_partants, p.instant_t0, '
-      'p.discipline, p.contenu '
+      'p.discipline, p.arrivee_groupes, p.arrivee_definitive, p.contenu '
       'FROM c56_pronostic_initial p '
       'WHERE p.cle_identite IS NOT NULL AND p.cle_identite <> \'\' '
-      'ORDER BY p.instant_t0 DESC '
+      'ORDER BY p.instant_t0 DESC, p.id DESC '
       'LIMIT ?',
       <Object?>[limite],
     );
@@ -510,6 +535,7 @@ Future<LectureObservationsConservees> lireObservationsConservees({
     void exclure(MotifExclusionObservation m) =>
         exclusions[m] = (exclusions[m] ?? 0) + 1;
 
+    final identites = <String>{};
     for (final Map<String, Object?> l in lignes) {
       final Object? id = l['id'];
       if (id is! String || id.isEmpty) continue;
@@ -539,20 +565,34 @@ Future<LectureObservationsConservees> lireObservationsConservees({
 
       final Object? np = l['nombre_partants'];
       final Object? ciBrut = l['cle_identite'];
+      final figes = instantaneChronologiqueT0(l['contenu'], id: id,
+          identite: ciBrut, instant: date, numeros: notes.keys.toSet());
+      if (figes == null || ciBrut is! String || ciBrut.trim().isEmpty) {
+        exclure(MotifExclusionObservation.instantaneNonVerifiable);
+        continue;
+      }
+      if (!identites.add(ciBrut)) {
+        exclure(MotifExclusionObservation.doublonIdentite);
+        continue;
+      }
       observations.add(ObservationCourseConservee(
         idPronostic: id,
-        cleIdentite: ciBrut is String ? ciBrut : '',
+        cleIdentite: ciBrut,
+        poidsScelles: figes.poids,
+        jourCourse: figes.jour,
         date: date,
         nombrePartants: np is int ? np : notes.length,
         notes: notes,
-        arriveeGroupesTexte: l['arrivee_groupes'] is String
-            ? l['arrivee_groupes']! as String
-            : _arriveeDuContenu(l['contenu']),
+        arriveeGroupesTexte: l['arrivee_definitive'] != 1
+            ? null
+            : (l['arrivee_groupes'] is String
+                ? l['arrivee_groupes']! as String
+                : _arriveeDuContenu(l['contenu'])),
         discipline: l['discipline'] is String ? l['discipline']! as String : null,
         //   ★ G.70 — les cotes T₀ du contenu, par le décodeur EXISTANT.
         //   Aucune cote n'est fabriquée : `_cotesT0DuContenu` rend `null` si
         //   rien n'est conservé, et seules les valeurs EXPLOITABLES entrent.
-        cotesT0: _cotesT0DuContenu(l['contenu'])?.exploitables ??
+        cotesT0: _cotesT0DuContenu(l['contenu'], rattachement: date)?.exploitables ??
             const <String, double>{},
       ));
     }
@@ -621,6 +661,44 @@ String? _arriveeDuContenu(Object? contenu) {
     if (decode is! Map) return null;
     final Object? a = decode['arrivee_groupes'];
     return a is String && a.trim().isNotEmpty ? a : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Aucune pondération apprise après la course ne doit entrer dans ses scores.
+/// Une capture invérifiable reste conservée, mais ne sert pas au réajustement.
+({Map<String, double> poids, DateTime jour})? instantaneChronologiqueT0(Object? contenu, {
+  required String id, required Object? identite, required DateTime instant,
+  required Set<String> numeros,
+}) {
+  if (contenu is! String || numeros.length < 2) return null;
+  try {
+    final donnees = jsonDecode(contenu) as Map<String, dynamic>;
+    final i = InstantaneT0.fromJson(donnees);
+    final depart = i.heureDepart;
+    if (i.id != id || i.cleIdentite != identite || !i.integre() ||
+        !i.instantT0.isAtSameMomentAs(instant) || depart == null ||
+        !instant.isBefore(depart) || i.bruts.length != numeros.length ||
+        i.champ.numerosAnalyses.length != numeros.length ||
+        !i.champ.numerosAnalyses.toSet().containsAll(numeros)) return null;
+    final table = i.parametres.poidsEffectifs;
+    final cles = IaPoidsAdaptatifs.kClesOrdonnees;
+    if (table.length != cles.length || !cles.every(table.containsKey) ||
+        table.values.any((v) => !v.isFinite || v < 0 || v > 1) ||
+        (table.values.fold<double>(0.0, (a, v) => a + v) - 1).abs() > 1e-9) {
+      return null;
+    }
+    // La clé de course est scellée et contient le jour PMU. Une collecte
+    // effectuée la veille ne doit pas faire passer la course avant la coupure.
+    final suffixe = RegExp(r'_(\d{2})(\d{2})(\d{4})$').firstMatch(i.cleCourse);
+    if (suffixe == null) return null;
+    final an = int.parse(suffixe[3]!);
+    final mois = int.parse(suffixe[2]!);
+    final j = int.parse(suffixe[1]!);
+    final jour = DateTime.utc(an, mois, j);
+    if (jour.year != an || jour.month != mois || jour.day != j) return null;
+    return (poids: Map<String, double>.unmodifiable(table), jour: jour);
   } catch (_) {
     return null;
   }

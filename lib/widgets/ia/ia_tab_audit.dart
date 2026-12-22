@@ -74,18 +74,12 @@ class _IaTabAuditState extends State<IaTabAudit> {
 
     // Tentative lecture cache
     // ★ PC-15 / BL2-A18 — empreinte du CONTENU de la cohorte.
-    final String empreinte =
-        IaAuditCacheService.empreinteCohorte(svc.pronostics
-            .where((p) =>
-                p.resultatsReels &&
-                p.arriveeReelle != null &&
-                p.arriveeReelle!.isNotEmpty)
-            .toList());
-    final valide =
-        await _cache.isCacheValid(nbAvecResultat, empreinteCohorte: empreinte);
-    if (valide) {
-      final cached = await _cache.readCache();
-      final raw = cached?['auditUtiliteGlobal'];
+    // Les corrélations et les répartitions incluent aussi les courses
+    // en attente. L'identité commune doit couvrir tous les contributeurs.
+    final String empreinte = IaAuditCacheService.empreinteCohorte(svc.pronostics);
+    final cached = await _cache.lireCacheCompatible(nbAvecResultat, empreinte);
+    if (cached != null) {
+      final raw = cached['auditUtiliteGlobal'];
       if (raw is Map<String, dynamic>) {
         final rawCriteres = raw['criteres'] as List?;
         if (rawCriteres != null && rawCriteres.isNotEmpty) {
@@ -181,17 +175,15 @@ class _IaTabAuditState extends State<IaTabAudit> {
     resultats.sort((a, b) => b.delta.compareTo(a.delta));
 
     // Mise en cache ★ v10.33
-    final cacheActuel = await _cache.readCache();
+    final String identiteCalcul = IaAuditCacheService.empreinteCohorte(
+      IaMemoryService.instance.pronostics,
+    );
+    final cacheActuel = await _cache.lireCacheCompatible(
+      pronostics.length, identiteCalcul,
+    );
     await _cache.writeCache(
       nbPronosticsAvecResultat: pronostics.length,
-      empreinteCohorte: IaAuditCacheService.empreinteCohorte(
-        IaMemoryService.instance.pronostics
-            .where((p) =>
-                p.resultatsReels &&
-                p.arriveeReelle != null &&
-                p.arriveeReelle!.isNotEmpty)
-            .toList(),
-      ),
+      empreinteCohorte: identiteCalcul,
       auditUtiliteGlobal: {
         'criteres':    resultats.map((r) => r.toJson()).toList(),
         'nbPartants':  nbPartantsTotal,

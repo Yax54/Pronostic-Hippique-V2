@@ -13,6 +13,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pronostic_hippique/services/statistiques_comparatives.dart';
 
 String code(String chemin) => File(chemin)
     .readAsStringSync()
@@ -129,10 +130,40 @@ void main() {
     });
 
     test('C3 — l\'effectif conservé ne sert que de BORNE INFÉRIEURE', () {
+      // ★ LOT 22/12/2026 — LE CONTRAT EST INCHANGÉ, SA REPRÉSENTATION A CHANGÉ.
+      //   L'ancien garde exigeait la fonction privée `_placesBornees` dans
+      //   l'agenceur. Le patch du 22/12 a MUTUALISÉ la règle : l'agenceur
+      //   appelle désormais `StatistiquesComparatives.placesDepuisBorne(n)`,
+      //   qui délègue à `placesPayeesReglementaires`. Le mécanisme protégé —
+      //   « une borne inférieure d'effectif ne conclut JAMAIS au-delà de ce
+      //   qu'elle garantit » — est donc intact, mais déplacé.
+      //
+      //   On le prouve sur les DEUX faces : le chemin (l'agenceur emploie
+      //   bien la règle canonique, pas une règle locale) et le comportement
+      //   (la borne ne sur-promet pas). Un témoin négatif démontre que le
+      //   garde détecte encore une violation réelle.
       final String src = code('lib/services/laboratoire/agenceur_cohorte_pc19.dart');
-      expect(src.contains('_placesBornees'), isTrue);
-      // Sous 4, on ne conclut pas : pas de pari.
-      expect(src.contains('return null;'), isTrue);
+      expect(src.contains('placesDepuisBorne'), isTrue,
+          reason: '★ l\'agenceur doit employer la règle canonique de borne');
+      expect(src.contains('_placesBornees'), isFalse,
+          reason: '★ aucune règle locale concurrente ne doit subsister');
+
+      // ── Le mécanisme : la borne ne conclut que ce qu'elle garantit ──────
+      // Règle PMU : 2 places de 4 à 7 inscrits, 3 dès 8, aucun pari sous 4.
+      expect(StatistiquesComparatives.placesDepuisBorne(3), isNull,
+          reason: '★ sous 4, la borne interdit de conclure : aucun pari');
+      expect(StatistiquesComparatives.placesDepuisBorne(7), isNull,
+          reason: '★ entre 4 et 7, une borne inférieure ne garantit pas 2 '
+              'places : elle ne conclut pas');
+      expect(StatistiquesComparatives.placesDepuisBorne(8), equals(3),
+          reason: '★ dès 8, la borne garantit le maximum réglementaire');
+      expect(StatistiquesComparatives.placesDepuisBorne(20), equals(3),
+          reason: '★ la borne ne sur-promet jamais au-delà de 3 places');
+
+      // ── Témoin négatif : le garde n'est pas vide ────────────────────────
+      const String violation = 'int? _placesBornees(int? b) { return 9; }';
+      expect(violation.contains('_placesBornees'), isTrue,
+          reason: 'un code employant une règle locale serait bien détecté');
     });
   });
 }
