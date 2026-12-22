@@ -62,6 +62,20 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+// ★ LOT 22/12/2026 — l'assertion ④ de Z.2 OPPOSE désormais les deux tables de
+// pondérations (Σ = 1,26 brute / Σ = 1,00 V6) : les deux types doivent être
+// visibles ici. Aucun autre test du fichier n'en dépend.
+import 'package:pronostic_hippique/services/ia_memory_models.dart';
+import 'package:pronostic_hippique/services/ia_memory_service.dart';
+
+/// ★ LOT 22/12/2026 — Les 19 clés canoniques, RECOPIÉES, pour sommer les deux
+/// tables sans dépendre de l'ordre interne d'un service.
+const List<String> kClesOrdonneesZ = <String>[
+  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
+  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo', 'terrain',
+  'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+];
+
 /// Retire les commentaires `//` et `/* */` d'une source Dart, en respectant
 /// les chaînes (y compris `'''` / `"""`). Recopié de
 /// `b1_a02_garde_structurel_consommateurs_test.dart:510` — même mécanisme,
@@ -279,23 +293,192 @@ void main() {
           reason: 'la somme pondérée des 19 critères n\'existe que dans le '
               'moteur — mesuré : $porteurs');
 
-      // ── ④ Le repli de poids `defaut()` n'est atteint que par ce cœur ─────
-      final List<String> defauts = <String>[];
+      // ── ④ LES PORTEURS DE LA TABLE HISTORIQUE BRUTE, ET LEUR CONTEXTE ────
+      //
+      // ★ LOT 22/12/2026 — RÉANCRAGE DE L'ASSERTION ④ SUR L'ARCHITECTURE
+      //   ACTUELLE. Aucune des autres protections de Z.2 n'est touchée (① une
+      //   déclaration, ② cinq appels tous dans le moteur, ③ somme pondérée
+      //   unique, ⑤ non-vacuité).
+      //
+      //   `[MESURÉ]` — l'ancienne assertion exigeait EXACTEMENT deux porteurs :
+      //   `ia_memory_models.dart` (déclaration) et le moteur (repli). Cette
+      //   répartition est PÉRIMÉE, et pour deux raisons distinctes qui vont
+      //   dans des sens opposés :
+      //     · le MOTEUR n'appelle PLUS `defaut()` : son repli sert désormais la
+      //       source canonique `poidsInitiauxV6()` (Σ = 1,00) — laisser le
+      //       moteur dans la liste aurait été une autorisation historique sans
+      //       objet ;
+      //     · DEUX consommateurs sont apparus, tous deux en RECONNAISSANCE et
+      //       non en calcul : `ia_memory_service.dart` (les trois états vierges
+      //       historiques) et `coordinateur_resynchronisation_ram.dart` (la
+      //       même reconnaissance, en lecture seule).
+      //
+      //   ⚠️ ÉLARGIR UNE LISTE NE SUFFIT PAS. La liste autorisée est donc
+      //      EXACTE, et le CONTEXTE de chaque occurrence est contrôlé :
+      //      - `ia_memory_models.dart` : 3 occurrences — la déclaration
+      //        `factory IaPoidsAdaptatifs.defaut()` et les deux constructions
+      //        internes légitimes (`effectif()`, `depuisEtatV6(base: …)`).
+      //        AUCUN de ces usages n'alimente un calcul de score.
+      //      - `ia_memory_service.dart` : 1 occurrence, comme ÉLÉMENT d'une
+      //        liste de reconnaissance (`<IaPoidsAdaptatifs>[ … ]`), suivie de
+      //        `IaPoidsAdaptatifs.effectif()`.
+      //      - `coordinateur_resynchronisation_ram.dart` : 1 occurrence, même
+      //        contexte de liste — reconnaissance en lecture seule.
+      //      - `ia_pronostic_engine.dart` : ZÉRO occurrence dans le code
+      //        (les mentions restantes sont des commentaires, retirés par
+      //        `_sansCommentaires`).
+      //
+      //   ⚠️ DISTINCTION FONDAMENTALE PRÉSERVÉE : la table brute Σ = 1,26
+      //      (`defaut()`) et les pondérations initiales effectives V6 Σ = 1,00
+      //      (`poidsInitiauxV6()`) restent deux objets distincts, mesurés
+      //      ci-dessous.
+      final Map<String, int> defautsParFichier = <String, int>{};
       for (final String chemin in _libCode.keys) {
-        if (_libCode[chemin]!.contains('IaPoidsAdaptatifs.defaut()')) {
-          defauts.add(chemin);
-        }
+        final int n = RegExp(r'IaPoidsAdaptatifs\.defaut\(\)')
+            .allMatches(_libCode[chemin]!)
+            .length;
+        if (n > 0) defautsParFichier[chemin] = n;
       }
-      defauts.sort();
       // ignore: avoid_print
-      print('Z.2 porteurs de IaPoidsAdaptatifs.defaut() : $defauts');
-      // Ordre alphabétique MESURÉ (liste triée) : `ia_memory_models` avant
-      // `ia_pronostic_engine`.
-      expect(defauts,
-          <String>['lib/services/ia_memory_models.dart', _moteur],
-          reason: 'la table de poids par défaut n\'est construite que par '
-              '`ia_memory_models.dart` (déclaration) et lue par le moteur '
-              '(repli) — mesuré : $defauts');
+      print('Z.2 porteurs de IaPoidsAdaptatifs.defaut() : $defautsParFichier');
+
+      // Liste EXACTE des fichiers autorisés, avec le NOMBRE d'occurrences
+      // attendu dans chacun — un site de plus dans un fichier déjà autorisé
+      // est donc lui aussi détecté.
+      const Map<String, int> kPorteursBrutsAutorises = <String, int>{
+        'lib/services/ia_memory_models.dart': 3, // déclaration + 2 constructions
+        'lib/services/ia_memory_service.dart': 1, // reconnaissance
+        'lib/services/coordinateur_resynchronisation_ram.dart': 1, // lecture seule
+        // ⚠️ ABSENT VOLONTAIREMENT : `lib/services/ia_pronostic_engine.dart`.
+        //    L'ancienne autorisation historique du moteur comme LECTEUR de la
+        //    table brute comme repli de calcul est RETIRÉE : ce repli n'existe
+        //    plus (voir ci-dessous).
+      };
+      expect(defautsParFichier, equals(kPorteursBrutsAutorises),
+          reason: 'seuls la déclaration, ses deux constructions internes et '
+              'les DEUX reconnaissances d\'état historique peuvent porter '
+              '`IaPoidsAdaptatifs.defaut()` — mesuré : $defautsParFichier');
+
+      // ── ④-a Le MOTEUR ne porte plus la table brute, et son repli est V6 ───
+      expect(defautsParFichier.containsKey(_moteur), isFalse,
+          reason: '★ le moteur ne doit PLUS appeler `IaPoidsAdaptatifs.defaut()` '
+              '— son repli sert la source canonique unique');
+      final int repliV6 = RegExp(
+              r'final\s+w\s*=\s*poids\s*\?\?\s*IaMemoryService\.poidsInitiauxV6\(\)\s*;')
+          .allMatches(moteur)
+          .length;
+      // ignore: avoid_print
+      print('Z.2 repli V6 du moteur = $repliV6 occurrence(s)');
+      expect(repliV6, equals(1),
+          reason: 'le repli du cœur de calcul doit être EXACTEMENT '
+              '`poids ?? IaMemoryService.poidsInitiauxV6()`');
+      // ⚠️ CONSTRUCTION UNIQUE, ET PAS SEULEMENT « UN SEUL NOM `w` ».
+      //
+      //   `[MESURÉ]` — la première version de cette garde ne comptait que le
+      //   motif `final w = …`. Une SECONDE construction de la table canonique,
+      //   nommée autrement (`final w2 = …`), passait donc inaperçue : la
+      //   contre-épreuve Z.7 l'a démasquée (attendu 2, mesuré 1). Le comptage
+      //   porte désormais sur TOUTE occurrence de la source canonique dans le
+      //   code du moteur, quel que soit le nom de la variable.
+      final int constructions =
+          RegExp(r'IaMemoryService\.poidsInitiauxV6\(\)').allMatches(moteur).length;
+      // ignore: avoid_print
+      print('Z.2 constructions de poidsInitiauxV6() dans le moteur = '
+          '$constructions');
+      expect(constructions, equals(1),
+          reason: '★ UNE SEULE construction des pondérations de calcul dans le '
+              'moteur — une seconde, quel que soit son nom, signalerait un '
+              'second chemin de poids');
+      expect(
+          moteur.contains("pe['forme']"), isTrue,
+          reason: 'témoin de non-vacuité : la somme pondérée est bien lue ici');
+
+      // ── ④-b CONTEXTE des occurrences tolérées (éléments de liste) ─────────
+      //    Une reconnaissance d'état historique est un ÉLÉMENT d'une liste
+      //    `<IaPoidsAdaptatifs>[ … ]` — pas une valeur affectée à une variable
+      //    de calcul. On le vérifie sur les deux fichiers concernés.
+      for (final String chemin in <String>[
+        'lib/services/ia_memory_service.dart',
+        'lib/services/coordinateur_resynchronisation_ram.dart',
+      ]) {
+        final List<String> lignes = _libCode[chemin]!.split('\n');
+        final int idx = lignes.indexWhere(
+            (String l) => l.contains('IaPoidsAdaptatifs.defaut()'));
+        expect(idx, greaterThanOrEqualTo(0));
+        // La déclaration de la liste vierge doit être dans les 3 lignes
+        // précédentes — c'est le contexte de reconnaissance.
+        final String avant = lignes
+            .sublist(idx >= 3 ? idx - 3 : 0, idx)
+            .join('\n');
+        expect(avant.contains('<IaPoidsAdaptatifs>['), isTrue,
+            reason: '★ $chemin : `defaut()` doit être un ÉLÉMENT de la liste '
+                'de reconnaissance `<IaPoidsAdaptatifs>[ … ]`, pas une valeur '
+                'de calcul — contexte lu : «${avant.split('\n').last.trim()}»');
+        // Et l'élément suivant doit être la table projetée, ce qui achève
+        // d'identifier la liste des trois états vierges.
+        final String apres =
+            idx + 1 < lignes.length ? lignes[idx + 1] : '';
+        expect(apres.contains('IaPoidsAdaptatifs.effectif()'), isTrue,
+            reason: '★ $chemin : l\'élément suivant `defaut()` dans la liste '
+                'doit être `IaPoidsAdaptatifs.effectif()` — lu : «${apres.trim()}»');
+      }
+
+      // ── ④-c DISTINCTION FONDAMENTALE : Σ = 1,26 brute ≠ Σ = 1,00 V6 ────────
+      //    Les deux tables sont construites ici et OPPOSÉES : la correction du
+      //    repli n'a pas déplacé la référence brute, et la source canonique
+      //    n'est pas devenue la table brute.
+      final IaPoidsAdaptatifs brute = IaPoidsAdaptatifs.defaut();
+      final IaPoidsAdaptatifs canonique = IaMemoryService.poidsInitiauxV6();
+      double somme19(IaPoidsAdaptatifs p) =>
+          kClesOrdonneesZ.fold(0.0, (double a, String k) => a + p.getPoids(k));
+      // ignore: avoid_print
+      print('Z.2 Σ brute = ${somme19(brute)} · Σ V6 = ${somme19(canonique)}');
+      expect(somme19(brute), closeTo(1.26, 1e-12),
+          reason: 'la référence HISTORIQUE BRUTE reste à Σ = 1,26');
+      expect(somme19(canonique), closeTo(1.00, 1e-12),
+          reason: 'les pondérations initiales EFFECTIVES V6 somment à 1,00');
+      expect((somme19(brute) - somme19(canonique)).abs(), greaterThan(0.2),
+          reason: 'les deux tables ne doivent PAS être confondues — écart de '
+              'somme mesuré : ${(somme19(brute) - somme19(canonique)).abs()}');
+
+      // ── ④-d Le MOTEUR ne consulte AUCUNE table de discipline ─────────────
+      //    Une ancienne table `poidsParDiscipline` ne doit pas reprendre la
+      //    priorité sur les 19 pondérations effectives. Mesuré sur le CODE
+      //    (commentaires retirés).
+      expect(
+          RegExp(r'poidsEffectifsPourDiscipline\s*\(').allMatches(moteur).length,
+          equals(0),
+          reason: '★ le moteur ne doit PAS appeler `poidsEffectifsPourDiscipline` '
+              '— la consultation de discipline dans le score a disparu');
+      final int mentionsDiscipline =
+          RegExp(r'poidsParDiscipline').allMatches(moteur).length;
+      // ignore: avoid_print
+      print('Z.2 mentions poidsParDiscipline dans le moteur = '
+          '$mentionsDiscipline');
+      // ⚠️ Une seule mention TOLÉRÉE, et elle est un DIAGNOSTIC :
+      //    `familleGlobalDisponible: p.poidsParDiscipline.containsKey('global')`
+      //    — un booléen signalé, jamais un coefficient de calcul. On vérifie
+      //    donc que la mention est bien cette lecture de clé, et non une
+      //    pondération.
+      expect(mentionsDiscipline, lessThanOrEqualTo(1),
+          reason: 'au plus une mention de `poidsParDiscipline` dans le moteur — '
+              'mesuré : $mentionsDiscipline');
+      if (mentionsDiscipline == 1) {
+        expect(moteur.contains("poidsParDiscipline.containsKey('global')"), isTrue,
+            reason: '★ la seule mention tolérée est le DIAGNOSTIC '
+                "`containsKey('global')`, jamais une pondération de calcul");
+      }
+
+      // ── ④-e Le calcul emploie la RÉSOLUTION À LA LECTURE ─────────────────
+      final int resolutions = RegExp(r'IaMemoryService\.poidsEffectifsServisPour\s*\(')
+          .allMatches(moteur)
+          .length;
+      // ignore: avoid_print
+      print('Z.2 appels à poidsEffectifsServisPour dans le moteur = '
+          '$resolutions');
+      expect(resolutions, greaterThanOrEqualTo(2),
+          reason: 'le moteur doit résoudre les poids effectifs par la MÊME '
+              'porte que le service (analyserCourse et capturerDepuisPartants)');
 
       // ── ⑤ Non-vacuité ───────────────────────────────────────────────────
       expect(moteur.length, greaterThan(50000),
@@ -482,6 +665,161 @@ void main() {
       // les 4 appels internes des corps, `capturerDepuisPartants` et
       // `controlerCourseT0` en portant un chacun) — mesuré, pas supposé.
       expect(moteur.length, greaterThan(50000));
+    });
+
+    // ═══════════════════════════════════════════════════════════════════════
+    //  ★ LOT 22/12/2026 — CONTRE-ÉPREUVES DE LA GARDE RÉANCRÉE (Z.5 … Z.8)
+    //
+    //  OBJET : démontrer que la garde ④, après réancrage, DÉTECTERAIT encore
+    //  les quatre régressions qui la menacent. Une garde dont on n'éprouve
+    //  jamais le refus n'est pas une garde : c'est une affirmation.
+    //
+    //  ⚠️ MÉTHODE : les contre-épreuves s'appliquent à une COPIE EN MÉMOIRE du
+    //     code (le `Map` local `hypothese`), jamais au dépôt. Aucun fichier de
+    //     production n'est modifié, aucune écriture n'a lieu.
+    // ═══════════════════════════════════════════════════════════════════════
+    test('Z.5 CONTRE-ÉPREUVE : la garde DÉTECTE la réintroduction des '
+        'pondérations brutes comme repli du moteur', () {
+      // La garde ④ doit refuser un moteur qui rappelle `defaut()`.
+      final Map<String, String> hypothese = Map<String, String>.from(_libCode);
+      final String moteurCorrompu = hypothese[_moteur]!.replaceFirst(
+        'final w  = poids ?? IaMemoryService.poidsInitiauxV6();',
+        'final w  = poids ?? IaPoidsAdaptatifs.defaut();',
+      );
+      expect(moteurCorrompu, isNot(equals(hypothese[_moteur])),
+          reason: 'la mutation doit avoir eu lieu, sinon la contre-épreuve '
+              'serait vide');
+      hypothese[_moteur] = moteurCorrompu;
+
+      // Même mesure que l'assertion ④ : le fichier du moteur réapparaît.
+      final Map<String, int> porteurs = <String, int>{};
+      for (final String chemin in hypothese.keys) {
+        final int n = RegExp(r'IaPoidsAdaptatifs\.defaut\(\)')
+            .allMatches(hypothese[chemin]!)
+            .length;
+        if (n > 0) porteurs[chemin] = n;
+      }
+      expect(porteurs.containsKey(_moteur), isTrue,
+          reason: '★ la garde DOIT voir le moteur réapparaître comme porteur de '
+              'la table brute');
+      // ... et la liste exacte attendue le refuse, avec la valeur fautive.
+      const Map<String, int> kAttendu = <String, int>{
+        'lib/services/ia_memory_models.dart': 3,
+        'lib/services/ia_memory_service.dart': 1,
+        'lib/services/coordinateur_resynchronisation_ram.dart': 1,
+      };
+      expect(porteurs, isNot(equals(kAttendu)),
+          reason: '★ la comparaison EXACTE de la liste doit échouer — mesuré : '
+              '$porteurs');
+      // Et le repli V6 n'est plus trouvé : la seconde garde le dit aussi.
+      final int repliV6 = RegExp(
+              r'final\s+w\s*=\s*poids\s*\?\?\s*IaMemoryService\.poidsInitiauxV6\(\)\s*;')
+          .allMatches(moteurCorrompu)
+          .length;
+      expect(repliV6, equals(0),
+          reason: '★ le repli canonique a disparu — la garde « repli == 1 » '
+              'échouerait aussi');
+      // ignore: avoid_print
+      print('Z.5 contre-épreuve : porteurs après réintroduction = $porteurs '
+          '· repli V6 = $repliV6');
+    });
+
+    test('Z.6 CONTRE-ÉPREUVE : la garde DÉTECTE un nouveau consommateur non '
+        'autorisé de la table brute', () {
+      final Map<String, String> hypothese = Map<String, String>.from(_libCode);
+      const String intrus = 'lib/services/ia_narrative_engine.dart';
+      hypothese[intrus] =
+          '${hypothese[intrus]!}\nfinal IaPoidsAdaptatifs fuite = IaPoidsAdaptatifs.defaut();\n';
+
+      final Map<String, int> porteurs = <String, int>{};
+      for (final String chemin in hypothese.keys) {
+        final int n = RegExp(r'IaPoidsAdaptatifs\.defaut\(\)')
+            .allMatches(hypothese[chemin]!)
+            .length;
+        if (n > 0) porteurs[chemin] = n;
+      }
+      expect(porteurs.containsKey(intrus), isTrue,
+          reason: '★ la garde DOIT voir le nouveau consommateur');
+      const Map<String, int> kAttendu = <String, int>{
+        'lib/services/ia_memory_models.dart': 3,
+        'lib/services/ia_memory_service.dart': 1,
+        'lib/services/coordinateur_resynchronisation_ram.dart': 1,
+      };
+      expect(porteurs, isNot(equals(kAttendu)),
+          reason: '★ la comparaison EXACTE doit échouer sur l\'intrus — mesuré : '
+              '$porteurs');
+      // ignore: avoid_print
+      print('Z.6 contre-épreuve : porteurs après intrusion = $porteurs');
+    });
+
+    test('Z.7 CONTRE-ÉPREUVE : la garde DÉTECTE une seconde construction '
+        'concurrente des pondérations de calcul', () {
+      // Deuxième construction = un second site qui référence la source
+      // canonique `poidsInitiauxV6()`. La garde ④-a exige EXACTEMENT UN repli
+      // dans le moteur ; on vérifie que ce comptage n'est pas insensible.
+      final String moteurSain = _libCode[_moteur]!;
+      // Comptage identique à celui de l'assertion ④-a : TOUTE occurrence de
+      // la source canonique, quel que soit le nom de la variable.
+      int constructions(String src) =>
+          RegExp(r'IaMemoryService\.poidsInitiauxV6\(\)').allMatches(src).length;
+      expect(constructions(moteurSain), equals(1),
+          reason: 'état sain : une seule construction des pondérations de calcul');
+
+      final String avecSecond = moteurSain.replaceFirst(
+        'final w  = poids ?? IaMemoryService.poidsInitiauxV6();',
+        'final w  = poids ?? IaMemoryService.poidsInitiauxV6();\n'
+            '    final w2 = poids ?? IaMemoryService.poidsInitiauxV6();',
+      );
+      expect(constructions(avecSecond), equals(2),
+          reason: '★ une seconde construction, même nommée `w2`, doit être '
+              'COMPTÉE — la garde « constructions == 1 » échouerait donc');
+      // Et le comptage par NOM aurait laissé passer ce cas : c'est la raison
+      // du renforcement décidé sur cette mesure.
+      final int replisNommes = RegExp(
+              r'final\s+w\s*=\s*poids\s*\?\?\s*IaMemoryService\.poidsInitiauxV6\(\)\s*;')
+          .allMatches(avecSecond)
+          .length;
+      // ignore: avoid_print
+      print('Z.7 contre-épreuve : constructions saine=${constructions(moteurSain)} '
+          '· avec seconde=${constructions(avecSecond)} · par nom `w` = '
+          '$replisNommes (insuffisant)');
+      expect(replisNommes, equals(1),
+          reason: 'témoin : le comptage par NOM seul reste à 1 — c\'est '
+              'précisément ce qui a été corrigé');
+      // Et une construction par la table brute est déjà refusée (Z.5).
+    });
+
+    test('Z.8 CONTRE-ÉPREUVE : la garde DÉTECTE le retour de la priorité des '
+        'anciennes tables de discipline', () {
+      final String moteurSain = _libCode[_moteur]!;
+      expect(
+          RegExp(r'poidsEffectifsPourDiscipline\s*\(').allMatches(moteurSain).length,
+          equals(0),
+          reason: 'état sain : aucune consultation de discipline');
+
+      // Réintroduction hypothétique d'une lecture de table de discipline.
+      const String reintroduction =
+          '\n    final Map<String, double> pd = w.poidsEffectifsPourDiscipline(\'trot_attele\');\n';
+      final String avecDiscipline = '$moteurSain$reintroduction';
+
+      expect(
+          RegExp(r'poidsEffectifsPourDiscipline\s*\(')
+              .allMatches(avecDiscipline)
+              .length,
+          equals(1),
+          reason: '★ le retour de la consultation de discipline doit être '
+              'COMPTÉ — la garde « == 0 » échouerait donc');
+      // Et la lecture de `poidsParDiscipline` au-delà du seul diagnostic
+      // serait elle aussi vue : ici, deux mentions au lieu d'une.
+      final int mentions = RegExp(r'poidsParDiscipline')
+          .allMatches('$moteurSain\nfinal x = w.poidsParDiscipline;')
+          .length;
+      expect(mentions, greaterThan(1),
+          reason: '★ une mention supplémentaire de `poidsParDiscipline` doit '
+              'être comptée — la garde « ≤ 1 » échouerait donc');
+      // ignore: avoid_print
+      print('Z.8 contre-épreuve : mentions après retour de discipline = '
+          '$mentions (toléré 1)');
     });
   });
 }
