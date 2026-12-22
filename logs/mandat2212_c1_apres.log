@@ -1,0 +1,54 @@
+00:00 +0: loading /home/user/flutter_app/test/audit/mandat2212_c1_verdict_ticket_test.dart                                                                                                             00:01 +0: loading /home/user/flutter_app/test/audit/mandat2212_c1_verdict_ticket_test.dart                                                                                                             00:02 +0: loading /home/user/flutter_app/test/audit/mandat2212_c1_verdict_ticket_test.dart                                                                                                             00:03 +0: loading /home/user/flutter_app/test/audit/mandat2212_c1_verdict_ticket_test.dart                                                                                                             00:04 +0: loading /home/user/flutter_app/test/audit/mandat2212_c1_verdict_ticket_test.dart                                                                                                             00:05 +0: loading /home/user/flutter_app/test/audit/mandat2212_c1_verdict_ticket_test.dart                                                                                                             00:05 +0: C1-1 — Simple Gagnant cheval 7 : +340 € (contrôle positif)                                                                                                                                   00:05 +0: C1-1 — Simple Gagnant cheval 7 : +340 € (contrôle positif)                                                                                                                                   
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] 🔄 ELO réinitialisés — persistance: persistee
+❌ fetchProgramme error: Exception: API PMU: HTTP 400
+PmuProvider.loadProgramme error: Exception: API PMU: HTTP 400
+AlertService[§6] migration NON effectuée : propriétaire natif indisponible (ancienne clé conservée)
+[IaMem][A4-2] résultat IGNORÉ — R11C1_22122026_22122026 absente de la mémoire active ET de l'archive (aucune invention)
+IA Mémoire : résultat enregistré pour R11C1_22122026_22122026 - Arrivée: 7-4-2-9-1
+AlertService[§3] file : propriétaire natif indisponible, enfilement NON effectué (aucune écriture de repli)
+MESURE C1-1 SG/7 : isCorrect=true gainRealise=340.0 net=340.0
+00:05 +1: C1-1 — Simple Gagnant cheval 7 : +340 € (contrôle positif)                                                                                                                                   00:05 +1: C1-2 — Simple Gagnant cheval 4 (arrivé 2e) : −20 €                                                                                                                                           00:05 +1: C1-2 — Simple Gagnant cheval 4 (arrivé 2e) : −20 €                                                                                                                                           
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] 🔄 ELO réinitialisés — persistance: persistee
+❌ fetchProgramme error: Exception: API PMU: HTTP 400
+PmuProvider.loadProgramme error: Exception: API PMU: HTTP 400
+AlertService[§6] migration NON effectuée : propriétaire natif indisponible (ancienne clé conservée)
+[IaMem][A4-2] résultat IGNORÉ — R12C1_22122026_22122026 absente de la mémoire active ET de l'archive (aucune invention)
+IA Mémoire : résultat enregistré pour R12C1_22122026_22122026 - Arrivée: 7-4-2-9-1
+AlertService[§3] file : propriétaire natif indisponible, enfilement NON effectué (aucune écriture de repli)
+MESURE C1-2 SG/4 : isCorrect=false gainRealise=-20.0 net=-20.0
+00:05 +2: C1-2 — Simple Gagnant cheval 4 (arrivé 2e) : −20 €                                                                                                                                           00:05 +2: C1-3 — Simple Placé cheval 7 (gagnant) : +64 €                                                                                                                                               00:05 +2: C1-3 — Simple Placé cheval 7 (gagnant) : +64 €                                                                                                                                               
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] 🔄 ELO réinitialisés — persistance: persistee
+❌ fetchProgramme error: Exception: API PMU: HTTP 400
+PmuProvider.loadProgramme error: Exception: API PMU: HTTP 400
+AlertService[§6] migration NON effectuée : propriétaire natif indisponible (ancienne clé conservée)
+[IaMem][A4-2] résultat IGNORÉ — R13C1_22122026_22122026 absente de la mémoire active ET de l'archive (aucune invention)
+IA Mémoire : résultat enregistré pour R13C1_22122026_22122026 - Arrivée: 7-4-2-9-1
+AlertService[§3] file : propriétaire natif indisponible, enfilement NON effectué (aucune écriture de repli)
+MESURE C1-3 SP/7 : isCorrect=true gainRealise=64.0 net=64.0
+00:05 +3: C1-3 — Simple Placé cheval 7 (gagnant) : +64 €                                                                                                                                               00:05 +3: C1-4 — Simple Placé cheval 4 : +64 €                                                                                                                                                         00:05 +3: C1-4 — Simple Placé cheval 4 : +64 €                                                                                                                                                         
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] 🔄 ELO réinitialisés — persistance: persistee
+❌ fetchProgramme error: Exception: API PMU: HTTP 400
+PmuProvider.loadProgramme error: Exception: API PMU: HTTP 400
+AlertService[§6] migration NON effectuée : propriétaire natif indisponible (ancienne clé conservée)
+[IaMem][A4-2] résultat IGNORÉ — R14C1_22122026_22122026 absente de la mémoire active ET de l'archive (aucune invention)
+IA Mémoire : résultat enregistré pour R14C1_22122026_22122026 - Arrivée: 7-4-2-9-1
+AlertService[§3] file : propriétaire natif indisponible, enfilement NON effectué (aucune écriture de repli)
+MESURE C1-4 SP/4 : isCorrect=true gainRealise=64.0 net=64.0
+00:06 +4: C1-4 — Simple Placé cheval 4 : +64 €                                                                                                                                                         00:06 +4: C1-5 — aucun rapport publié : aucune écriture (aucune preuve)                                                                                                                                00:06 +4: C1-5 — aucun rapport publié : aucune écriture (aucune preuve)                                                                                                                                
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] 🔄 ELO réinitialisés — persistance: persistee
+❌ fetchProgramme error: Exception: API PMU: HTTP 400
+PmuProvider.loadProgramme error: Exception: API PMU: HTTP 400
+AlertService[§6] migration NON effectuée : propriétaire natif indisponible (ancienne clé conservée)
+[AlertService] rapports R15C1 : aucuneDonnee
+MESURE C1-5 sans rapports : isCorrect=null gainRealise=null etatGain=null
+00:11 +5: C1-5 — aucun rapport publié : aucune écriture (aucune preuve)                                                                                                                                00:11 +5: (tearDownAll)                                                                                                                                                                                00:11 +5: All tests passed!                                                                                                                                                                            

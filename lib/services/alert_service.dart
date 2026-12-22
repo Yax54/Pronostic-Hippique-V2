@@ -4429,7 +4429,7 @@ class AlertService extends ChangeNotifier {
         }
       } else if (!estPariMulti && (typePari == 'Simple Gagnant' || typePari == 'Gagnant+Placé' ||
           typePari == 'Simple Placé' || typePari == 'Placé' || mesNumeros.length <= 1)) {
-        final estGagnant = monNumero == numGagnant;
+        final estGagnantBrut = monNumero == numGagnant;
         // Placé = dans les placesOfficielles PMU OU dans les 3 premiers de l'arrivée officielle
         final monNumeroInt = int.tryParse(monNumero ?? '');
         final estPlaceViaArrivee = monNumeroInt != null && arriveeRetenue.take(3).contains(monNumeroInt);
@@ -4439,12 +4439,38 @@ class AlertService extends ChangeNotifier {
         //   l'arrivée » suffisait même quand le rapport ne payait que deux
         //   chevaux. Sans rapport publié, le comportement antérieur est
         //   conservé tel quel (aucun gain n'est alors chiffré).
-        final estPlace = placesOfficielles.isNotEmpty
+        final estPlaceBrut = placesOfficielles.isNotEmpty
             ? (monNumeroInt != null && placesOfficielles.contains(monNumeroInt))
             : estPlaceViaArrivee;
         // Rapport Placé DU cheval joué ; `null` s'il n'est pas publié.
         final double? cotePlace =
             monNumeroInt == null ? null : dividendesPlace[monNumeroInt];
+
+        // ★ CORRECTION 1 — LE VERDICT APPARTIENT AU TYPE DU PARI.
+        //   DÉFAUT MESURÉ (témoin mandat2212_c1, avant correction) :
+        //     Simple Gagnant cheval 4 (2e)  → isCorrect=true,  +64 €  (attendu −20 €)
+        //     Simple Placé  cheval 7 (1er)  → isCorrect=true, +340 €  (attendu  +64 €)
+        //   La condition `estGagnant` était PARTAGÉE par le Simple Gagnant,
+        //   le Gagnant+Placé, le Simple Placé et le Plaqué : un Simple Placé
+        //   sur le premier recevait le rapport GAGNANT, et un Simple Gagnant
+        //   arrivé deuxième recevait le rapport PLACÉ. « Être dans les trois
+        //   premiers » ne prouve pas qu'un ticket est payé : chaque type a
+        //   son propre rapport.
+        //   • Gagnant : seul un pari Gagnant (ou G+P) peut l'être ;
+        //   • Placé   : seuls un pari Placé (ou G+P) peuvent l'être ;
+        //   • libellé hors référentiel (fallback rétrocompatible
+        //     `mesNumeros.length <= 1`) : comportement antérieur conservé.
+        final typeReconnu = typePari == 'Simple Gagnant' ||
+            typePari == 'Gagnant+Placé' ||
+            typePari == 'Simple Placé' ||
+            typePari == 'Placé';
+        final joueGagnant =
+            typePari == 'Simple Gagnant' || typePari == 'Gagnant+Placé';
+        final jouePlace = typePari == 'Simple Placé' ||
+            typePari == 'Placé' ||
+            typePari == 'Gagnant+Placé';
+        final estGagnant = (typeReconnu ? joueGagnant : true) && estGagnantBrut;
+        final estPlace = (typeReconnu ? jouePlace : true) && estPlaceBrut;
 
         if (estGagnant) {
           final cote = coteGagnant ?? tc.cote;
