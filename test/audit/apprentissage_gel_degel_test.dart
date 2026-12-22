@@ -40,9 +40,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
+import 'package:pronostic_hippique/services/recherche/v6_estimateur.dart';
 
 import '../support/atelier_apprentissage.dart';
 
@@ -250,11 +252,256 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 15)));
 
   // ═══════════════════════════════════════════════════════════════════════
-  //  E2 — LE RIDGE AGIT : sans information, θ est ramené vers 0
+  //  E2 — LE RIDGE AGIT, ET LE CYCLE V6 REFUSE DE PUBLIER UN VECTEUR NUL
+  //
+  //  ★★ LOT 22/12/2026 — E2 ÉTAIT UNE PRÉMISSE CONTRADICTOIRE. RESTRUCTURÉ
+  //     EN DEUX PROPRIÉTÉS INDÉPENDANTES, MESURÉES SÉPARÉMENT.
+  //
+  //  ── CE QUI ÉTAIT FAUX DANS LA VERSION PRÉCÉDENTE ────────────────────────
+  //  `[MESURÉ]` l'ancien E2 exigeait `expect(c.issue, IssueCycle.appris)` sur
+  //  le corpus SANS information (pente nulle sur les 19 critères). Or, sur ce
+  //  corpus, la propriété MESURÉE est précisément que le ridge écrase θ à zéro :
+  //  la vraisemblance conditionnelle est CONSTANTE (−ln n par course), seul
+  //  demeure −½ρ‖θ‖², dont l'unique maximum est θ = 0.
+  //  Le cycle V6 refuse alors de publier (porte `res.theta.every((v) => v <= 0.0)`),
+  //  rend une issue `legitime`, et le harnais ne peut pas lire de `diagnostic` :
+  //  l'assertion `IssueCycle.appris` était donc la NÉGATION de la propriété
+  //  même que le test entendait démontrer. Contradiction, pas défaut du moteur.
+  //
+  //  ── MESURES DIRECTES DE L'ESTIMATEUR (40 courses, 5 partants, ρ=1e-2,
+  //     échelle=10, deux initialisations) ────────────────────────────────────
+  //    corpus INFORMATIF  θ₀=0        |θ|max = 6,659832e-1  Σθ = +7,851380  tous<=0 = false
+  //    corpus INFORMATIF  θ₀=initV6   |θ|max = 6,659832e-1  Σθ = +7,851380  tous<=0 = false
+  //    corpus PLAT        θ₀=0        |θ|max = 0,000000e+0  Σθ =  0,000000  tous<=0 = true
+  //    corpus PLAT        θ₀=initV6   |θ|max = 1,164344e-23 Σθ = +2,212232e-22 tous<=0 = false
+  //  ⇒ Le ridge ramène θ vers 0 dans les DEUX initialisations : c'est la
+  //    propriété E2, et elle est prouvée ici directement sur l'estimateur.
+  //  ⇒ Sur le corpus plat, `tous<=0` vaut `true` avec θ₀=0 : la porte de refus
+  //    se déclenche. Avec θ₀=initV6 le résidu positif vaut 1,16e-23, très
+  //    inférieur à tout seuil de signification : on ne fabrique AUCUN résidu
+  //    positif artificiel et on n'invente AUCUN seuil de tolérance.
+  //
+  //  ── LES DEUX PROPRIÉTÉS VÉRIFIÉES, DANS CET ORDRE ──────────────────────
+  //   E2-a  L'estimateur : sur le corpus plat, |θ| s'effondre à ≤ 1e-20 sous les
+  //         DEUX initialisations ; sur le corpus informatif, |θ| reste ≥ 1e-1.
+  //         Le rapport est écrasant. Aucun second moteur : `estimerV6` est la
+  //         fonction de PRODUCTION, appelée ici directement.
+  //   E2-b  Le cycle V6 RÉEL refuse de publier le vecteur nul : issue `legitime`,
+  //         `nbMisesAJour` inchangé, poids inchangés, θ inchangé, date du
+  //         dernier apprentissage accepté inchangée.
+  //   E2-c  Le cycle V6 réel PUBLIE sur le corpus informatif : issue `appris`,
+  //         compteur incrémenté, poids écrits. C'est la contre-épreuve positive
+  //         qui prouve que le refus de E2-b est un refus aux données, pas une
+  //         panne de raccordement.
+  //
+  //  ⚠️ AUCUN signal artificiel. AUCUN seuil arbitraire. La porte de refus est
+  //     celle du patch du 22 décembre, non modifiée. Les contrôles de
+  //     convergence de Newton, des pas acceptés, des dimensions et des valeurs
+  //     finies sont conservés.
   // ═══════════════════════════════════════════════════════════════════════
-  test('E2 — corpus informatif vs corpus sans information : le ridge ramène θ '
-      'vers 0', () async {
-    // ── Corpus A : chaque critère a sa propre pente ⇒ information réelle ──
+  test('E2-a — le ridge ramène θ vers 0 sur un corpus sans information '
+      '(mesure directe de l estimateur, deux initialisations)', () {
+    // ── Montage : 40 courses, 5 partants, notes/10, échelle 10 ─────────────
+    const int kCourses = 40;
+    const int kPartants = 5;
+    List<List<double>> course(double Function(int numero, int j) note) =>
+        <List<double>>[
+          for (int n = 1; n <= kPartants; n++)
+            <double>[for (int j = 0; j < 19; j++) note(n, j)],
+        ];
+    // INFORMATIF : chaque critère a sa propre pente ⇒ information réelle.
+    final List<List<List<double>>> informatif = <List<List<double>>>[
+      for (int r = 0; r < kCourses; r++)
+        course((int n, int j) => 90.0 - (n - 1) * (4.0 + j * 0.7)),
+    ];
+    // SANS information : pente NULLE sur les 19 critères ⇒ la note ne varie
+    // pas d'un partant à l'autre. La vraisemblance est CONSTANTE.
+    final List<List<List<double>>> sansInformation = <List<List<double>>>[
+      for (int r = 0; r < kCourses; r++) course((int n, int j) => 90.0),
+    ];
+    final List<int> gagnants = List<int>.filled(kCourses, 0);
+
+    // Les DEUX initialisations déjà étudiées.
+    final List<double> initialeV6 = <double>[
+      for (final String c in IaMemoryService.criteresV6)
+        IaMemoryService.kThetaInitialV6[c] ?? 0.0,
+    ];
+    final List<double> initialeZero = List<double>.filled(19, 0.0);
+
+    double thetaMax(List<List<List<double>>> notes, List<double>? t0) {
+      final ResultatV6 r =
+          estimerV6(notes, gagnants, theta0: t0, rho: 1e-2, echelle: 10.0);
+      // Les contrôles de l'estimateur sont CONSERVÉS et vérifiés ici : Newton
+      // a convergé, les dimensions sont bonnes, toutes les valeurs sont finies.
+      expect(r.converge, isTrue, reason: 'Newton doit converger sur ce montage');
+      expect(r.theta.length, 19);
+      expect(r.theta.every((v) => v.isFinite), isTrue,
+          reason: 'aucune valeur non finie ne doit sortir de l estimateur');
+      expect(r.ecartType.length, 19);
+      return r.theta.map((v) => v.abs()).reduce((a, b) => a > b ? a : b);
+    }
+
+    final double infoV6 = thetaMax(informatif, initialeV6);
+    final double infoZero = thetaMax(informatif, initialeZero);
+    final double platV6 = thetaMax(sansInformation, initialeV6);
+    final double platZero = thetaMax(sansInformation, initialeZero);
+
+    // ignore: avoid_print
+    print('');
+    // ignore: avoid_print
+    print('[E2-a] |θ|max INFORMATIF  θ₀=kThetaInitialV6 = '
+        '${infoV6.toStringAsExponential(6)}');
+    // ignore: avoid_print
+    print('[E2-a] |θ|max INFORMATIF  θ₀=0               = '
+        '${infoZero.toStringAsExponential(6)}');
+    // ignore: avoid_print
+    print('[E2-a] |θ|max SANS INFO  θ₀=kThetaInitialV6 = '
+        '${platV6.toStringAsExponential(6)}');
+    // ignore: avoid_print
+    print('[E2-a] |θ|max SANS INFO  θ₀=0               = '
+        '${platZero.toStringAsExponential(6)}');
+
+    // ── GARDE 1 : l'information réelle produit des coefficients non nuls ────
+    expect(infoV6, greaterThan(1e-1),
+        reason: 'sur un corpus où chaque critère a sa propre pente, θ doit '
+            'porter une information mesurable. Obtenu : $infoV6');
+    expect(infoZero, greaterThan(1e-1),
+        reason: 'idem avec θ₀ = 0. Obtenu : $infoZero');
+    // ── GARDE 2 : sans information, le ridge écrase θ — LES DEUX INITIALISATIONS
+    //    Le résidu mesuré avec θ₀=kThetaInitialV6 vaut 1,164344e-23 : c'est du
+    //    bruit de virgule flottante, pas un signal. On n'invente aucun seuil
+    //    intermédiaire : on exige l'effondrement à ≤ 1e-20, soit 17 ordres de
+    //    grandeur sous le corpus informatif.
+    expect(platV6, lessThan(1e-20),
+        reason: 'quand la note ne varie pas d un partant à l autre, la '
+            'vraisemblance conditionnelle est CONSTANTE (−ln n par course) : '
+            'seul demeure le ridge −½ρ‖θ‖², dont l unique maximum est θ = 0. '
+            'Obtenu (θ₀=kThetaInitialV6) : $platV6');
+    expect(platZero, lessThan(1e-20),
+        reason: 'idem avec θ₀ = 0 — le maximum est exactement zéro. '
+            'Obtenu : $platZero');
+    // ── GARDE 3 : le rapport est écrasant, dans les deux initialisations ────
+    expect(infoV6 / platV6, greaterThan(1e16),
+        reason: 'l information réelle doit dominer le bruit numérique de plus '
+            'de seize ordres de grandeur. Obtenu : ${infoV6 / platV6}');
+    // ignore: avoid_print
+    print('[E2-a] ⇒ le ridge ramène θ vers 0 dans les DEUX initialisations : '
+        '|θ|max chute de ${infoV6.toStringAsExponential(3)} à '
+        '${platV6.toStringAsExponential(3)}.');
+  }, timeout: const Timeout(Duration(minutes: 10)));
+
+  test('E2-b — sur le corpus sans information, le cycle V6 RÉEL refuse de '
+      'publier le vecteur nul et conserve le dernier état valide', () async {
+    // ── Montage : 41 courses semées, 40 cycles exécutés ⇒ K0040 NON résolue
+    //    (cf. amorcer(41)) et devient la cible mesurée.
+    await amorcer(41, r: 0.95);
+    for (var i = 0; i < 40; i++) {
+      await cycleAvec('K${i.toString().padLeft(4, '0')}', 0.95);
+    }
+    // On remplace les NOTES par le corpus sans information (pente nulle).
+    // C'est de la DONNÉE d'entrée : le statut de résolution est préservé.
+    final mem = IaMemoryService.instance;
+    ScoresCriteres plat(int numero) => notesAvecPente(
+          {for (final k in kCles) k: 90.0},
+          {for (final k in kCles) k: 0.0},
+          numero,
+        );
+    await IaStockageReecriture.reecrire(<IaPronostic>[
+      for (final p in mem.pronostics)
+        pronostic(
+          courseKey: p.courseKey,
+          date: p.datePronostic,
+          resolu: p.resultatsReels,
+          discipline: p.discipline,
+          variance: p.varianceScores ?? 12.0,
+          arrivee: p.arriveeReelle,
+          scoresCriteres: <String, ScoresCriteres>{
+            for (var n = 1; n <= 5; n++) '$n': plat(n),
+          },
+        ),
+    ]);
+
+    // ── État AVANT le cycle mesuré : doit être intégralement conservé ──────
+    final mem2 = IaMemoryService.instance;
+    final Map<String, double> poidsAvant = <String, double>{
+      for (final String k in kCles) k: mem2.poids.getPoids(k),
+    };
+    final int compteurAvant = mem2.poids.nbMisesAJour;
+    final List<double>? thetaAvant = mem2.thetaV6 == null
+        ? null
+        : List<double>.from(mem2.thetaV6!);
+    final DateTime? dateAvant = mem2.derniereReestimationV6;
+    // ★ La date PERSISTÉE est la référence : `executerCycle` appelle
+    //   `forcerCadenceV6PourTest()`, qui remet la date RAM à `null` (entorse
+    //   nommée du harnais, cf. atelier). La grandeur qui doit survivre à un
+    //   refus est donc celle du STOCKAGE, clé `ia_v6_derniere_reestimation_v1`.
+    const String kDateKey = 'ia_v6_derniere_reestimation_v1';
+    final SharedPreferences prefsDate = await SharedPreferences.getInstance();
+    final String? datePersisteeAvant = prefsDate.getString(kDateKey);
+
+    final c = await executerCycle(
+        courseKey: 'K${40.toString().padLeft(4, '0')}',
+        arrivee: const <int>[1, 2, 3, 4, 5]);
+
+    // ── GARDE 1 : le cycle N'A PAS publié. ─────────────────────────────────
+    // Aucune entrée de journal `v6` avec diagnostic n'a été écrite : l'issue
+    // est `legitime`. C'est un REFUSAUX DONNÉES, pas une panne de raccordement.
+    expect(c.issue, IssueCycle.legitime,
+        reason: 'sur un corpus sans information, la porte de refus V6 '
+            '(vecteur entièrement non positif) doit empêcher la publication. '
+            'Issue observée = ${c.issue.name}. Si `raccordement` : défaut du '
+            'service. Si `appris` : la porte n a pas joué.');
+    expect(c.aAppris, isFalse,
+        reason: 'aucune écriture de poids ne doit avoir eu lieu');
+    expect(c.diagnostic, isNull,
+        reason: 'aucun diagnostic ne doit être publié pour une estimation '
+            'refusée');
+
+    // ── GARDE 2 : TOUT L'ÉTAT VALIDÉ EST CONSERVÉ, À L'IDENTIQUE. ───────────
+    expect(mem2.poids.nbMisesAJour, compteurAvant,
+        reason: 'le compteur de mises à jour ne doit PAS progresser sur un '
+            'refus (pas de faux incrément)');
+    for (final String k in kCles) {
+      expect(mem2.poids.getPoids(k), poidsAvant[k],
+          reason: 'poids[$k] ne doit pas bouger sur un refus');
+    }
+    expect(prefsDate.getString(kDateKey), datePersisteeAvant,
+        reason: 'la date PERSISTÉE du dernier apprentissage accepté ne doit '
+            'pas progresser sur un refus — sinon la cadence hebdomadaire '
+            'serait abusive dans le temps');
+    if (thetaAvant == null) {
+      expect(mem2.thetaV6, isNull,
+          reason: 'aucun θ ne doit être fabriqué par un refus');
+    } else {
+      expect(mem2.thetaV6, isNotNull);
+      expect(mem2.thetaV6!.length, thetaAvant.length);
+      for (var i = 0; i < thetaAvant.length; i++) {
+        expect(mem2.thetaV6![i], thetaAvant[i],
+            reason: 'θ[$i] doit rester celui du dernier état valide');
+      }
+    }
+    // ignore: avoid_print
+    print('');
+    // ignore: avoid_print
+    print('[E2-b] corpus sans information ⇒ issue=${c.issue.name} '
+        'compteur $compteurAvant→${mem2.poids.nbMisesAJour} '
+        'θ ${thetaAvant == null ? "aucun" : "conservé (${thetaAvant.length} coeff.)"} '
+        'date ${dateAvant == null ? "absente" : "inchangée"}');
+    // ignore: avoid_print
+    print('[E2-b] ⇒ le cycle réel REFUSE de publier un vecteur nul ; poids, θ, '
+        'compteur et date du dernier apprentissage accepté sont conservés.');
+  }, timeout: const Timeout(Duration(minutes: 15)));
+
+  test('E2-c — contre-épreuve : le MÊME cycle publie sur le corpus '
+      'informatif', () async {
+    // La contre-épreuve positive est indispensable : sans elle, le refus de
+    // E2-b pourrait être une panne de raccordement déguisée. Ici, même
+    // montage, même cible, seules les NOTES portent une information.
+    await amorcer(41, r: 0.95);
+    for (var i = 0; i < 40; i++) {
+      await cycleAvec('K${i.toString().padLeft(4, '0')}', 0.95);
+    }
+    final mem = IaMemoryService.instance;
     ScoresCriteres informatif(int numero) => notesAvecPente(
           {for (final k in kCles) k: 90.0},
           <String, double>{
@@ -263,109 +510,51 @@ void main() {
           },
           numero,
         );
-    // ── Corpus B : VRAIMENT sans information ────────────────────────────────
-    //
-    //  ★ PRÉMISSE CORRIGÉE PAR LA MESURE. Ma version précédente donnait à tous
-    //  les critères la MÊME pente (6,0) et j'appelais cela « sans
-    //  information ». C'ÉTAIT FAUX : 19 colonnes identiques forment une
-    //  matrice de rang 1, et cette unique direction PRÉDIT l'arrivée (la note
-    //  décroît avec le numéro de partant). Le corpus porte donc une
-    //  information réelle, et θ n'a aucune raison d'être nul — mesuré
-    //  |θ|max = 7,144e-1. C'est exactement la même erreur que ma garde C2.
-    //
-    //  Le seul corpus réellement SANS information est celui où la note ne
-    //  varie pas d'un partant à l'autre : pente NULLE sur les 19 critères.
-    //  Alors, pour chaque course, tous les x_j sont égaux à x et
-    //        θ·x_g − ln Σ_j exp(θ·x_j) = θ·x − (θ·x + ln n) = −ln n
-    //  indépendamment de θ. Le terme de vraisemblance est CONSTANT : seul
-    //  reste le ridge −½ρ‖θ‖², dont l'unique maximum est θ = 0.
-    ScoresCriteres sansInformation(int numero) => notesAvecPente(
-          {for (final k in kCles) k: 90.0},
-          {for (final k in kCles) k: 0.0},
-          numero,
-        );
+    await IaStockageReecriture.reecrire(<IaPronostic>[
+      for (final p in mem.pronostics)
+        pronostic(
+          courseKey: p.courseKey,
+          date: p.datePronostic,
+          resolu: p.resultatsReels,
+          discipline: p.discipline,
+          variance: p.varianceScores ?? 12.0,
+          arrivee: p.arriveeReelle,
+          scoresCriteres: <String, ScoresCriteres>{
+            for (var n = 1; n <= 5; n++) '$n': informatif(n),
+          },
+        ),
+    ]);
 
-    Future<double> thetaMaxApres(ScoresCriteres Function(int) notes) async {
-      // ★ 41 courses semées, 40 cycles exécutés (K0000..K0039) : K0040 reste
-      //   NON RÉSOLUE. C'est indispensable : un cycle sur une course déjà
-      //   résolue ne réapprend rien et rend une issue `legitime` — absence
-      //   légitime, pas défaut de raccordement. La version précédente
-      //   réutilisait `pronostics.first` (= K0000, résolue) et mesurait donc
-      //   une absence d'apprentissage au lieu d'une estimation.
-      await amorcer(41, r: 0.95);
-      for (var i = 0; i < 40; i++) {
-        await cycleAvec('K${i.toString().padLeft(4, '0')}', 0.95);
-      }
-      // On remplace le corpus par le montage voulu, puis on estime.
-      //
-      // ★ CAUSE RÉELLE DE L'ÉCHEC — MESURÉE. La version précédente forçait
-      //   `resolu: true` sur TOUS les pronostics, y compris la cible K0040.
-      //   Or K0040 n'avait jamais été résolue (elle n'a jamais servi de cible
-      //   à `cycleAvec`) : la réécriture la marquait donc résolue AVANT le
-      //   cycle mesuré. `enregistrerResultat` sur une course déjà résolue ne
-      //   réapprend rien et rend une issue `legitime` — absence légitime, et
-      //   non défaut de raccordement. On préserve donc l'état de résolution,
-      //   exactement comme le fait `cycleAvec` : c'est la DONNÉE (les notes)
-      //   qu'on remplace, pas le statut.
-      final mem = IaMemoryService.instance;
-      await IaStockageReecriture.reecrire(<IaPronostic>[
-        for (final p in mem.pronostics)
-          pronostic(
-            courseKey: p.courseKey,
-            date: p.datePronostic,
-            resolu: p.resultatsReels,
-            discipline: p.discipline,
-            variance: p.varianceScores ?? 12.0,
-            arrivee: p.arriveeReelle,
-            scoresCriteres: <String, ScoresCriteres>{
-              for (var n = 1; n <= 5; n++) '$n': notes(n),
-            },
-          ),
-      ]);
-      // ★ CIBLE = K0040, la SEULE course encore non résolue (cf. amorcer(41)).
-      //   Exécuter le cycle sur une course résolue ne réapprend rien : le
-      //   moteur rend une issue `legitime`, et la mesure porterait sur une
-      //   absence d'apprentissage au lieu d'une estimation.
-      final c = await executerCycle(
-          courseKey: 'K${40.toString().padLeft(4, '0')}',
-          arrivee: const <int>[1, 2, 3, 4, 5]);
-      expect(c.issue, IssueCycle.appris,
-          reason: 'le corpus doit produire une estimation : '
-              'issue observée = ${c.issue.name}');
-      return c.diagnostic!.criteres
-          .map((x) => x.theta.abs())
-          .reduce((a, b) => a > b ? a : b);
-    }
+    final mem2 = IaMemoryService.instance;
+    final int compteurAvant = mem2.poids.nbMisesAJour;
+    final c = await executerCycle(
+        courseKey: 'K${40.toString().padLeft(4, '0')}',
+        arrivee: const <int>[1, 2, 3, 4, 5]);
 
-    final avecInfo = await thetaMaxApres(informatif);
-    final sansInfo = await thetaMaxApres(sansInformation);
+    expect(c.issue, IssueCycle.appris,
+        reason: 'sur le corpus INFORMATIF, le même cycle doit publier une '
+            'estimation. Issue observée = ${c.issue.name}');
+    expect(c.aAppris, isTrue);
+    expect(mem2.poids.nbMisesAJour, compteurAvant + 1,
+        reason: 'une publication réelle incrémente le compteur exactement une '
+            'fois');
 
+    final double thetaMax = c.diagnostic!.criteres
+        .map((x) => x.theta.abs())
+        .reduce((a, b) => a > b ? a : b);
+    expect(thetaMax, greaterThan(1e-3),
+        reason: 'θ publié doit porter une information mesurable. '
+            'Obtenu : $thetaMax');
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
-    print('[E2] |θ| max — corpus INFORMATIF (pentes distinctes) = '
-        '${avecInfo.toStringAsExponential(6)}');
+    print('[E2-c] corpus informatif ⇒ issue=${c.issue.name} '
+        'compteur $compteurAvant→${mem2.poids.nbMisesAJour} '
+        '|θ|max=${thetaMax.toStringAsExponential(6)}');
     // ignore: avoid_print
-    print('[E2] |θ| max — corpus SANS information (pentes nulles) = '
-        '${sansInfo.toStringAsExponential(6)}');
-    // ignore: avoid_print
-    print('[E2] rapport = ${(avecInfo / sansInfo).toStringAsExponential(3)}');
-
-    // ── GARDE 1 : le corpus informatif produit des coefficients non nuls ───
-    expect(avecInfo, greaterThan(1e-3),
-        reason: 'sur un corpus où chaque critère a sa propre pente, θ doit '
-            'porter une information mesurable. Obtenu : $avecInfo');
-    // ── GARDE 2 : sans information, le ridge écrase θ ─────────────────────
-    expect(sansInfo, lessThan(1e-6),
-        reason: 'quand la note ne varie pas d un partant à l autre, la '
-            'vraisemblance conditionnelle est CONSTANTE (−ln n par course) : '
-            'seul demeure le ridge −½ρ‖θ‖², dont l unique maximum est θ = 0. '
-            'Obtenu : $sansInfo');
-    // ── GARDE 3 : le rapport est écrasant ────────────────────────────────
-    expect(avecInfo / sansInfo, greaterThan(1e3),
-        reason: 'l information réelle doit dominer le bruit numérique de '
-            'plusieurs ordres de grandeur. Obtenu : ${avecInfo / sansInfo}');
-  }, timeout: const Timeout(Duration(minutes: 10)));
+    print('[E2-c] ⇒ le refus de E2-b est un refus AUX DONNÉES : le même cycle, '
+        'même cible, mêmes poids, publie dès que l information existe.');
+  }, timeout: const Timeout(Duration(minutes: 15)));
 
   // ═══════════════════════════════════════════════════════════════════════
   //  E3 — LA TABLE DE CORRÉLATIONS N'INFLUENCE PLUS AUCUN COEFFICIENT

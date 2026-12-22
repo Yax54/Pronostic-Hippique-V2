@@ -783,7 +783,11 @@ void main() {
     //   l'attendu ici, indépendamment du rechargement, et on exige que le
     //   rechargement rende EXACTEMENT cette valeur.
     final double cible = poidsApres['forme']!;
-    expect(cible, greaterThan((avant['global'] as double?) ?? 0.0),
+    // ★ LOT 22/12/2026 — `niveauxPoidsForme` rend `Map<String, double?>` :
+    //   le transtypage `as double?` était redondant (`unnecessary_cast`).
+    //   La valeur comparée est STRICTEMENT la même ; seule la redondance
+    //   disparaît. L'assertion n'est ni affaiblie ni déplacée.
+    expect(cible, greaterThan(avant['global'] ?? 0.0),
         reason: '★ le vecteur muté doit faire MONTER le poids « forme »');
     await prefs.setString(
         'ia_v6_theta_v1',

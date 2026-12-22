@@ -148,8 +148,9 @@ void main() {
     for (final f in _fichiers(kDossier)) {
       final nom = f.uri.pathSegments.last;
       final m = RegExp(r'^R(\d+)C(\d+)_(\d{8})\.json$').firstMatch(nom);
-      if (m == null)
+      if (m == null) {
         continue; // fichier programme : pas une capture de rapports
+      }
       coursesRapports++;
 
       final date = m.group(3)!;

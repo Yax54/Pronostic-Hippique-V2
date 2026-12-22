@@ -285,8 +285,9 @@ void main() {
       final vio = _violations(sortie);
       if (vio.isNotEmpty) {
         violations++;
-        if (pires.length < 6)
+        if (pires.length < 6) {
           pires.add('tirage $i : ${vio.take(4).join(' | ')}');
+        }
       }
     }
     // ignore: avoid_print
@@ -1222,8 +1223,9 @@ void main() {
       ..sort((a, b) => effectif[b]!.compareTo(effectif[a]!));
     final desordres = <String>[];
     for (var i = 0; i < kCles.length; i++) {
-      if (rangBrut[i] != rangEff[i])
+      if (rangBrut[i] != rangEff[i]) {
         desordres.add('${rangBrut[i]}↔${rangEff[i]}');
+      }
     }
     // ignore: avoid_print
     print('P15 rangs : ${kCles.length - desordres.length}/19 positions '

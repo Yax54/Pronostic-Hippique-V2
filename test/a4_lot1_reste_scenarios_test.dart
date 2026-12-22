@@ -89,7 +89,22 @@ ScoresCriteres _scores(int graine) => ScoresCriteres(
 /// • `rangFavoriIaDansArrivee = 1` : `_estBonConseilParType('Simple Gagnant')`
 ///   rend `true`, donc `tauxReussite` = 100 % et `ajusterSeuil` réellement
 ///   sollicité quand l'apprentissage est actif.
-IaPronostic _pronosticResolu(int numCourse, DateTime jour) => IaPronostic(
+/// ★ LOT 22/12/2026 — `signalFavorable` (arbitrage du 22/12/2026).
+///   Le montage historique `_scores(1) / _scores(2) / _scores(3)` est
+///   ANTI-PRÉDICTIF : la hiérarchie des critères croît avec n° du cheval tandis
+///   que le résultat officiel est toujours `[1, 2, 3, 4, 5]`. Le gradient V6 y
+///   est donc structurellement NÉGATIF : la porte de publication
+///   (`res.theta.every((v) => v <= 0.0)`, ia_memory_service.dart) refuse — à
+///   juste titre — de publier un vecteur nul/non-positif, et
+///   `nbMisesAJour` reste inchangé. Le test exigeait pourtant un apprentissage
+///   réel : c'était la négation de la propriété qu'il entend démontrer.
+///   `signalFavorable: true` attribue `_scores(4 - n)` : le n°1 reçoit
+///   `_scores(3)`, le n°2 `_scores(2)`, le n°3 `_scores(1)` — mêmes valeurs,
+///   attribution inversée, donc signal EXPLOITABLE (le gagnant officiel est le
+///   mieux noté). Aucune formule de production n'est touchée.
+IaPronostic _pronosticResolu(int numCourse, DateTime jour,
+        {bool signalFavorable = false}) =>
+    IaPronostic(
       courseKey: _courseKey(numCourse, jour),
       nomCourse: 'PRIX A4L1 N°$numCourse',
       hippodrome: 'Vincennes',
@@ -101,9 +116,9 @@ IaPronostic _pronosticResolu(int numCourse, DateTime jour) => IaPronostic(
         '3': 60.0 + numCourse,
       },
       scoresCriteres: <String, ScoresCriteres>{
-        '1': _scores(1),
-        '2': _scores(2),
-        '3': _scores(3),
+        '1': signalFavorable ? _scores(4 - 1) : _scores(1),
+        '2': signalFavorable ? _scores(4 - 2) : _scores(2),
+        '3': signalFavorable ? _scores(4 - 3) : _scores(3),
       },
       varianceScores: 40.0 + numCourse * 2.0,
       arriveeReelle: const <int>[1, 2, 3, 4, 5],
@@ -124,7 +139,9 @@ IaPronostic _pronosticResolu(int numCourse, DateTime jour) => IaPronostic(
     );
 
 /// Pronostic NON résolu.
-IaPronostic _pronosticEnAttente(int numCourse, DateTime jour) => IaPronostic(
+IaPronostic _pronosticEnAttente(int numCourse, DateTime jour,
+        {bool signalFavorable = false}) =>
+    IaPronostic(
       courseKey: _courseKey(numCourse, jour),
       nomCourse: 'PRIX A4L1 N°$numCourse',
       hippodrome: 'Vincennes',
@@ -132,9 +149,9 @@ IaPronostic _pronosticEnAttente(int numCourse, DateTime jour) => IaPronostic(
       datePronostic: jour,
       scoresIA: <String, double>{'1': 70.0, '2': 60.0, '3': 50.0},
       scoresCriteres: <String, ScoresCriteres>{
-        '1': _scores(1),
-        '2': _scores(2),
-        '3': _scores(3),
+        '1': signalFavorable ? _scores(4 - 1) : _scores(1),
+        '2': signalFavorable ? _scores(4 - 2) : _scores(2),
+        '3': signalFavorable ? _scores(4 - 3) : _scores(3),
       },
       varianceScores: 66.6666,
       resultatsReels: false,
@@ -362,8 +379,9 @@ class _EtatIA {
 
   static String rapport(String titre, _EtatIA avant, _EtatIA apres) {
     final d = differences(avant, apres);
-    if (d.isEmpty)
+    if (d.isEmpty) {
       return '$titre : AUCUNE différence sur le périmètre protégé.';
+    }
     return '$titre : ${d.length} MODIFICATION(S) RÉELLE(S) —\n  ${d.join('\n  ')}';
   }
 }
@@ -1033,9 +1051,20 @@ void main() {
     final jourCourse = DateTime(jour.year, jour.month, jour.day, 14, 30);
 
     // 8 résolus + 1 en attente = 9 après enregistrement : toujours < 10.
+    // ★ LOT 22/12/2026 — SIGNAL FAVORABLE exigé par l'objectif de A4-T10b :
+    //   la porte de publication V6 refuse — légitimement — un vecteur θ nul ou
+    //   non positif. Sur le corpus historique `_scores(1..3)` (anti-prédictif),
+    //   le gradient est négatif, la publication est donc refusée et
+    //   `nbMisesAJour` reste à 137 (`[A4-T10b] résolus=9 nbMisesAJour 137 →
+    //   137 journal 1 → 1`, mesuré le 22/12/2026). Le test exige un
+    //   apprentissage RÉEL : il faut donc un corpus porteur de signal.
+    //   `signalFavorable: true` ⇒ `_scores(4 - n)` (le gagnant officiel n°1 est
+    //   le mieux noté). A4-T10a, qui vérifie l'ABSENCE d'apprentissage, garde
+    //   le montage sans signal : son rôle de contre-exemple est préservé.
     final pronostics = <IaPronostic>[
-      for (var i = 1; i <= 8; i++) _pronosticResolu(i, jourCourse),
-      _pronosticEnAttente(9, jourCourse),
+      for (var i = 1; i <= 8; i++)
+        _pronosticResolu(i, jourCourse, signalFavorable: true),
+      _pronosticEnAttente(9, jourCourse, signalFavorable: true),
     ];
     final prefs = await _monter(pronostics, jourCourse);
 

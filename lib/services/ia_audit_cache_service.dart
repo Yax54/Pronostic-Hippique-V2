@@ -67,7 +67,9 @@ class IaAuditCacheService {
     final cache = await readCache();
     if (cache == null ||
         cache['nbPronosticsAvecResultat'] != effectif ||
-        cache['empreinteCohorte'] != empreinte) return null;
+        cache['empreinteCohorte'] != empreinte) {
+      return null;
+    }
     return cache;
   }
 

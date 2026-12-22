@@ -681,7 +681,9 @@ String? _arriveeDuContenu(Object? contenu) {
         !i.instantT0.isAtSameMomentAs(instant) || depart == null ||
         !instant.isBefore(depart) || i.bruts.length != numeros.length ||
         i.champ.numerosAnalyses.length != numeros.length ||
-        !i.champ.numerosAnalyses.toSet().containsAll(numeros)) return null;
+        !i.champ.numerosAnalyses.toSet().containsAll(numeros)) {
+      return null;
+    }
     final table = i.parametres.poidsEffectifs;
     final cles = IaPoidsAdaptatifs.kClesOrdonnees;
     if (table.length != cles.length || !cles.every(table.containsKey) ||

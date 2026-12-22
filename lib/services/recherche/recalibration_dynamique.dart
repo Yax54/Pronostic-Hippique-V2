@@ -1754,11 +1754,15 @@ ComparaisonHorsAjustement? comparerDistributionsDatees({
     if (j < frontiere) continue;
     if (c.scoresBruts.length != c.probabilites.length ||
         !c.scoresBruts.keys.toSet().containsAll(c.probabilites.keys) ||
-        c.scoresBruts.values.any((v) => !v.isFinite)) return null;
+        c.scoresBruts.values.any((v) => !v.isFinite)) {
+      return null;
+    }
     final a = probabilitesVictoireEchelle(c.scoresBruts, beta: betaServi)[c.gagnant];
     final b = probabilitesVictoireEchelle(c.scoresBruts, beta: betaCandidat)[c.gagnant];
     if (a == null || b == null || !a.isFinite || !b.isFinite ||
-        a <= 0 || b <= 0 || a > 1 || b > 1) return null;
+        a <= 0 || b <= 0 || a > 1 || b > 1) {
+      return null;
+    }
     final gain = math.log(b) - math.log(a);
     final precedent = parJour[j] ?? (0, 0.0);
     parJour[j] = (precedent.$1 + 1, precedent.$2 + gain);

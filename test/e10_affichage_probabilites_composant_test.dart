@@ -22,6 +22,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/services/recherche/decision_d4_course.dart';
 import 'package:pronostic_hippique/services/recherche/raccordement_seuils_d4.dart';
+import 'package:pronostic_hippique/services/recherche/reussite_pari_complet.dart'
+    show MotifReussiteIndisponible;
 import 'package:pronostic_hippique/services/recherche/seuils_decisionnels_d4.dart';
 import 'package:pronostic_hippique/widgets/ia/fenetre_explication_aura.dart';
 import 'package:pronostic_hippique/widgets/ia/ligne_reussite_pari_ia.dart';
@@ -62,13 +64,52 @@ ZtCourse course({int nb = 8}) {
   );
 }
 
+/// ★ LOT 22/12/2026 — LA SÉLECTION DU MONTAGE SUIT LE TYPE DE PARI.
+///
+///  Le montage historique imposait `numerosSelection: ['1','2','3']` POUR TOUS
+///  les types. Or le correctif de l'audit introduit dans
+///  `reussite_pari_complet.dart` (branche `dependDesPlaces`) refuse
+///  légitimement de recalibrer un pari dont la grandeur dépend des PLACES
+///  PAYÉES (Simple Placé, Gagnant+Placé) sur une sélection qui n'est pas le
+///  SEUL cheval du recalage :
+///
+///      if (dependDesPlaces && (selection.length != 1 ||
+///          selection.first != (probabilites.numeroPlace ?? probabilites.numeroGagnant)))
+///        → MotifReussiteIndisponible.recalageNonApplicable
+///
+///  Mesuré le 22/12/2026 sur ce montage exact :
+///      sel = ['1','2','3'] → disponible=false,
+///          motif = recalageNonApplicable, probabilitePartielle = null,
+///          aUneGrandeurPartielle = false   (A.4 échouait donc à l.136)
+///      sel = ['1'] (numeroPlace = 1, numeroGagnant = 1) → disponible=false,
+///          motif = evenementNonCalibre,
+///          probabilitePartielle = 0.516860793674331,
+///          aUneGrandeurPartielle = true,
+///          texte = « Paiement de la composante Placé uniquement
+///                    (calibration SP/G+P) : 51,7 % »
+///
+///  La protection scientifique introduite par l'audit est INTACTE : c'est le
+///  MONTAGE qui ne fournissait pas une sélection conforme. La chaîne de
+///  production, elle, fournit la bonne sélection — vérifié par exécution sur
+///  `donneesAffichageDepuisCourse` pour les huit types : Gagnant+Placé reçoit
+///  `['1']` et publie bien sa grandeur partielle ; Tiercé reçoit `['1','2','3']`.
 DonneesAffichageProbabilites _donnees(
     {String typePari = 'Tiercé Désordre'}) {
   final ContexteD4? ctx = contexteD4PourCourse(course());
+  final ProbabilitesDecisionnelles proba = ctx!.probabilites;
+  //   Les deux types dont la grandeur dépend des places payées exigent la
+  //   sélection d'UN SEUL cheval : celui du recalage. Les autres gardent les
+  //   trois chevaux du montage (Tiercé, Couplé, etc.).
+  final bool dependDesPlaces =
+      typePari == 'Simple Placé' || typePari == 'Gagnant+Placé';
+  final String? cible = proba.numeroPlace ?? proba.numeroGagnant;
+  final List<String> selection = dependDesPlaces && cible != null
+      ? <String>[cible]
+      : const <String>['1', '2', '3'];
   return preparerAffichageProbabilites(
     typePari: typePari,
-    probabilites: ctx!.probabilites,
-    numerosSelection: const <String>['1', '2', '3'],
+    probabilites: proba,
+    numerosSelection: selection,
     scoresParNumero: <String, double>{
       '1': 95.0, '2': 90.0, '3': 85.0, '4': 80.0,
       '5': 75.0, '6': 70.0, '7': 65.0, '8': 60.0,
@@ -139,6 +180,72 @@ void main() {
       expect(find.text(d.texteGrandeurPartielle!), findsOneWidget);
       //   ★ La partielle n'est JAMAIS présentée comme la réussite du ticket.
       expect(d.texteGrandeurPartielle, isNot(d.texteReussite));
+    });
+
+    testWidgets('A.4-bis — CONTRE-ÉPREUVE : une sélection de TROIS chevaux sur '
+        'un pari dépendant des places payées reste REFUSÉE', (
+      WidgetTester tester,
+    ) async {
+      //   ★ LOT 22/12/2026 — la protection scientifique de l'audit n'est ni
+      //     supprimée ni assouplie : elle est ici EXERCÉE dans le sens du
+      //     refus. Avec la sélection historique `['1','2','3']`, Gagnant+Placé
+      //     doit rendre `recalageNonApplicable` et AUCUNE grandeur partielle —
+      //     c'est précisément ce que A.4 mesurait avant adaptation du montage.
+      final ContexteD4? ctx = contexteD4PourCourse(course());
+      final DonneesAffichageProbabilites d = preparerAffichageProbabilites(
+        typePari: 'Gagnant+Placé',
+        probabilites: ctx!.probabilites,
+        numerosSelection: const <String>['1', '2', '3'],
+        scoresParNumero: <String, double>{
+          '1': 95.0, '2': 90.0, '3': 85.0, '4': 80.0,
+          '5': 75.0, '6': 70.0, '7': 65.0, '8': 60.0,
+        },
+        nbInscrits: 8,
+      );
+      expect(d.reussite.disponible, isFalse,
+          reason: 'A.4-bis : trois chevaux sur Gagnant+Placé ne peuvent pas '
+              'être recalibrés — le refus doit être maintenu');
+      expect(d.reussite.motifIndisponibilite,
+          MotifReussiteIndisponible.recalageNonApplicable,
+          reason: 'A.4-bis : le motif nommé doit rester `recalageNonApplicable`');
+      expect(d.reussite.probabilitePartielle, isNull,
+          reason: 'A.4-bis : aucune partielle ne doit être fabriquée sur une '
+              'sélection non conforme');
+      expect(d.aUneGrandeurPartielle, isFalse,
+          reason: 'A.4-bis : la ligne partielle ne doit pas apparaître');
+      await tester.pumpWidget(_enveloppe(LigneReussitePariIa(donnees: d)));
+      expect(find.text('Réussite du pari : Non disponible'), findsOneWidget);
+    });
+
+    testWidgets('A.4-ter — la chaîne de PRODUCTION fournit une sélection '
+        'conforme pour les huit types', (WidgetTester tester) async {
+      //   ★ LOT 22/12/2026 — la correction du montage ne masque pas un défaut
+      //     de production : on vérifie par EXÉCUTION que le point d'entrée
+      //     unique `donneesAffichageDepuisCourse` alimente le composant avec
+      //     une sélection conforme, type par type.
+      final ZtCourse c = course();
+      //   Gagnant+Placé : la production choisit UN seul cheval ⇒ la grandeur
+      //   partielle est bien publiée sous son nom.
+      final DonneesAffichageProbabilites? gp =
+          donneesAffichageDepuisCourse(course: c, typePari: 'Gagnant+Placé');
+      expect(gp, isNotNull);
+      expect(gp!.reussite.numeros.length, 1,
+          reason: 'la production doit fournir UN cheval pour Gagnant+Placé');
+      expect(gp.aUneGrandeurPartielle, isTrue,
+          reason: 'la grandeur partielle doit être disponible via la '
+              'production');
+      expect(gp.texteGrandeurPartielle, contains('Placé'));
+      //   Tiercé : la production conserve les TROIS chevaux.
+      final DonneesAffichageProbabilites? t3 =
+          donneesAffichageDepuisCourse(course: c, typePari: 'Tiercé');
+      expect(t3!.reussite.numeros.length, 3,
+          reason: 'la production doit fournir TROIS chevaux pour le Tiercé');
+      expect(t3.reussite.disponible, isTrue);
+      //   Simple Gagnant : un seul cheval, réussite publiée.
+      final DonneesAffichageProbabilites? sg =
+          donneesAffichageDepuisCourse(course: c, typePari: 'Simple Gagnant');
+      expect(sg!.reussite.numeros.length, 1);
+      expect(sg.reussite.disponible, isTrue);
     });
 
     testWidgets('A.5 — aucun pourcentage n\'est affiché quand la distribution '

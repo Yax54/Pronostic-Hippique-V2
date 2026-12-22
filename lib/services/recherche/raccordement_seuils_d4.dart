@@ -227,11 +227,17 @@ double? appliquerRecalage(
   String evenement,
   double? h,
 ) {
-  if (h == null || !h.isFinite || h <= 0.0 || h >= 1.0) return null;
+  if (h == null || !h.isFinite || h <= 0.0 || h >= 1.0) {
+    return null;
+  }
   if (!table.parametres.betaDecisionnelValide ||
-      !table.parametres.autorisePlatt(evenement)) return null;
+      !table.parametres.autorisePlatt(evenement)) {
+    return null;
+  }
   final Platt? p = table.parametres.platt[evenement];
-  if (p == null || !p.estValide) return null;
+  if (p == null || !p.estValide) {
+    return null;
+  }
   final double r = p.appliquer(h);
   if (!r.isFinite || r <= 0.0 || r >= 1.0) return null;
   return r;
@@ -267,10 +273,14 @@ double? placementCoherent({
   double? victoireCalibree,
 }) {
   if (placement == null || !placement.isFinite || placement < 0 ||
-      placement > 1 || victoire == null) return null;
+      placement > 1 || victoire == null) {
+    return null;
+  }
   for (final v in [victoire, victoireCalibree]) {
     if (v != null && (!v.isFinite || v < 0 || v > 1 ||
-        v > placement + 1e-12)) return null;
+        v > placement + 1e-12)) {
+      return null;
+    }
   }
   return placement;
 }

@@ -641,20 +641,65 @@ void main() {
       final c = _course();
       final partants = IaPronosticEngine.analyserCourse(c);
 
-      // ★ PRÉMISSE CORRIGÉE (ARB-52 §5). `analyserCourse` rend les partants
-      //   TRIÉS PAR SCORE décroissant (`ia_pronostic_engine.dart` l.358-359),
-      //   pas dans l'ordre des numéros. `partants.first` n'est donc PAS le
-      //   cheval n°1 : mesuré sur cette course, c'est le n°5.
+      // ★★ LOT 22/12/2026 — PRÉMISSE HISTORIQUE DEVENUE CADUQUE, REMPLACÉE PAR
+      //    LA PROPRIÉTÉ STRUCTURELLE MESURÉE. ARBITRAGE DÉFINITIF APPLIQUÉ.
       //
-      //   ⚠️ L'assertion métier est CONSERVÉE intégralement : le partant
-      //      altéré est retrouvé PAR SON NUMÉRO, et sa valeur altérée doit
-      //      ressortir telle quelle de la capture.
+      //  CE QUI ÉTAIT ÉCRIT, ET POURQUOI C'EST DEVENU FAUX :
+      //    l'ancienne prémisse exigeait `partants.first.numero != '1'` en
+      //    s'appuyant sur une mesure antérieure (« c'est le n°5 »).
+      //    `[MESURÉ]` après la résolution à la lecture des pondérations
+      //    effectives V6 (arbitrage du 22/12/2026), le classement de production
+      //    de cette course est strictement :
+      //        ordre  = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+      //        scores = 84.4052, 70.2704, 59.8390, 49.9670, 46.7585,
+      //                 36.1481, 25.0890, 22.8983, 19.0479
+      //    Le n°1 est donc EN TÊTE. L'ancienne prémisse est devenue
+      //    factuellement fausse : elle ne décrit plus la production.
+      //
+      //  CE QUI EST VÉRIFIÉ À LA PLACE — la propriété structurelle qui rend
+      //  l'assertion métier signifiante, et non un numéro particulier :
+      //    1. la sortie est TRIÉE PAR `scoreIA` DÉCROISSANT ;
+      //    2. `partants.first` porte donc le score MAXIMAL ;
+      //    3. le partant altéré est retrouvé PAR SON NUMÉRO, jamais par sa
+      //       position dans la liste ;
+      //    4. son score altéré 12.345 et son rang 42 ressortent INTACTS de la
+      //       capture et de sa relecture ;
+      //    5. les autres partants gardent exactement leurs valeurs.
+      //
+      //  ⚠️ AUCUNE ASSERTION MÉTIER N'EST AFFAIBLIE : les cinq gardes
+      //     ci-dessous sont PLUS exigeantes que l'ancienne prémisse, et le cas
+      //     DISCRIMINANT (premier cheval de numéro ≠ 1) est conservé dans
+      //     R8.1-bis par permutation déterministe des PROFILS dans les données.
+
+      // ── GARDE 1 : le classement est trié par scoreIA décroissant ───────────
+      for (var i = 1; i < partants.length; i++) {
+        expect(partants[i - 1].scoreIA,
+            greaterThanOrEqualTo(partants[i].scoreIA),
+            reason: 'le classement de production doit être TRIÉ par scoreIA '
+                'décroissant : position ${i - 1} = '
+                '${partants[i - 1].scoreIA}, position $i = '
+                '${partants[i].scoreIA}');
+      }
+      // ── GARDE 2 : le premier porte le score MAXIMAL ────────────────────────
+      final double scoreMax = partants
+          .map((p) => p.scoreIA)
+          .reduce((double a, double b) => a > b ? a : b);
+      expect(partants.first.scoreIA, equals(scoreMax),
+          reason: 'le premier partant doit porter le score MAXIMAL '
+              '($scoreMax) — sinon « altérer le premier » ne cible pas le '
+              'meilleur et la garde perdrait son sens');
+      expect(partants.first.rang, equals(1),
+          reason: 'le premier partant doit porter le rang 1');
+
       final numeroCible = partants.first.numero;
-      expect(numeroCible, isNot(equals('1')),
-          reason: 'prémisse : la sortie est triée, le premier n\'est pas le '
-              'n°1 — sinon ce test ne mesurerait pas ce qu\'il annonce');
       final scoreProduction = partants.first.scoreIA;
       final rangProduction = partants.first.rang;
+      // ignore: avoid_print
+      print('[R8.1] classement de production : '
+          '${partants.map((p) => p.numero).toList()}');
+      // ignore: avoid_print
+      print('[R8.1] scores : '
+          '${partants.map((p) => '${p.numero}:${p.scoreIA.toStringAsFixed(4)}').toList()}');
 
       final altere = <ZtPartant>[
         partants.first.copyWith(scoreIA: 12.345, rang: 42),
@@ -668,8 +713,10 @@ void main() {
       );
 
       expect(res.issue, IssueRaccordementT0.captureEcrite, reason: '$res');
+      // ── GARDE 3 : le partant est retrouvé PAR SON NUMÉRO ──────────────────
       final normalise =
           res.reference!.normalises.firstWhere((n) => n.numero == numeroCible);
+      // ── GARDE 4 : score altéré ET rang altéré intacts ─────────────────────
       expect(normalise.scoreNormalise, equals(12.345),
           reason: '★ le service a RELANCÉ une analyse : la valeur altérée du '
               'n°$numeroCible a été remplacée par un recalcul '
@@ -678,8 +725,7 @@ void main() {
           reason: '★ le rang altéré doit aussi être repris '
               '(production $rangProduction)');
 
-      // ★ Les AUTRES partants gardent exactement les valeurs de la production :
-      //   l'altération ne doit pas contaminer le reste de la capture.
+      // ── GARDE 5 : les AUTRES partants gardent exactement leur valeur ───────
       for (final p in partants.skip(1)) {
         final n =
             res.reference!.normalises.firstWhere((e) => e.numero == p.numero);
@@ -688,6 +734,132 @@ void main() {
                 'valeur de production');
         expect(n.rangInitial, equals(p.rang));
       }
+
+      // ★ RELECTURE : la capture relue depuis le dépôt doit rendre EXACTEMENT
+      //   les mêmes valeurs altérées. « Conservé dans la capture ET sa
+      //   relecture » — exigence explicite de l'arbitrage.
+      final relu = await raccordement.relire(res.cleIdentite!);
+      expect(relu, isNotNull,
+          reason: 'la capture écrite doit être relisible depuis le dépôt');
+      final nRelu =
+          relu!.normalises.firstWhere((n) => n.numero == numeroCible);
+      expect(nRelu.scoreNormalise, equals(12.345),
+          reason: '★ la RELECTURE doit rendre le score altéré 12.345');
+      expect(nRelu.rangInitial, equals(42),
+          reason: '★ la RELECTURE doit rendre le rang altéré 42');
+      for (final p in partants.skip(1)) {
+        final n = relu.normalises.firstWhere((e) => e.numero == p.numero);
+        expect(n.scoreNormalise, equals(p.scoreIA),
+            reason: 'la RELECTURE ne doit rien altérer pour le n°${p.numero}');
+      }
+    });
+
+    test('R8.1-bis — CAS DISCRIMINANT : le premier cheval porte un numéro '
+        'différent de 1', () async {
+      // ★★ POURQUOI CE CAS EXISTE — exigence explicite de l'arbitrage.
+      //
+      //  Si le premier partant portait TOUJOURS le n°1, une confusion entre
+      //  « numéro de cheval » et « position dans la liste » passerait
+      //  inaperçue : le code pourrait lire `partants.first` au lieu de chercher
+      //  par `numero` sans qu'aucun test ne s'en aperçoive.
+      //
+      //  On permute donc les PROFILS dans les DONNÉES de test avant l'analyse :
+      //  le profil du cheval le mieux noté reçoit un numéro ≠ 1. C'est une
+      //  permutation déterministe (aucun aléatoire) : le profil `i` reçoit le
+      //  numéro `10 - i`. Bijection sur 1..9 : le profil 1 (le meilleur, mesuré)
+      //  reçoit le numéro 9.
+      //
+      //  ⚠️ AUCUNE FORMULE DE PRODUCTION N'EST TOUCHÉE : seule la DONNÉE change.
+      List<ZtPartant> permutes(List<ZtPartant> source) {
+        return <ZtPartant>[
+          for (var i = 0; i < source.length; i++)
+            ZtPartant.fromJson(<String, dynamic>{
+              ...source[i].toJson(),
+              'num': '${10 - (i + 1)}',
+            }),
+        ];
+      }
+
+      final c = _course();
+      final cPermutee = ZtCourse(
+        numCourse: c.numCourse,
+        anchor: c.anchor,
+        nom: c.nom,
+        heure: c.heure,
+        distance: c.distance,
+        prix: c.prix,
+        type: c.type,
+        piste: c.piste,
+        categorie: c.categorie,
+        isQuinte: c.isQuinte,
+        pronosticZt: c.pronosticZt,
+        partants: permutes(c.partants),
+        dateStr: c.dateStr,
+      );
+
+      final partants = IaPronosticEngine.analyserCourse(cPermutee);
+
+      // ── PRÉMISSE : le premier ne porte PAS le numéro 1 ────────────────────
+      final numeroCible = partants.first.numero;
+      expect(numeroCible, isNot(equals('1')),
+          reason: 'prémisse du cas discriminant : par permutation des PROFILS, '
+              'le premier cheval doit porter un numéro ≠ 1 — sinon la confusion '
+              'numéro / position resterait invisible. Obtenu : $numeroCible');
+      // Le tri reste par score décroissant, ET le premier a le score maximal.
+      for (var i = 1; i < partants.length; i++) {
+        expect(partants[i - 1].scoreIA,
+            greaterThanOrEqualTo(partants[i].scoreIA),
+            reason: 'le classement doit rester trié par scoreIA décroissant');
+      }
+      final double scoreMax = partants
+          .map((p) => p.scoreIA)
+          .reduce((double a, double b) => a > b ? a : b);
+      expect(partants.first.scoreIA, equals(scoreMax),
+          reason: 'le premier doit porter le score maximal');
+      // ignore: avoid_print
+      print('[R8.1-bis] permutation des profils ⇒ classement : '
+          '${partants.map((p) => p.numero).toList()}');
+      // ignore: avoid_print
+      print('[R8.1-bis] premier = n°$numeroCible (≠ 1) — la confusion '
+          'numéro/position serait détectée ici');
+
+      final altere = <ZtPartant>[
+        partants.first.copyWith(scoreIA: 12.345, rang: 42),
+        ...partants.skip(1),
+      ];
+
+      final res = await raccordement.capturerSiAbsent(
+        cPermutee,
+        partantsProduits: altere,
+        instantReference: kAvantDepart,
+      );
+      expect(res.issue, IssueRaccordementT0.captureEcrite, reason: '$res');
+
+      // Retrouvé PAR SON NUMÉRO — c'est exactement ce que la permutation éprouve.
+      final normalise =
+          res.reference!.normalises.firstWhere((n) => n.numero == numeroCible);
+      expect(normalise.scoreNormalise, equals(12.345),
+          reason: '★ la valeur altérée doit suivre le NUMÉRO $numeroCible, pas '
+              'la position dans la liste');
+      expect(normalise.rangInitial, equals(42),
+          reason: '★ le rang altéré doit suivre le NUMÉRO $numeroCible');
+
+      // Aucun autre partant — et notamment AUCUN partant de numéro 1 — n'a été
+      // contaminé par l'altération.
+      for (final p in partants.skip(1)) {
+        final n =
+            res.reference!.normalises.firstWhere((e) => e.numero == p.numero);
+        expect(n.scoreNormalise, equals(p.scoreIA),
+            reason: 'le n°${p.numero} ne doit pas être contaminé');
+        expect(n.rangInitial, equals(p.rang));
+      }
+      final numero1 = res.reference!.normalises.where((n) => n.numero == '1');
+      expect(numero1.length, equals(1),
+          reason: 'le n°1 doit être présent exactement une fois');
+      expect(numero1.first.scoreNormalise, isNot(equals(12.345)),
+          reason: '★ le n°1 n\'est PAS le partant altéré dans ce montage : si '
+              'la valeur 12.345 apparaissait ici, le service aurait confondu '
+              'numéro et position');
     });
 
     test('R8.2 — le diagnostic NOMME explicitement le mode sans recalcul',

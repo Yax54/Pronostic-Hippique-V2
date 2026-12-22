@@ -217,8 +217,9 @@ class _Collecteur extends RecursiveAstVisitor<void> {
     final parent = n.parent;
     if (parent is! ArgumentList) return null;
     final invoque = parent.parent;
-    if (invoque is SuperConstructorInvocation)
+    if (invoque is SuperConstructorInvocation) {
       return NatureEcriture.superArgument;
+    }
     if (invoque is ConstructorDeclaration) return NatureEcriture.argumentNomme;
     if (invoque is MethodInvocation) {
       if (invoque.methodName.name == 'copyWith') {
@@ -741,8 +742,9 @@ class Ticket {
       for (final c in declare.keys) {
         final attendu = declare[c]!;
         final trouve = reels[c] ?? 0;
-        if (trouve > attendu)
+        if (trouve > attendu) {
           surnombre.add('$c (déclaré $attendu, trouvé $trouve)');
+        }
       }
       surnombre.sort();
 

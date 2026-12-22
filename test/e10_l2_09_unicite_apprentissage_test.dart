@@ -167,7 +167,24 @@ Map<String, dynamic> _poidsSeed() => <String, dynamic>{
 /// `varianceScores` DISTINCTE par course : sans cela `_median` égale toutes les
 /// valeurs, `hautConfiance` est vide et `_mettreAJourCalibration` sort par
 /// l.5625 sans rien faire.
-IaPronostic _pronosticHist(int i, DateTime base) {
+/// ★ LOT 22/12/2026 — `signalFavorable` (arbitrage du 22/12/2026).
+///   Le montage historique attribue `_scoresJour(n)` au partant n° n : la
+///   hiérarchie des critères CROÎT avec le numéro, alors que le gagnant
+///   officiel est toujours le n° 1. Sur les 19 critères, les notes du gagnant
+///   sont donc les PLUS FAIBLES de la course, et sur les 12 critères
+///   « variables » le corpus est de surcroît exactement colinéaire (mesuré :
+///   « [IA Corrélation] 78 paires corrélées : 1.0 »). Le gradient V6 est
+///   alors structurellement non positif : la porte de publication
+///   (`res.theta.every((v) => v <= 0.0)`, ia_memory_service.dart) refuse —
+///   légitimement — de publier, et W.3 mesurait `estimationsV6=0`,
+///   `nbMisesAJour=0`, `derniereReestimation=null`.
+///   `signalFavorable: true` attribue `_scoresJour(7 - n)` : mêmes valeurs,
+///   attribution INVERSÉE, donc le gagnant officiel n° 1 est le MIEUX noté.
+///   Les trois seuils de labels (terrain 80, divergence 85, progression 78)
+///   sont des valeurs FIXES, indépendantes de la graine : les labels spéciaux
+///   restent portés à l'identique. Aucune formule de production n'est touchée.
+IaPronostic _pronosticHist(int i, DateTime base,
+    {bool signalFavorable = false}) {
   final DateTime jour = base.add(Duration(days: i));
   return IaPronostic(
     courseKey: _cleCourse(100 + i, jour),
@@ -179,7 +196,8 @@ IaPronostic _pronosticHist(int i, DateTime base) {
       for (int n = 1; n <= 6; n++) '$n': 100.0 - 4.0 * n,
     },
     scoresCriteres: <String, ScoresCriteres>{
-      for (int n = 1; n <= 6; n++) '$n': _scoresJour(n),
+      for (int n = 1; n <= 6; n++)
+        '$n': signalFavorable ? _scoresJour(7 - n) : _scoresJour(n),
     },
     varianceScores: 12.0 + i,
     arriveeReelle: const <int>[1, 2, 3, 4, 5],
@@ -203,7 +221,9 @@ IaPronostic _pronosticHist(int i, DateTime base) {
 /// Pronostic du jour, SANS résultat : c'est lui qui sera résolu par le PMU
 /// simulé. `scoresIA` décroissant de 1 à 12 ⇒ le favori IA est le n° 1, et
 /// `scoresCriteres` porte les trois labels spéciaux sur les 12 partants.
-IaPronostic _pronosticJour(int numC, DateTime depart) => IaPronostic(
+IaPronostic _pronosticJour(int numC, DateTime depart,
+        {bool signalFavorable = false}) =>
+    IaPronostic(
       courseKey: _cleCourse(numC, depart),
       nomCourse: 'PRIX JOUR $numC',
       hippodrome: 'VINCENNES',
@@ -213,7 +233,8 @@ IaPronostic _pronosticJour(int numC, DateTime depart) => IaPronostic(
         for (int n = 1; n <= 12; n++) '$n': 100.0 - 3.0 * n,
       },
       scoresCriteres: <String, ScoresCriteres>{
-        for (int n = 1; n <= 12; n++) '$n': _scoresJour(n),
+        for (int n = 1; n <= 12; n++)
+          '$n': signalFavorable ? _scoresJour(13 - n) : _scoresJour(n),
       },
       varianceScores: 30.0 + numC,
       resultatsReels: false,
@@ -667,14 +688,27 @@ void main() {
           DateTime.now().subtract(const Duration(days: 200));
       final IaMemoryService mem = IaMemoryService.instance;
 
+      // ★ LOT 22/12/2026 — SIGNAL FAVORABLE exigé par l'objectif de W.3 :
+      //   la porte de publication V6 refuse — légitimement — un vecteur θ nul
+      //   ou non positif. Sur le montage historique (`_scoresJour(n)` pour le
+      //   partant n° n) le gagnant officiel n° 1 est le MOINS bien noté et le
+      //   corpus est exactement colinéaire : la publication était refusée et
+      //   W.3 mesurait `estimationsV6=0`, `nbMisesAJour=0`,
+      //   `derniereReestimation=null` (mesuré le 22/12/2026).
+      //   `signalFavorable: true` (⇒ `_scoresJour(k - n)`) conserve les MÊMES
+      //   valeurs et les MÊMES seuils de labels, en inversant l'attribution :
+      //   le gagnant n° 1 devient le mieux noté. Les autres tests partageant
+      //   ces fonctions de préparation (W.2, W.4, W.5) gardent le montage
+      //   d'origine, inchangé.
       await _semer(<IaPronostic>[
-        for (int i = 0; i < 12; i++) _pronosticHist(i, baseHist),
+        for (int i = 0; i < 12; i++)
+          _pronosticHist(i, baseHist, signalFavorable: true),
         // 8 courses du jour, numC multiples de 5 ⇒ arrivée 1-2-3-4-5
         for (final int numC in <int>[5, 10, 15, 20, 25, 30, 35, 40])
-          _pronosticJour(numC, depart1),
+          _pronosticJour(numC, depart1, signalFavorable: true),
         // 4 courses de J-2, même règle
         for (final int numC in <int>[5, 10, 15, 20])
-          _pronosticJour(numC, depart2),
+          _pronosticJour(numC, depart2, signalFavorable: true),
       ]);
       // Aucune clé de cadence semée ⇒ `_derniereReestimationV6` est null
       expect(mem.reestimationV6Due, isTrue,

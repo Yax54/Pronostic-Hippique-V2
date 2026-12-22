@@ -5343,7 +5343,9 @@ class IaMemoryService extends ChangeNotifier {
       if (valeurs.any((v) => !v.isFinite)) return;
       if (j.containsKey('etatV6') &&
           (j['version'] != 1 || j['echelle'] != 10 ||
-           valeurs.every((v) => v <= 0))) return;
+           valeurs.every((v) => v <= 0))) {
+        return;
+      }
       _thetaV6 = valeurs;
       final List<dynamic> et =
           j['ecartType'] as List<dynamic>? ?? const <dynamic>[];

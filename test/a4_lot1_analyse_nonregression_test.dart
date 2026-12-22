@@ -124,7 +124,7 @@ ScoresCriteres _scores(int graine) => ScoresCriteres(
 /// • `rangFavoriIaDansArrivee = 1` : `_estBonConseilParType('Simple Gagnant')`
 ///   rend `true`, donc `tauxReussite` vaut 100 % et `ajusterSeuil` est
 ///   réellement sollicité (delta = (30 − 100) × 0.015 = −1.05).
-IaPronostic _pronosticResolu(int numCourse, DateTime jour) => IaPronostic(
+IaPronostic _pronosticResolu(int numCourse, DateTime jour, {bool signalFavorable = false}) => IaPronostic(
       courseKey: _courseKey(numCourse, jour),
       nomCourse: 'PRIX A4L1 N°$numCourse',
       hippodrome: 'Vincennes',
@@ -136,9 +136,9 @@ IaPronostic _pronosticResolu(int numCourse, DateTime jour) => IaPronostic(
         '3': 60.0 + numCourse,
       },
       scoresCriteres: <String, ScoresCriteres>{
-        '1': _scores(1),
-        '2': _scores(2),
-        '3': _scores(3),
+        '1': signalFavorable ? _scores(4 - 1) : _scores(1),
+        '2': signalFavorable ? _scores(4 - 2) : _scores(2),
+        '3': signalFavorable ? _scores(4 - 3) : _scores(3),
       },
       varianceScores: 40.0 + numCourse * 2.0, // ← DISTINCTE, voir doc ci-dessus
       arriveeReelle: const <int>[1, 2, 3, 4, 5],
@@ -380,7 +380,7 @@ class _EtatIA {
 // ═══════════════════════════════════════════════════════════════════════════
 
 /// Pronostic NON résolu, utilisé comme course cible du test positif.
-IaPronostic _pronosticEnAttente(int numCourse, DateTime jour) => IaPronostic(
+IaPronostic _pronosticEnAttente(int numCourse, DateTime jour, {bool signalFavorable = false}) => IaPronostic(
       courseKey: _courseKey(numCourse, jour),
       nomCourse: 'PRIX A4L1 N°$numCourse',
       hippodrome: 'Vincennes',
@@ -388,9 +388,9 @@ IaPronostic _pronosticEnAttente(int numCourse, DateTime jour) => IaPronostic(
       datePronostic: jour,
       scoresIA: <String, double>{'1': 70.0, '2': 60.0, '3': 50.0},
       scoresCriteres: <String, ScoresCriteres>{
-        '1': _scores(1),
-        '2': _scores(2),
-        '3': _scores(3),
+        '1': signalFavorable ? _scores(4 - 1) : _scores(1),
+        '2': signalFavorable ? _scores(4 - 2) : _scores(2),
+        '3': signalFavorable ? _scores(4 - 3) : _scores(3),
       },
       varianceScores: 66.6666,
       resultatsReels: false,
@@ -573,9 +573,27 @@ void main() {
     final jourCourse = DateTime(jour.year, jour.month, jour.day, 14, 30);
 
     // 12 résolus + 1 EN ATTENTE : c'est le chemin nominal (aTraiter non vide).
+    //
+    // ★ LOT 22/12/2026 — SIGNAL FAVORABLE EXIGÉ PAR L'OBJECTIF DE A4-T3-bis.
+    //
+    //   `[MESURÉ]` avant correction : `nbMisesAJour` restait à 137 → 137.
+    //   CAUSE : `_scores(1/2/3)` est ANTI-PRÉDICTIF — les critères CROISSENT
+    //   avec la graine, donc le gagnant n°1 (graine 1) porte les scores les
+    //   PLUS BAS. Sur 12 courses unanimes, θ est entièrement négatif ; la
+    //   porte de refus V6 (`res.theta.every((v) => v <= 0.0)`) refuse alors
+    //   de publier. Le test annonce « l'apprentissage reste opérationnel » :
+    //   il exige donc un corpus qui PORTE un signal.
+    //   On permute l'ATTRIBUTION des notes ( `_scores(4 - n)` ) : mêmes
+    //   valeurs, attribution inversée, gagnant n°1 le mieux noté.
+    //   S63-3/S63-5/S63-6 et A4-T3-bis procèdent exactement de même.
+    //
+    //   ⚠️ AUCUNE FORMULE DE PRODUCTION N'EST TOUCHEE. Seule la DONNEE change.
+    //      Les montages anti-prédictifs restent, eux, en place comme
+    //      CONTRE-ÉPREUVES de refus (A4-T3, A4-T4, A4-T10a…).
     final pronostics = <IaPronostic>[
-      for (var i = 1; i <= 12; i++) _pronosticResolu(i, jourCourse),
-      _pronosticEnAttente(13, jourCourse),
+      for (var i = 1; i <= 12; i++)
+        _pronosticResolu(i, jourCourse, signalFavorable: true),
+      _pronosticEnAttente(13, jourCourse, signalFavorable: true),
     ];
     final prefs = await _monter(pronostics, jourCourse);
 
