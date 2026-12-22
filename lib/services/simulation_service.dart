@@ -364,7 +364,8 @@ class SimulationService {
     if (prono.scoresCriteres.isEmpty) return _classerReel(prono);
 
     // Poids effectifs pour la discipline de ce pronostic
-    final poidsMap = poids.poidsEffectifsPourDiscipline(prono.discipline);
+    final poidsMap =
+        IaMemoryService.poidsEffectifsServisPour(poids, prono.discipline);
 
     final scores = <String, double>{};
 

@@ -706,6 +706,33 @@ class CoordinateurResynchronisationRam {
     return problemes;
   }
 
+  /// ★ LOT 22/12/2026 — Poids de la RAM tels qu'ils sont RÉELLEMENT SERVIS.
+  ///
+  /// `[MESURÉ]` — la comparaison champ à champ confrontait `poids.toJson()`
+  /// (donnée BRUTE, telle qu'écrite) au disque dont le côté vierge avait, lui,
+  /// été résolu. Un ancien état initial vierge (table brute historique,
+  /// Σ = 1,26) produisait donc 24 « problèmes » de resynchronisation FAUX,
+  /// alors que la RAM sert bel et bien la projection V6 et que le moteur
+  /// obtient désormais exactement le même classement qu'une installation neuve.
+  ///
+  /// ⇒ Les 19 critères sont remplacés par les pondérations EFFECTIVES
+  ///   (`IaMemoryService.poidsEffectifsServisPour`), c'est-à-dire la MÊME
+  ///   résolution à la lecture que le moteur. Les autres champs (compteur,
+  ///   calibration, tables de discipline…) restent comparés tels quels.
+  ///
+  /// ⚠️ CONTRÔLE PUR : aucune écriture, aucun droit d'écriture ajouté. La
+  ///    donnée brute historique n'est ni modifiée ni réécrite ici.
+  Map<String, dynamic> _poidsEffectifsComparaison() {
+    final Map<String, dynamic> ram = IaMemoryService.instance.poids.toJson();
+    final Map<String, double> effectif =
+        IaMemoryService.poidsEffectifsServisPour(
+            IaMemoryService.instance.poids, 'trot_attele');
+    for (final String k in IaMemoryService.criteresV6) {
+      if (ram.containsKey(k)) ram[k] = effectif[k];
+    }
+    return ram;
+  }
+
   /// Mémoire IA : comparaison CHAMP À CHAMP des poids adaptatifs.
   ///
   /// ⚠️ ASYMÉTRIE ASSUMÉE AVEC `_verifierConfigAlertes`, ET SA RAISON.
@@ -785,7 +812,7 @@ class CoordinateurResynchronisationRam {
     } catch (_) {
       problemes.add('mémoire IA : version V6 ou miroir illisible');
     }
-    final ram = IaMemoryService.instance.poids.toJson();
+    final ram = _poidsEffectifsComparaison();
     if (brut == null) {
       final defaut = IaMemoryService.poidsInitiauxV6().toJson();
       for (final cle in ram.keys) {
@@ -805,7 +832,7 @@ class CoordinateurResynchronisationRam {
     }
     try {
       final disque = jsonDecode(brut);
-      final ram = IaMemoryService.instance.poids.toJson();
+      final ram = _poidsEffectifsComparaison();
       for (final cle in ram.keys) {
         final vDisque = disque is Map ? disque[cle] : null;
         final vRam = ram[cle];

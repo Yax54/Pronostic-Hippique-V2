@@ -320,6 +320,42 @@ List<String> _verifierContrat(Map<String, double> m, {double tol = 1e-9}) {
   return v;
 }
 
+// ★ LOT 22/12/2026 — extraction du CORPS d'une méthode par appariement
+//   d'accolades, en ignorant d'abord la liste de paramètres parenthésée.
+//   Permet de porter les gardes d'unicité sur le PIPELINE (un corps) au lieu
+//   de sur le fichier entier, sans affaiblir la moindre exigence.
+String _corpsDe(String source, String signatureRegExp) {
+  final RegExp re = RegExp(signatureRegExp);
+  final RegExpMatch? m = re.firstMatch(source);
+  if (m == null) return '';
+  int i = m.end;
+  // 1) sauter la liste de paramètres, parenthèses équilibrées.
+  final int ouvParen = source.indexOf('(', m.start);
+  if (ouvParen < 0) return '';
+  int prof = 0;
+  i = ouvParen;
+  while (i < source.length) {
+    if (source[i] == '(') prof++;
+    if (source[i] == ')') {
+      prof--;
+      if (prof == 0) break;
+    }
+    i++;
+  }
+  // 2) trouver l'accolade ouvrante du corps.
+  final int ouvAcc = source.indexOf('{', i);
+  if (ouvAcc < 0) return '';
+  prof = 0;
+  for (int k = ouvAcc; k < source.length; k++) {
+    if (source[k] == '{') prof++;
+    if (source[k] == '}') {
+      prof--;
+      if (prof == 0) return source.substring(ouvAcc, k + 1);
+    }
+  }
+  return '';
+}
+
 void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  T1 — TABLEAU DES 19 CRITÈRES (§3)
@@ -812,14 +848,76 @@ void main() {
             '(chemin V6)');
 
     // (b) Le pipeline V6 de bout en bout, chaque maillon présent une fois.
-    expect(RegExp(r'estimerV6\(').allMatches(svc).length, 1,
+    //
+    // ★★ LOT 22/12/2026 — RÉANCRAGE SUR LE PIPELINE, PAS SUR LE FICHIER.
+    //
+    //   `[MESURÉ]` avant correction : `poidsPositifsNormalises(` comptait 2
+    //   occurrences (l.5053 dans `projectionV6`, l.5728 dans
+    //   `_apprendreV6Corps`) et `IaPoidsAdaptatifs.projeter(` également 2
+    //   (l.5054, l.5732) ⇒ T6 échouait sur `Expected: <1> Actual: <2>`.
+    //
+    //   La cause n'est PAS une conversion concurrente : c'est que la fonction
+    //   canonique est désormais appelée par DEUX chemins DISTINCTS ET
+    //   SÉQUENTIELS — l'initialisation (`projectionV6`) et l'apprentissage
+    //   (`_apprendreV6Corps`). C'est exactement ce que l'arbitrage exige :
+    //   « l'usage de la même fonction canonique pour l'initialisation ».
+    //
+    //   ⇒ La garde n'est ni affaiblie ni supprimée : elle est EXACTEMENT
+    //     re-portée sur ce qui doit être unique, à savoir le PIPELINE. On
+    //     extrait les CORPS des deux méthodes et on exige, dans chacun, la
+    //     présence d'UN SEUL maillon de conversion et d'UNE SEULE projection,
+    //     et RIEN ailleurs dans le fichier. La protection mathématique reste
+    //     donc identique, quel que soit le nombre d'appels textuels.
+    final String corpsApprentissage = _corpsDe(svc, r'Future<void> _apprendreV6Corps\(');
+    final String corpsProjection = _corpsDe(svc, r'static Map<String, double> projectionV6\(');
+    expect(corpsApprentissage.isNotEmpty, isTrue,
+        reason: 'le corps de _apprendreV6Corps doit être localisable');
+    expect(corpsProjection.isNotEmpty, isTrue,
+        reason: 'le corps de projectionV6 doit être localisable');
+
+    // (b.1) Le PIPELINE D'APPRENTISSAGE, maillon par maillon, une seule fois.
+    expect(RegExp(r'estimerV6\(').allMatches(corpsApprentissage).length, 1,
         reason: 'le chemin V6 doit appeler estimerV6() exactement une fois');
-    expect(RegExp(r'poidsPositifsNormalises\(').allMatches(svc).length, 1,
-        reason: 'la conversion θ → poids positifs doit être unique');
-    expect(RegExp(r'IaPoidsAdaptatifs\.projeter\(').allMatches(svc).length, 1,
-        reason: 'une seule projection de production sur le chemin V6 (l.4954)');
+    expect(RegExp(r'poidsPositifsNormalises\(').allMatches(corpsApprentissage).length, 1,
+        reason: 'la conversion θ → poids positifs doit être unique DANS LE '
+            'PIPELINE D APPRENTISSAGE');
+    expect(RegExp(r'IaPoidsAdaptatifs\.projeter\(').allMatches(corpsApprentissage).length, 1,
+        reason: 'une seule projection de production sur le chemin V6 — aucune '
+            'double projection');
+    expect(RegExp(r'_ecrirePoidsDepuisMap\(').allMatches(corpsApprentissage).length, 1,
+        reason: 'une seule écriture des poids, après la projection');
+
+    // (b.2) L'INITIALISATION emploie la MÊME fonction canonique.
+    expect(RegExp(r'poidsPositifsNormalises\(').allMatches(corpsProjection).length, 1,
+        reason: 'l initialisation doit passer par la MÊME conversion canonique '
+            'θ → poids positifs, une seule fois');
+    expect(RegExp(r'IaPoidsAdaptatifs\.projeter\(').allMatches(corpsProjection).length, 1,
+        reason: 'l initialisation doit passer par la MÊME projection canonique, '
+            'une seule fois');
+
+    // (b.3) RIEN AILLEURS : aucun troisième site de conversion ni de projection
+    //       ⇒ aucune conversion concurrente n'est possible dans le service.
+    expect(RegExp(r'poidsPositifsNormalises\(').allMatches(svc).length, 2,
+        reason: 'la conversion canonique ne doit exister QUE dans les deux '
+            'corps ci-dessus (apprentissage + initialisation) — un troisième '
+            'site serait une conversion concurrente');
+    expect(RegExp(r'IaPoidsAdaptatifs\.projeter\(').allMatches(svc).length, 2,
+        reason: 'la projection ne doit exister QUE dans les deux corps '
+            'ci-dessus — un troisième site serait une double projection');
     expect(RegExp(r'_ecrirePoidsDepuisMap\(').allMatches(svc).length, 2,
-        reason: '1 déclaration + 1 écriture (l.4965)');
+        reason: '1 déclaration + 1 écriture');
+
+    // (b.4) ORDRE DE LA PROTECTION : la porte de refus (vecteur nul / non
+    //       convergent) précède OBLIGATOIREMENT la conversion. Convertir avant
+    //       de refuser publierait un vecteur nul comme pondération.
+    final int iPorte = corpsApprentissage.indexOf('res.theta.every((v) => v <= 0.0)');
+    final int iConversion = corpsApprentissage.indexOf('poidsPositifsNormalises(');
+    expect(iPorte, greaterThan(0),
+        reason: 'la porte de refus du vecteur nul doit être présente dans le '
+            'pipeline d apprentissage');
+    expect(iConversion, greaterThan(iPorte),
+        reason: 'la conversion θ → poids doit être POSTÉRIEURE à la porte de '
+            'refus : aucun vecteur nul ne peut être publié');
     // Les réglages V6 sont bien ceux figés par le chantier 56 : ρ = 1e-2 et
     // échelle 10 (notes/10). Aucune valeur ne doit dériver silencieusement.
     expect(RegExp(r'rho:\s*1e-2').allMatches(svc).length, 1,

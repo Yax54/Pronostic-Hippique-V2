@@ -5059,6 +5059,95 @@ class IaMemoryService extends ChangeNotifier {
   static IaPoidsAdaptatifs poidsInitiauxV6() =>
       IaPoidsAdaptatifs.depuisEtatV6(projectionV6(null));
 
+  // ═════════════════════════════════════════════════════════════════════════
+  //  ★ LOT 22/12/2026 — RÉSOLUTION DE L'ÉTAT EFFECTIF À LA LECTURE
+  //
+  //  ARBITRAGE DÉFINITIF. Deux grandeurs doivent rester DISTINCTES :
+  //
+  //    · la table BRUTE HISTORIQUE `IaPoidsAdaptatifs.defaut()` (Σ = 1,26) —
+  //      c'est une DONNÉE conservée, lisible, jamais altérée. Elle reste la
+  //      référence des épreuves qui vérifient son contrat (E1, E3) et le
+  //      témoin de compatibilité des sauvegardes anciennes ;
+  //    · les PONDÉRATIONS EFFECTIVES servies au moteur — projection V6,
+  //      Σ = 1,00 (ou poids réellement appris, s'il y en a).
+  //
+  //  `[MESURÉ]` — Un blob de poids VIERGE écrit au format brut (Σ = 1,26)
+  //  était servi TEL QUEL comme pondération de calcul. Preuve chiffrée, sur
+  //  une course à 10 partants, données identiques :
+  //      blob brut Σ = 1,26  → classement [1, 10, 2, 3, 5, 4, 6, 7, 8, 9]
+  //      installation neuve  → classement [1, 2, 3, 4, 5, 6, 10, 7, 8, 9]
+  //  Le classement CHANGE : la grandeur servie n'était donc pas la même. La
+  //  reconnaissance élargie dans `_reconcilierEtatV6` a dû être ANNULÉE, car
+  //  elle faisait tomber E1 et E3 (le harnais sème volontairement la table
+  //  brute et sa garde « Σ doit valoir 1,26 au chargement » est un contrôle
+  //  anti-faux-négatif : migrer au chargement rendait invisible ce qu'il
+  //  venait de semer).
+  //
+  //  La résolution se fait donc À LA LECTURE, et NON par une migration
+  //  physique sur disque : `_poids` conserve exactement ce qui a été lu. Rien
+  //  n'est réécrit, aucune clé n'est ajoutée, la table brute historique est
+  //  intacte, et les poids réellement appris ne sont jamais touchés (la
+  //  reconnaissance exige `nbMisesAJour == 0` ET l'égalité exacte à 1e-12 sur
+  //  les 19 critères : une table apprise ou personnalisée ne peut pas
+  //  correspondre).
+  // ═════════════════════════════════════════════════════════════════════════
+
+  /// Les 19 pondérations EFFECTIVES servies au moteur, pour une discipline.
+  ///
+  /// C'est l'ACCÈS PARTAGÉ UNIQUE : le moteur, la simulation, le diagnostic et
+  /// les tests lisent tous celui-ci. Il n'existe donc pas deux réponses — une
+  /// pour les tests et une pour la production.
+  ///
+  /// Résolution appliquée :
+  ///   • un ancien état initial VIERGE formellement reconnu (Σ = 1,26 brut, ou
+  ///     Σ = 1,00 déjà projeté, avec `nbMisesAJour == 0`) ⇒ `poidsInitiauxV6()`,
+  ///     c'est-à-dire la projection V6 — EXACTEMENT ce qu'une installation
+  ///     neuve sert aujourd'hui ;
+  ///   • tout autre état — poids réellement appris, table personnalisée — est
+  ///     servi SANS aucune altération.
+  ///
+  /// Aucune normalisation indistincte : la reconnaissance est EXACTE (1e-12)
+  /// sur les 19 critères, et gardée par `nbMisesAJour == 0`. Aucune écriture.
+  Map<String, double> poidsEffectifsServis(String discipline) =>
+      poidsEffectifsServisPour(_poids, discipline);
+
+  /// MÊME accès, pour une table fournie explicitement (`poidsOverride`).
+  ///
+  /// Le moteur accepte une table injectée (tests, outils de contrôle). Elle
+  /// passe par la MÊME résolution : c'est ce qui garantit qu'il n'existe pas
+  /// une réponse « de test » et une réponse « de production ».
+  static Map<String, double> poidsEffectifsServisPour(
+      IaPoidsAdaptatifs poids, [String discipline = '']) {
+    final List<String> cles = criteresV6;
+    final IaPoidsAdaptatifs source =
+        estEtatInitialVierge(poids) ? poidsInitiauxV6() : poids;
+    return <String, double>{
+      for (final String k in cles) k: source.getPoids(k),
+    };
+  }
+
+  /// Vrai si [poids] est un état initial VIERGE historiquement reconnu.
+  ///
+  /// Contrôle PUR : ne mute rien, n'écrit rien. Trois références, parce que
+  /// trois écritures historiques coexistent dans les sauvegardes :
+  ///   · `defaut()`    — table BRUTE (Σ = 1,26) ;
+  ///   · `effectif()`  — table d'usine projetée (Σ = 1,00) ;
+  ///   · `poidsInitiauxV6()` — projection V6, état neuf actuel (Σ = 1,00).
+  ///
+  /// Exige `nbMisesAJour == 0` ET l'égalité EXACTE (1e-12) sur les 19
+  /// critères : un poids réellement appris, une table personnalisée ou un
+  /// état ambigu ne peuvent pas correspondre, et sont donc servis tels quels.
+  static bool estEtatInitialVierge(IaPoidsAdaptatifs poids) {
+    if (poids.nbMisesAJour != 0) return false;
+    final List<IaPoidsAdaptatifs> vierges = <IaPoidsAdaptatifs>[
+      IaPoidsAdaptatifs.defaut(), // brute historique, Σ = 1,26
+      IaPoidsAdaptatifs.effectif(), // usine projetée, Σ = 1,00
+      poidsInitiauxV6(), // projection V6, état neuf actuel
+    ];
+    return vierges.any((IaPoidsAdaptatifs r) => criteresV6.every(
+        (String k) => (poids.getPoids(k) - r.getPoids(k)).abs() <= 1e-12));
+  }
+
   // Ce compteur invalide un calcul démarré avant un reset ou une restauration.
   int _revisionEtatV6 = 0;
   bool _resetPoidsEnCours = false;
@@ -6022,9 +6111,13 @@ class IaMemoryService extends ChangeNotifier {
   }
 
   /// Retourne les poids effectifs pour une discipline donnée
-  Map<String, double> poidsEffectifsPour(String discipline) {
-    return _poids.poidsEffectifsPourDiscipline(discipline);
-  }
+  ///
+  /// ★ LOT 22/12/2026 — cet accès EXISTANT est désormais celui de la
+  /// résolution des pondérations effectives : il rend exactement ce que le
+  /// moteur emploie (voir `poidsEffectifsServis`). Il n'existe donc pas deux
+  /// réponses, l'une pour les tests et l'autre pour la production.
+  Map<String, double> poidsEffectifsPour(String discipline) =>
+      poidsEffectifsServis(discipline);
 
   /// Retourne les disciplines pour lesquelles l'IA a appris des poids spécifiques
   List<String> get disciplinesApprises =>

@@ -386,7 +386,7 @@ class IaPronosticEngine {
       ponderationV6Apprise: p.nbMisesAJour > 0,
       // §3 : provenance MESURÉE sur les poids réellement servis, jamais
       // déduite d'une présence de clé (contre-épreuve G.43.7).
-      sommePoidsServis: p.poidsEffectifsPourDiscipline(course.type)
+      sommePoidsServis: IaMemoryService.poidsEffectifsServisPour(p, course.type)
           .values
           .fold<double>(0.0, (double a, double b) => a + b),
     );
@@ -401,7 +401,7 @@ class IaPronosticEngine {
     if (partants.isEmpty) return [];
 
     final poidsGlobaux   = poidsOverride ?? IaMemoryService.instance.poids;
-    final poidsEffectifs = poidsGlobaux.poidsEffectifsPourDiscipline(course.type);
+    final poidsEffectifs = IaMemoryService.poidsEffectifsServisPour(poidsGlobaux, course.type);
     // D-27 : rendre le repli `global` observable sans toucher au calcul.
     // §3 : le diagnostic décrit l'instance EFFECTIVEMENT employée.
     _majDiagnosticDiscipline(course, poidsEmployes: poidsGlobaux);
@@ -461,7 +461,7 @@ class IaPronosticEngine {
     final partants       = course.partants;
     if (partants.isEmpty) return {};
     final poidsGlobaux   = IaMemoryService.instance.poids;
-    final poidsEffectifs = poidsGlobaux.poidsEffectifsPourDiscipline(course.type);
+    final poidsEffectifs = IaMemoryService.poidsEffectifsServisPour(poidsGlobaux, course.type);
     final partantsE      = EloService.instance.enrichirAvecElo(partants,
         discipline: course.type); // ★ v9.92
     final result         = <String, ScoresCriteres>{};
@@ -480,7 +480,7 @@ class IaPronosticEngine {
     if (partants.isEmpty) return ([], {});
 
     final poidsGlobaux   = poidsOverride ?? IaMemoryService.instance.poids;
-    final poidsEffectifs = poidsGlobaux.poidsEffectifsPourDiscipline(course.type);
+    final poidsEffectifs = IaMemoryService.poidsEffectifsServisPour(poidsGlobaux, course.type);
     // D-27 : c'est CE chemin que les producteurs persistés utilisent
     // (`data_refresh_service`, `ia_memory_service`), donc c'est ici que le
     // repli doit être observable pour être utile.
@@ -666,7 +666,7 @@ class IaPronosticEngine {
     // 3) Paramètres EFFECTIFS, relus comme la production les lit.
     final poidsGlobaux = poidsOverride ?? IaMemoryService.instance.poids;
     final poidsEffectifs =
-        poidsGlobaux.poidsEffectifsPourDiscipline(course.type);
+        IaMemoryService.poidsEffectifsServisPour(poidsGlobaux, course.type);
 
     // 4) Identité canonique — par l'ADAPTATEUR DÉDIÉ (ARB-46), qui réutilise
     //    `cleCourseIdentite()` sans en reproduire l'algorithme. Aucune
