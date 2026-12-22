@@ -1,0 +1,42 @@
+═══════════════════════════════════════════════════════════════════════
+VÉRIFICATION DE L'APK RELEASE — 22/12/2026 (commit e6b91c3)
+═══════════════════════════════════════════════════════════════════════
+
+commit validé         : e6b91c373b6570c0765544584b3d74d39e3c52c9
+commande              : flutter build apk --release
+journal               : logs/cloture_apk_release_v2.txt · EXIT=0
+durée Gradle mesurée  : 169.7 s
+
+CHEMIN        build/app/outputs/flutter-apk/app-release.apk
+TAILLE        75 997 637 octets  (76,0 Mo)
+SHA-256       45048a7b2f8bdb5a8224ff53c67e55fccf36a41b5c2d2c96b9273f533db57d85
+
+SIGNATURE (apksigner verify --verbose --print-certs)
+  Verifies
+  v1 (JAR)   : false
+  v2 (APK Signature Scheme v2) : TRUE
+  v3 / v3.1 / v4 : false
+  SourceStamp : false
+  Signataires : 1
+  DN          : CN=Flutter App, OU=Mobile Development, O=GenSpark,
+                L=San Francisco, ST=California, C=US
+  Empreinte certificat SHA-256 :
+                5b3a5973335722eebf0a3cba18d857a3ecf70620c7c848f97341f3f29dfbe21b
+  SHA-1        : 38f12e0455e1301859a063046fdec0d46277431c
+  MD5          : afc162ebc11b38bd8d1f7d03234c862c
+  Algorithme   : RSA 2048
+  Clé publique SHA-256 : ed60779d0af9a63edea9c5ab15072a8f691832875e96792f556caeb9da831b03
+
+  ⚠️ L'empreinte 5b3a5973… est IDENTIQUE à celle consignée au registre
+     lors de la clôture précédente : le certificat EXISTANT a été réutilisé.
+     android/release-key.jks et android/key.properties n'ont PAS été recréés.
+
+IDENTITÉ (aapt2 dump badging)
+  package      : com.racepredictor.predict
+  versionCode  : 184
+  versionName  : 9.94.0
+  targetSdk    : 36
+
+ABIs (unzip -l | lib/*.so)
+  arm64-v8a · armeabi-v7a · x86_64
+  9 entrées natives — UNE SEULE APK universelle

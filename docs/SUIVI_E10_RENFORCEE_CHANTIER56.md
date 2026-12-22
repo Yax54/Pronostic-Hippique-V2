@@ -5185,3 +5185,231 @@ conservés dans `logs/`. Clé Android chiffrée conservée hors dépôt.
 **Aucun ZIP produit** (l'utilisateur télécharge celui de GitHub).
 **BLOC 3 non entamé. Agent IA indépendant non commencé. Audit approfondi non
 commencé. Aucun nouveau sous-chantier créé.**
+
+---
+
+## CLÔTURE DÉFINITIVE DES BLOCS 1 ET 2 — 22/12/2026 (révision 23)
+
+Section exclusivement **documentaire** : aucune ligne de code exécutable ni de
+test n'a été modifiée depuis le commit validé `e6b91c3`. Toutes les valeurs
+ci-dessous sont des **relectures** de journaux déjà produits, jamais des
+relances de suite.
+
+### 1. Chaîne de commits
+
+`c5eca86` (base = `origin/main`) → `1207097` → `36af6c0` → `d398bfe` →
+`39c9017` (tree `4eeb4349…`) → **`e6b91c373b6570c0765544584b3d74d39e3c52c9`**
+(HEAD validé, 5 commits d'avance sur `origin/main`).
+Aucun retour en arrière, aucune réécriture d'historique.
+
+### 2. Arbitrage des pondérations — résolution à la lecture
+
+`IaMemoryService.poidsEffectifsServisPour(poids, discipline)` (l.5119) convertit
+un état vierge reconnu en `poidsInitiauxV6()` ; `estEtatInitialVierge(poids)`
+(l.5140) reconnaît trois références vierges (`defaut()` Σ = 1,26,
+`effectif()` Σ = 1,00, `poidsInitiauxV6()`). `poidsOverride` **traverse** cette
+résolution (`analyserCourse` l.403-404, `capturerDepuisPartants` l.646-648).
+Conséquence : `defaut()` et `poidsInitiauxV6()` produisent le **même**
+classement — c'est le **contrat**, pas un défaut.
+
+### 3. Les quatre vérifications de pondérations, résolues
+
+| Réf. | Objet | Résultat mesuré |
+|---|---|---|
+| K-1 → K-8 | 19 pondérations effectives contre référence indépendante recopiée | **10/10 vertes** |
+| E-1 → E-8 | initialisation effective, repli du moteur | **8/8 vertes** |
+| K-4 | montage discriminant gains/cote | 3 références reproduites : **+4,947350** / **−4,200048** / **+1,352601** ; 17 autres notes identiques deux à deux |
+| K-5 | table de discipline hostile à travers le moteur | écart **0,0**, classement inchangé |
+| K-6 (a)/(b) | extraction du comparateur pur `comparerPoidsIa` | divergence injectée **réparée** / divergence **détectée et nommée** |
+
+`comparerPoidsIa(ram, {disque, defaut})` est un comparateur **statique pur**
+(`lib/services/coordinateur_resynchronisation_ram.dart`), utilisé par la
+production et testé directement — aucun écrit, aucune migration, aucun
+temporisateur artificiel. Précédent : `comparerRatingsElo()` (ARB-35 §4).
+
+### 4. Z.2 — réancrage de l'assertion ④ (`test/e10_l2_08_moteur_unique_test.dart`)
+
+`[MESURÉ]` Carte exacte des porteurs de la table brute historique :
+
+| Fichier | Occurrences | Rôle |
+|---|---|---|
+| `lib/services/ia_memory_models.dart` | 3 | déclaration + 2 constructions internes |
+| `lib/services/ia_memory_service.dart` | 1 | reconnaissance d'un état vierge |
+| `lib/services/coordinateur_resynchronisation_ram.dart` | 1 | reconnaissance / comparaison, lecture seule |
+| `lib/services/ia_pronostic_engine.dart` | **0** | **exclu** — le moteur ne bénéficie plus d'aucune autorisation historique |
+
+Contrôles ajoutés : **contexte** des occurrences tolérées (élément d'un
+`<IaPoidsAdaptatifs>[`, suivi de `IaPoidsAdaptatifs.effectif()`) ; repli du
+moteur = `poidsInitiauxV6()` avec **`constructions == 1`** comptée sur **toute**
+occurrence, quel que soit le nom de variable ; **Σ brute 1,26 ≠ Σ V6 1,00**
+(1,2600000000000002 vs 1,0) ; aucune consultation de discipline dans le moteur
+(`poidsEffectifsPourDiscipline(` = 0, `poidsParDiscipline` = 1, diagnostic
+`containsKey('global')`) ; `poidsEffectifsServisPour(` ≥ 2 (mesuré 5).
+Autres protections de Z.2 **intactes** : Z.1, ①②③⑤, Z.3, Z.4.
+
+Quatre **contre-épreuves** de la garde (fichier `e10_l2_08`, 8/8 vertes) :
+
+| Réf. | Injection (en mémoire, jamais dans le dépôt) | Verdict attendu |
+|---|---|---|
+| Z.5 | réintroduction des pondérations brutes comme repli du moteur | **détectée** |
+| Z.6 | nouveau consommateur non autorisé (`ia_narrative_engine.dart`) | **détectée** |
+| Z.7 | seconde construction concurrente renommée `w2` | **détectée** |
+| Z.8 | retour de la priorité des anciennes tables de discipline | **détectée** |
+
+`[MESURÉ]` **Z.7 a révélé une faiblesse réelle de la garde** : celle-ci ne
+comptait que le motif `final w = …` et renvoyait `1` au lieu de `2`
+(`Expected: <2> Actual: <1>`). La garde a été **durcie** (comptage de toute
+occurrence de `IaMemoryService.poidsInitiauxV6()`), ce qui est un gain de
+sécurité, pas un assouplissement. **Aucune modification de la production n'a
+été faite pour satisfaire l'ancienne assertion.**
+
+### 5. Réconciliation définitive des décomptes — question CLOSE
+
+`[DÉCLARÉ]` Convention tranchée par l'utilisateur : **test visible :=
+`hidden == false`**. Le préfixe `loading ` reste un **outil de diagnostic** des
+événements internes et **n'est pas** un second filtre d'exclusion.
+`[MESURÉ]` Les 546 événements `loading ` sont tous `hidden == true` : les deux
+définitions **coïncident numériquement**.
+
+| Grandeur | Valeur mesurée (`suite_v2.jsonl`, HEAD `e6b91c3`) |
+|---|---|
+| Fichiers de tests | **546** |
+| Identifiants enregistrés (`testStart`) | **8 436** |
+| Événements internes masqués | **761** |
+| — dont chargements `loading …` | **546** |
+| — dont `(setUpAll)` / `(tearDownAll)` | **215** |
+| Tests visibles (`hidden == false`) | **7 675** |
+| — effectivement exécutés et réussis | **7 674** |
+| — historique ignoré (`skipped`) | **1** |
+| Échecs | **0** |
+| Erreurs | **0** |
+| `done.success` | **true** |
+| `EXIT` | **0** |
+
+Contrôles arithmétiques : `7 675 + 761 = 8 436` ; `7 674 + 1 = 7 675`.
+
+Le test ignoré, **avec son libellé complet** :
+
+> **A26-COEX-2 — ÉCART DE FOND : branches présentes dans UN SEUL barème
+> A26-COEX-2.1 — [PREUVE HISTORIQUE — AVANT CORRECTION] le parallèle n'émet
+> JAMAIS Couplé Placé**
+> — fichier `test/a26_coexistence_bareme_test.dart`, `hidden=false`,
+> `skipped=true`, `result=success`
+
+Il est **déjà inclus** dans les résultats `success` et ne doit **jamais** être
+additionné une seconde fois. **L'ambiguïté historique 8 413 / 8 414 est levée** :
+elle provenait du double comptage de ce même test. Aucun test manquant, aucun
+test perdu.
+
+Écart avec la base `c5eca86` : **+23 identifiants** = **+22 visibles nets**
+(23 libellés nouveaux − 1 remplacé, `E2` → `E2-a`/`E2-b`/`E2-c`) **+1**
+événement de chargement interne (le 546ᵉ fichier) — c'est « la dix-neuvième
+unité » annoncée. Détail :
+
+| Fichier | Nouveaux libellés |
+|---|---|
+| `test/audit/apprentissage_gel_degel_test.dart` | E2-a, E2-b, E2-c (3) |
+| `test/services/l3_e9_d1_d4_panneau_raccordement_test.dart` | CP-0, CP-0bis (2) |
+| `test/services/l2_e5_raccordement_cycle_t0_test.dart` | R8.1-bis (1) |
+| `test/audit/poids_initialisation_effective_test.dart` | E-8 (1) — fichier 7 → 8 tests |
+| `test/e10_affichage_probabilites_composant_test.dart` | A.4-bis, A.4-ter (2) |
+| `test/audit/poids_effectifs_contre_epreuves_test.dart` | K-1 … K-8 (10) |
+| `test/e10_l2_08_moteur_unique_test.dart` | Z.5, Z.6, Z.7, Z.8 (4) |
+| **Total** | **23** |
+
+Réduction des échecs : `26 failure + 6 error = 32` (base) → `1` (candidat
+`39c9017`, Z.2) → **0** (`e6b91c3`). **Aucun test supprimé, désactivé, affaibli
+ou neutralisé ; aucune règle d'analyse retirée ; aucun fichier de test oublié.**
+
+### 6. Classification des 47 fichiers du patch (`empreintes.tsv`)
+
+| Classe | Nombre |
+|---|---|
+| Strictement conformes au patch (`sha256 == apres`) | **38** |
+| Adaptés après le patch (intégration autorisée) | **9** |
+| Revenus à l'état antérieur au patch | **0** |
+
+`verifier_lot.py apres` échoue **par conception** (il exige `sha == apres` pour
+les 47 fichiers, ce qui contredit les adaptations autorisées) : le contrôle
+correct est cette classification. Les 9 fichiers adaptés :
+`coordinateur_resynchronisation_ram.dart`, `ia_audit_cache_service.dart`,
+`ia_memory_service.dart`, `ia_pronostic_engine.dart`,
+`laboratoire/lecture_cohorte_probabilites.dart`,
+`recherche/raccordement_seuils_d4.dart`, `recherche/recalibration_dynamique.dart`,
+`test/audit/poids_initialisation_effective_test.dart`,
+`test/services/v6_s63_cadence_hebdomadaire_test.dart`.
+
+### 7. Validation globale sur la version réellement destinée à la livraison
+
+| Contrôle | Résultat |
+|---|---|
+| Commit candidat | `e6b91c3` |
+| `flutter analyze --no-fatal-infos` | **84 informations · 0 erreur · 0 avertissement** |
+| `flutter test --machine --concurrency=2` | **EXIT = 0**, 546 suites, 8 436 identifiants, 7 675 visibles, **0 échec**, 0 erreur, `done.success = true` |
+| `verifier_lot.py inventaire` | **546 / 546**, hors périmètre `[]`, ignorés visibles `1`, échecs `0`, `fin positive True` |
+
+Preuves conservées hors dépôt : `suite_v2.jsonl`, `suite_v2.err`,
+`suite_v2.exit`, `analyse_v2.log`, `inventaire_v2.log`, `reconciliation_22dec.txt`
+(dossier `/home/user/preuves_22dec/`). **Aucune suite n'a été relancée depuis.**
+
+### 8. Obligations transversales — couverture mesurée sur le journal validé
+
+`[MESURÉ]` Extraction directe de `suite_v2.jsonl` (tests visibles, tous verts) :
+
+| Obligation | Tests visibles | Fichiers |
+|---|---|---|
+| Rechargement / restauration | 122 | 12 |
+| Persistance | 218 | 16 |
+| Concurrence / verrou | 110 | 10 |
+| Interruption / reprise | 22 | 2 |
+| Reset / réinitialisation | 120 | 17 |
+| Statistiques par discipline | 25 | 1 |
+| Laboratoire | 16 | 2 |
+| Diagnostic | 136 | 11 |
+| Backtesting | 26 | 2 |
+| Trois modes d'analyse | 48 | 4 |
+| Quatre références comparatives | 21 | 2 |
+| Mesures É11 / performances | 25 | 4 |
+| Obligations R21 | 396 | 29 |
+| Anomalies G.64 → G.70 | 182 | 7 |
+| Notifications | 64 | 4 |
+| Calibration / probabilités | 394 | 17 |
+| Apprentissage V6 (dont cadence S63) | 81 | 13 |
+| Tickets | 13 | 2 |
+| Mécanismes financiers | 322 | 18 |
+
+Sept anomalies G.64–G.70 **toutes CLOSE**, non-régression conservée.
+
+### 9. APK Android release universelle signée
+
+| Contrôle | Valeur mesurée |
+|---|---|
+| Chemin | `build/app/outputs/flutter-apk/app-release.apk` |
+| Taille | **75 997 637 octets** (76,0 Mo) |
+| SHA-256 | `45048a7b2f8bdb5a8224ff53c67e55fccf36a41b5c2d2c96b9273f533db57d85` |
+| Signature (`apksigner verify`) | **`Verifies`**, schéma **v2** `true`, **1** signataire |
+| Signataire | `CN=Flutter App, OU=Mobile Development, O=GenSpark, L=San Francisco, ST=California, C=US` |
+| Empreinte certificat SHA-256 | `5b3a5973335722eebf0a3cba18d857a3ecf70620c7c848f97341f3f29dfbe21b` |
+| Clé | **RSA 2048** |
+| ABI embarquées | `arm64-v8a`, `armeabi-v7a`, `x86_64` — universelle, 9 entrées natives |
+| applicationId | `com.racepredictor.predict` |
+| Version | `9.94.0` — `versionCode 184` |
+| `targetSdkVersion` | `36` |
+| Compilation | `assembleRelease` — **EXIT 0**, 169,7 s |
+
+`[MESURÉ]` L'empreinte du certificat est **identique** à celle du registre
+précédent : la clé existante `android/release-key.jks` (et
+`android/key.properties`) a été **réutilisée**, non recréée. Les deux fichiers
+restent **hors suivi git** — aucun secret dans le dépôt public.
+Journaux : `logs/cloture_apk_release_v2.txt`, `.exit`, `.verif.txt`.
+
+### 10. État définitif
+
+`[MESURÉ]` Branche `main`. Validation globale **EXIT = 0** sur `e6b91c3` :
+**546 fichiers de tests, 8 436 identifiants, 7 675 tests visibles dont 1
+historique ignoré, 0 échec, 0 erreur, `done.success = true`**.
+`flutter analyze` : **84 informations, 0 erreur, 0 avertissement**.
+`verifier_lot.py inventaire` : **546/546**. APK release universelle signée,
+vérifiée, empreinte consignée. **Aucun ZIP produit** (l'utilisateur télécharge
+celui de GitHub). **BLOC 3 non entamé. Agent IA indépendant non commencé.
+Aucun nouveau sous-chantier créé. Aucune nouvelle question d'arbitrage.**
