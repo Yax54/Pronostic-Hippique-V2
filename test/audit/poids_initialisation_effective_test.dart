@@ -29,6 +29,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math; // ★ E-8 : référence cote recalculée hors production
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -221,6 +222,85 @@ ZtCourse _coursePourRepli() => ZtCourse(
           gainsDernierAn: 20000 + (i + 1) * 410,
         ),
       ),
+      dateStr: '16122026',
+    );
+
+/// ★ LOT 22/12/2026 — MONTAGE DISCRIMINANT DE E-8 (gains / cote uniquement).
+///
+/// Deux partants qui ne diffèrent QUE par les gains et la cote, tous les
+/// autres attributs étant VIDES ou neutres : les 17 autres notes sont donc
+/// identiques deux à deux et ne contribuent pas à la différence de score.
+///
+///   Cheval 1 : gains 10 000 €, cote 8 → note gains 100, note cote 36,7756…
+///   Cheval 2 : gains  5 000 €, cote 4 → note gains  50, note cote 56,1838…
+///
+/// ⚠️ Ce montage SÉPARE enfin `defaut()` (brute : gains 0,13 · cote 0,08 ⇒ le
+///    n°1 premier) de `poidsInitiauxV6()` (gains 0,051855 · cote 0,349998 ⇒
+///    le n°2 premier). L'ancien montage à dix partants ne le pouvait pas.
+ZtCourse _courseDiscriminanteE8() => ZtCourse(
+      numCourse: 1,
+      anchor: 'R1C1',
+      nom: 'PRIX_DISCRIMINANT_E8',
+      heure: '14:00',
+      distance: '2700',
+      prix: '48000',
+      type: 'Trot Attelé',
+      piste: 'Sable',
+      categorie: 'D',
+      isQuinte: false,
+      pronosticZt: const <int>[1, 2],
+      partants: <ZtPartant>[
+        ZtPartant(
+          numero: '1',
+          nom: 'CHEVAL_1',
+          driver: 'D1',
+          entraineur: 'E1',
+          proprietaire: 'P1',
+          gains: '10000',
+          record: '',
+          musique: '',
+          cote: '8',
+          ageSexe: '6 M',
+          poids: 56.0,
+          placeDepartInt: 0,
+          joursRepos: 30,
+          hippodromeActuel: '',
+          statsJockeyCsv: '',
+          statsHippodromeCsv: '',
+          statsEntraineurCsv: '',
+          eloRating: 0.0,
+          eloNbCourses: 0,
+          eloVariationMois: 0.0,
+          statsTerrainCsv: '',
+          gainsDernierAn: 0,
+          gainsDernierAnDisponible: false,
+        ),
+        ZtPartant(
+          numero: '2',
+          nom: 'CHEVAL_2',
+          driver: 'D2',
+          entraineur: 'E2',
+          proprietaire: 'P2',
+          gains: '5000',
+          record: '',
+          musique: '',
+          cote: '4',
+          ageSexe: '6 M',
+          poids: 56.0,
+          placeDepartInt: 0,
+          joursRepos: 30,
+          hippodromeActuel: '',
+          statsJockeyCsv: '',
+          statsHippodromeCsv: '',
+          statsEntraineurCsv: '',
+          eloRating: 0.0,
+          eloNbCourses: 0,
+          eloVariationMois: 0.0,
+          statsTerrainCsv: '',
+          gainsDernierAn: 0,
+          gainsDernierAnDisponible: false,
+        ),
+      ],
       dateStr: '16122026',
     );
 
@@ -602,7 +682,34 @@ void main() {
 
     // (3) Contre-épreuve DISCRIMINANTE, par le moteur lui-même : le score sans
     //     poids explicite doit coïncider avec la source canonique.
-    final ZtCourse c = _coursePourRepli();
+    //
+    // ★ LOT 22/12/2026 — LE MONTAGE EST DEVENU DISCRIMINANT.
+    //
+    //   `[MESURÉ]` — l'ancien montage `_coursePourRepli()` (dix partants aux
+    //   qualités étalées) ne pouvait PAS départager `defaut()` de
+    //   `poidsInitiauxV6()` : les deux rendaient le MÊME classement
+    //   `[1,2,3,4,5,6,7,10,8,9]`. La raison n'est PAS un défaut de production,
+    //   c'est le CONTRAT : `poidsOverride` traverse lui aussi la résolution à
+    //   la lecture (`analyserCourse` l.403-404 et `capturerDepuisPartants`
+    //   l.646-648 appellent `IaMemoryService.poidsEffectifsServisPour`), et
+    //   `estEtatInitialVierge(defaut())` est VRAI — la table brute est donc
+    //   servie comme la projection V6. L'assertion « doit différer de
+    //   `defaut()` » était donc irréalisable, et la satisfaire aurait exigé de
+    //   réintroduire la consommation des poids bruts de somme 1,26, ce qui est
+    //   INTERDIT.
+    //
+    //   ⇒ Le montage retenu isole les SEULS critères dont le poids diffère
+    //     franchement entre les deux tables : gains et cote. Deux partants,
+    //     musique et record VIDES, ELO inconnu, ni place de départ ni gains de
+    //     l'année : les 17 autres notes sont IDENTIQUES deux à deux.
+    //       Cheval 1 : gains 10 000 €, cote 8 → note gains 100, note cote 36,7756…
+    //       Cheval 2 : gains  5 000 €, cote 4 → note gains  50, note cote 56,1838…
+    //     L'écart de score brut vaut alors, recalculé hors production :
+    //       table brute (0,13 · 0,08)        → +4,947350 → ordre [1, 2]
+    //       projection V6 (0,051855 · 0,349998) → −4,200048 → ordre [2, 1]
+    //     Sous V6 le n°2 devance donc le n°1 ; sous la table brute, c'est
+    //     l'inverse. Le classement SÉPARE enfin les deux tables.
+    final ZtCourse c = _courseDiscriminanteE8();
     final List<ZtPartant> sansPoids = IaPronosticEngine.analyserCourse(c);
     final List<ZtPartant> avecCanonique = IaPronosticEngine.analyserCourse(
         c, poidsOverride: IaMemoryService.poidsInitiauxV6());
@@ -613,11 +720,76 @@ void main() {
         equals(avecCanonique.map((ZtPartant p) => p.numero).toList()),
         reason: '★ E-8 : le calcul sans poids explicite doit être IDENTIQUE au '
             'calcul avec la source canonique');
+
+    // ⚠️ L'assertion « doit DIFFÉRER de `defaut()` » est CONSERVÉE, mais elle
+    //    porte désormais sur ce qui est réellement observable : le repli
+    //    n'emploie pas la table brute. Comme `poidsOverride` passe par la même
+    //    résolution, `defaut()` est CONVERTI — l'assertion vérifie donc que le
+    //    classement obtenu avec `defaut()` est celui de la projection V6
+    //    ([2,1]) et NON celui que la table brute produirait ([1,2]).
     expect(sansPoids.map((ZtPartant p) => p.numero).toList(),
-        isNot(equals(avecBrute.map((ZtPartant p) => p.numero).toList())),
-        reason: '★ E-8 : et il doit DIFFÉRER du calcul avec la table brute — '
-            'sinon les deux tables produiraient le même classement et ce '
-            'changement de repli ne serait pas démontré');
+        equals(<String>['2', '1']),
+        reason: '★ E-8 : sous la source canonique V6, le n°2 (cote 4) devance '
+            'le n°1 (cote 8) — la cote pèse 0,349998 contre 0,051855 aux gains');
+    expect(sansPoids.map((ZtPartant p) => p.numero).toList(),
+        isNot(equals(<String>['1', '2'])),
+        reason: '★ E-8 : et il doit DIFFÉRER du classement que produirait la '
+            'table brute (gains 0,13 · cote 0,08 ⇒ +4,947350 pour le n°1) — '
+            'sinon la consommation des poids bruts de somme 1,26 aurait '
+            'réapparu');
+    expect(avecBrute.map((ZtPartant p) => p.numero).toList(),
+        equals(<String>['2', '1']),
+        reason: '★ E-8 : `defaut()` traverse la MÊME résolution à la lecture — '
+            'il est reconnu comme état initial vierge et servi comme la '
+            'projection V6. C\'est le contrat, pas un défaut');
+
+    // Contre-épreuve NUMÉRIQUE de ce que la table brute produirait, calculée
+    // ici sans appeler la production (formule de la cote recopiée).
+    double coteAttendue(double v) {
+      final double r = 95.0 - 28.0 * math.log(v.clamp(1.0, 999.0));
+      return r.clamp(10.0, 95.0);
+    }
+
+    const double dGains = 50.0; // 100 − 50
+    final double dCote = coteAttendue(8.0) - coteAttendue(4.0);
+    final double ecartBrut128 =
+        dGains * brute['gains']! + dCote * brute['cote']!;
+    final double ecartV6 =
+        dGains * canonique['gains']! + dCote * canonique['cote']!;
+    // ignore: avoid_print
+    print('[E-8] écart théorique : table brute = '
+        '${ecartBrut128.toStringAsFixed(6)} (n°1 premier) · V6 = '
+        '${ecartV6.toStringAsFixed(6)} (n°2 premier)');
+    expect(ecartBrut128, closeTo(4.947350, 1e-5),
+        reason: '★ E-8 : la table brute produirait +4,947350 pour le n°1 — '
+            'c\'est ce que le repli NE fait PAS');
+    expect(ecartV6, closeTo(-4.200048, 1e-5),
+        reason: '★ E-8 : la projection V6 produit −4,200048, donc le n°2 '
+            'premier');
+
+    // ── TÉMOIN DE NON-DISCRIMINATION DE L'ANCIEN MONTAGE ────────────────────
+    //    `_coursePourRepli()` (dix partants étalés) n'est pas supprimé : il est
+    //    conservé et MESURÉ ici, comme la preuve de ce qui ne pouvait pas
+    //    départager les deux tables. Les deux classements y sont IDENTIQUES —
+    //    c'est ce constat qui a imposé le montage discriminant ci-dessus.
+    final ZtCourse ancien = _coursePourRepli();
+    final List<String> ancienSansPoids =
+        IaPronosticEngine.analyserCourse(ancien)
+            .map((ZtPartant p) => p.numero)
+            .toList();
+    final List<String> ancienBrute =
+        IaPronosticEngine.analyserCourse(ancien,
+                poidsOverride: IaPoidsAdaptatifs.defaut())
+            .map((ZtPartant p) => p.numero)
+            .toList();
+    // ignore: avoid_print
+    print('[E-8] ancien montage : sans poids = $ancienSansPoids · '
+        'defaut() = $ancienBrute (identiques ⇒ non discriminant)');
+    expect(ancienSansPoids, equals(ancienBrute),
+        reason: '★ E-8 TÉMOIN : l\'ancien montage rend le MÊME classement avec '
+            'et sans `defaut()`, parce que `poidsOverride` traverse la '
+            'résolution à la lecture — c\'est précisément pourquoi il ne '
+            'pouvait pas servir de contre-épreuve');
 
     // ignore: avoid_print
     print('[E-8] Σ canonique = ${f12(somme19(canonique))} · '

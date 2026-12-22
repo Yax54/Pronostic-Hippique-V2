@@ -14,13 +14,24 @@
 //         `defaut()`, `effectif()`, rechargement, restauration par
 //         resynchronisation) servent les MÊMES 19 valeurs effectives — et la
 //         contre-épreuve après un REFUS V6.
-//    K-4  Scores, classements et sélections sont IDENTIQUES entre ces états.
+//    K-4  ★ MONTAGE DISCRIMINANT (gains/cote) : scores bruts, notes des 19
+//         critères, scores affichés, classements et sélections sont comparés
+//         à TROIS références indépendantes recopiées — table brute Σ = 1,26
+//         (+4,947350), projection V6 (−4,200048), pondération personnalisée
+//         construite dans le test (+1,352601). Les 17 autres notes doivent
+//         être IDENTIQUES deux à deux, sinon la différence ne serait pas
+//         imputable aux seuls gains et à la seule cote.
 //    K-5  Le moteur SANS poids explicite se comporte exactement comme avec la
-//         source canonique ; le fallback ne sert jamais la table brute.
-//    K-6  Le coordinateur DÉTECTE ENCORE une vraie divergence de poids, et
-//         n'en invente plus sur un état vierge légitime.
-//    K-7  La publication des 19 poids reste UNIQUE (site d'écriture unique),
-//         et aucune table de discipline restaurée ne reprend la priorité.
+//         source canonique ; une table de discipline HOSTILE écrite dans le
+//         blob ne change ni les 19 pondérations effectives ni le classement.
+//    K-6  ★ LES DEUX COMPORTEMENTS DU COORDINATEUR : (a) une divergence
+//         injectée avant le rechargement est RÉPARÉE et le bilan est positif ;
+//         (b) une divergence réellement PRÉSENTE AU MOMENT DE LA COMPARAISON
+//         est DÉTECTÉE, identifiée et signalée — poids, compteur, calibration,
+//         métadonnée — par le comparateur pur `comparerPoidsIa`, extrait de
+//         `_verifierPoidsIa` sur le modèle de `comparerRatingsElo` (ARB-35 §4)
+//         et utilisé par la production.
+//    K-7  La publication des 19 poids reste UNIQUE (site d'écriture unique).
 //    K-8  Les captures historiques (T0) restent INTACTES lorsqu'un poids
 //         change réellement après T0.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -28,6 +39,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math; // ★ K-4 : référence cote recalculée hors production
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -37,6 +49,8 @@ import 'package:pronostic_hippique/services/coordinateur_resynchronisation_ram.d
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/ia_pronostic_engine.dart';
+// ★ K-4 : `CaptureT0` / `ScoreBrutT0` — les imports Dart ne sont pas transitifs.
+import 'package:pronostic_hippique/services/instantane_t0.dart';
 
 // ─── RÉFÉRENCE INDÉPENDANTE — 19 littéraux recopiés à la main ───────────────
 //
@@ -149,6 +163,94 @@ ZtCourse courseEtalee({String type = 'Trot Attelé'}) => ZtCourse(
       ),
       dateStr: '16122026',
     );
+
+/// ★ K-4 — MONTAGE DISCRIMINANT : deux partants qui ne diffèrent QUE par les
+/// gains et la cote.
+///
+///   Cheval 1 : gains 10 000 €, cote 8   → note gains 100, note cote 36,7756…
+///   Cheval 2 : gains  5 000 €, cote 4   → note gains  50, note cote 56,1837…
+///
+///   Musique VIDE, record VIDE, ELO inconnu (0,0), gains de l'année indisponi-
+///   bles, aucune place de départ, aucun mouvement de cote, aucun hippodrome.
+///   ⇒ les 17 autres critères doivent rendre EXACTEMENT la même note aux deux
+///   chevaux, et leur contribution à la DIFFÉRENCE de score brut est nulle.
+///
+/// ⚠️ C'est ce qui rend la contre-épreuve possible : l'écart de score brut ne
+///    peut alors venir QUE des gains et de la cote, et il vaut
+///      Δ = (noteGains₁ − noteGains₂)·w_gains + (noteCote₁ − noteCote₂)·w_cote
+///    soit −4,200048 sous V6, +1,352601 sous la pondération personnalisée, et
+///    +4,947350 pour la table brute historique (Σ = 1,26) recalculée à part.
+ZtCourse courseDiscriminante() => ZtCourse(
+      numCourse: 1,
+      anchor: 'R1C1',
+      nom: 'PRIX DISCRIMINANT K4',
+      heure: '14:00',
+      distance: '2700',
+      prix: '48000',
+      type: 'Trot Attelé',
+      piste: 'Sable',
+      categorie: 'D',
+      isQuinte: false,
+      pronosticZt: const <int>[1, 2],
+      partants: <ZtPartant>[
+        ZtPartant(
+          numero: '1',
+          nom: 'CHEVAL_1',
+          driver: 'D1',
+          entraineur: 'E1',
+          proprietaire: 'P1',
+          gains: '10000',
+          record: '',
+          musique: '',
+          cote: '8',
+          ageSexe: '6 M',
+          poids: 56.0,
+          placeDepartInt: 0,
+          joursRepos: 30,
+          hippodromeActuel: '',
+          statsJockeyCsv: '',
+          statsHippodromeCsv: '',
+          statsEntraineurCsv: '',
+          eloRating: 0.0,
+          eloNbCourses: 0,
+          eloVariationMois: 0.0,
+          statsTerrainCsv: '',
+          gainsDernierAn: 0,
+          gainsDernierAnDisponible: false,
+        ),
+        ZtPartant(
+          numero: '2',
+          nom: 'CHEVAL_2',
+          driver: 'D2',
+          entraineur: 'E2',
+          proprietaire: 'P2',
+          gains: '5000',
+          record: '',
+          musique: '',
+          cote: '4',
+          ageSexe: '6 M',
+          poids: 56.0,
+          placeDepartInt: 0,
+          joursRepos: 30,
+          hippodromeActuel: '',
+          statsJockeyCsv: '',
+          statsHippodromeCsv: '',
+          statsEntraineurCsv: '',
+          eloRating: 0.0,
+          eloNbCourses: 0,
+          eloVariationMois: 0.0,
+          statsTerrainCsv: '',
+          gainsDernierAn: 0,
+          gainsDernierAnDisponible: false,
+        ),
+      ],
+      dateStr: '16122026',
+    );
+
+/// Les 19 notes d'un partant, dans l'ordre canonique — pour les journaux.
+String _notes19(ScoresCriteres c) => kCles
+    .map((String k) => '$k=${c.valeurPourCritere(k).toStringAsFixed(1)}')
+    .join(' ');
 
 /// Blob de la table BRUTE historique (Σ = 1,26), telle qu'écrite par une
 /// ancienne installation AVANT toute projection.
@@ -388,54 +490,271 @@ void main() {
   });
 
   // ═════════════════════════════════════════════════════════════════════════
-  //  K-4 — SCORES, CLASSEMENTS ET SÉLECTIONS SONT IDENTIQUES
+  //  K-4 — MONTAGE DISCRIMINANT : SEULS GAINS ET COTE SÉPARENT LES CHEVAUX
+  //
+  //  ★ LOT 22/12/2026 — POURQUOI CE MONTAGE.
+  //
+  //  Le montage précédent (dix partants « étalés ») ne discriminait PAS : les
+  //  trois tables produisaient le même classement [1..7,10,8,9], si bien que le
+  //  témoin de non-vacuité échouait. Cause mesurée : ce n'était pas un défaut
+  //  de production, mais une course dont les critères dominants étaient
+  //  identiques entre partants — elle ne pouvait rien départager.
+  //
+  //  Montage retenu, calculé INDÉPENDAMMENT de Flutter puis vérifié ici :
+  //    Cheval 1 : gains 10 000 €, cote 8
+  //    Cheval 2 : gains  5 000 €, cote 4
+  //    musique VIDE, record VIDE, aucun autre attribut ⇒ les 17 autres notes
+  //    sont ÉGALES deux à deux, donc leur contribution à la DIFFÉRENCE est
+  //    exactement nulle.
+  //  Notes produites (mesurées) : gains 100 / 50 (écart +50) ;
+  //    cote 36,7756368329646 / 56,183757888643065 (écart −19,4081210557).
+  //  Écarts théoriques de score brut, calculés hors Flutter :
+  //    table brute (gains 0,13 · cote 0,08)        → +4,947350 → CHEVAL 1
+  //    pondération initiale V6 (0,051855… · 0,349998…) → −4,200048 → CHEVAL 2
+  //    pondération personnalisée (+0,08 gains, −0,08 cote) → +1,352601 → CHEVAL 1
+  //  ⚠️ AUCUNE PONDÉRATION DE PRODUCTION N'EST MODIFIÉE : la table
+  //     personnalisée est construite EXCLUSIVEMENT ici, à partir de
+  //     `poidsInitiauxV6()`, et passée en `poidsOverride`.
   // ═════════════════════════════════════════════════════════════════════════
-  test('K-4 — scores, classements et sélections identiques entre '
-      'installation neuve et ancien état vierge', () async {
-    // ── Installation neuve ───────────────────────────────────────────────
-    await amorcer(<String, Object>{'ia_precision_migrated_v3': true});
-    final List<ZtPartant> neuve =
-        IaPronosticEngine.analyserCourse(courseEtalee());
+  test('K-4 — montage discriminant gains/cote : les 19 pondérations '
+      'effectives, les 19 notes, les bruts et les classements sont '
+      'conformes à la référence indépendante', () async {
+    // ── Référence INDÉPENDANTE, recalculée ici sans appeler la production ──
+    //    scoreCote(c) = clamp(95 − 28·ln(c), 10, 95)   (formule recopiée)
+    double coteAttendue(double c) {
+      final double v = 95.0 - 28.0 * math.log(c.clamp(1.0, 999.0));
+      return v.clamp(10.0, 95.0);
+    }
 
-    // ── Ancien état vierge (table brute Σ = 1,26) ────────────────────────
+    const double kCote1 = 36.7756368329646;
+    const double kCote2 = 56.183757888643065;
+    final double cote1 = coteAttendue(8.0);
+    final double cote2 = coteAttendue(4.0);
+    // ignore: avoid_print
+    print('[K-4] cote attendue : n°1 = $cote1 (recopié $kCote1) · '
+        'n°2 = $cote2 (recopié $kCote2)');
+    expect(cote1, closeTo(kCote1, 1e-12),
+        reason: 'K-4 : la formule recopiée doit rendre la note mesurée');
+    expect(cote2, closeTo(kCote2, 1e-12));
+
+    const double dGains = 50.0; // 100 − 50
+    final double dCote = cote1 - cote2; // −19,4081210557
+
+    // ── ① Installation neuve ──────────────────────────────────────────────
+    await amorcer(<String, Object>{'ia_precision_migrated_v3': true});
+    final CaptureT0 capNeuve =
+        IaPronosticEngine.analyserCourseAvecBruts(courseDiscriminante());
+    expect(capNeuve.instantane, isNotNull,
+        reason: 'K-4 : la capture doit être produite');
+
+    // ── ② État historique VIERGE reconnu (table brute Σ = 1,26) ───────────
     await amorcer(<String, Object>{
       'ia_precision_migrated_v3': true,
       kPoidsKey: json.encode(blobBrutHistorique()),
     });
-    final List<ZtPartant> vierge =
-        IaPronosticEngine.analyserCourse(courseEtalee());
+    final CaptureT0 capVierge =
+        IaPronosticEngine.analyserCourseAvecBruts(courseDiscriminante());
 
-    // ── Table brute imposée EN DUR (contre-épreuve discriminante) ────────
-    final List<ZtPartant> avecBrute = IaPronosticEngine.analyserCourse(
-        courseEtalee(),
-        poidsOverride: IaPoidsAdaptatifs.defaut());
+    // ── ③ Pondération PERSONNALISÉE valide, construite dans le test ───────
+    final IaPoidsAdaptatifs base = IaMemoryService.poidsInitiauxV6();
+    final IaPoidsAdaptatifs perso = IaPoidsAdaptatifs.defaut()
+      ..forme = base.forme
+      ..gains = base.gains + 0.08
+      ..record = base.record
+      ..cote = base.cote - 0.08
+      ..constance = base.constance
+      ..victoires = base.victoires
+      ..discipline = base.discipline
+      ..distSpec = base.distSpec
+      ..jockey = base.jockey
+      ..repos = base.repos
+      ..hippo = base.hippo
+      ..entraineur = base.entraineur
+      ..elo = base.elo
+      ..terrain = base.terrain
+      ..divergence = base.divergence
+      ..poidsRel = base.poidsRel
+      ..progression = base.progression
+      ..mouvCote = base.mouvCote
+      ..placeDepart = base.placeDepart
+      ..nbMisesAJour = 0;
+    // Contrôle de validité de la table personnalisée : Σ = 1, 19 poids.
+    final Map<String, double> persoLue = lire19(perso);
+    // ignore: avoid_print
+    print('[K-4] Σ table personnalisée = ${f12(somme19(persoLue))} · '
+        'gains = ${persoLue['gains']} · cote = ${persoLue['cote']}');
+    expect(somme19(persoLue), closeTo(1.0, 1e-12),
+        reason: 'K-4 : la table personnalisée doit sommer à 1,00');
+    expect((persoLue['gains']! - base.gains).abs(), closeTo(0.08, 1e-15));
+    expect((persoLue['cote']! - base.cote).abs(), closeTo(0.08, 1e-15));
+    expect(IaMemoryService.estEtatInitialVierge(perso), isFalse,
+        reason: 'K-4 : une table personnalisée ne doit PAS être reconnue comme '
+            'état vierge — sinon elle serait écrasée par la résolution');
 
-    List<String> ordre(List<ZtPartant> l) =>
-        l.map((ZtPartant p) => p.numero).toList();
-    List<double> scores(List<ZtPartant> l) =>
-        l.map((ZtPartant p) => p.scoreIA).toList();
+    final CaptureT0 capPerso = IaPronosticEngine.analyserCourseAvecBruts(
+        courseDiscriminante(),
+        poidsOverride: perso);
+
+    // ── ④ Écart de brut attendu, calculé hors Flutter ────────────────────
+    final Map<String, double> wNeuve =
+        capNeuve.instantane!.parametres.poidsEffectifs;
+    final double ecartAttenduNeuve =
+        dGains * wNeuve['gains']! + dCote * wNeuve['cote']!;
+    final double ecartAttendu128 =
+        dGains * kBrutsAttendus['gains']! + dCote * kBrutsAttendus['cote']!;
+    final double ecartAttenduPerso =
+        dGains * persoLue['gains']! + dCote * persoLue['cote']!;
 
     // ignore: avoid_print
-    print('[K-4] ordre installation neuve = ${ordre(neuve)}');
-    // ignore: avoid_print
-    print('[K-4] ordre ancien état vierge = ${ordre(vierge)}');
-    // ignore: avoid_print
-    print('[K-4] ordre table brute imposée = ${ordre(avecBrute)}');
+    print('[K-4] écart théorique brut : V6 = ${ecartAttenduNeuve.toStringAsFixed(6)} '
+        '· brute 1,26 = ${ecartAttendu128.toStringAsFixed(6)} '
+        '· perso = ${ecartAttenduPerso.toStringAsFixed(6)}');
+    expect(ecartAttendu128, closeTo(4.947350, 1e-5),
+        reason: 'K-4 : la référence brute 1,26 recalculée hors Flutter doit '
+            'valoir +4,947350');
+    expect(ecartAttenduNeuve, closeTo(-4.200048, 1e-5),
+        reason: 'K-4 : la référence V6 recalculée doit valoir −4,200048');
+    expect(ecartAttenduPerso, closeTo(1.352601, 1e-5),
+        reason: 'K-4 : la référence personnalisée recalculée doit valoir '
+            '+1,352601');
 
-    for (int i = 0; i < neuve.length; i++) {
-      expect(vierge[i].numero, neuve[i].numero,
-          reason: 'K-4 : le classement doit être identique rang par rang');
-      expect(vierge[i].scoreIA, closeTo(neuve[i].scoreIA, 1e-12),
-          reason: 'K-4 : le score du rang $i doit être identique');
+    // ── ⑤ Les 19 pondérations EFFECTIVES de chaque capture ────────────────
+    expect(wNeuve.length, 19,
+        reason: 'K-4 : l\'instantané doit porter les 19 pondérations');
+    final Map<String, double> wVierge =
+        capVierge.instantane!.parametres.poidsEffectifs;
+    for (final String k in kCles) {
+      expect(wNeuve[k]!, closeTo(kEffectifsAttendus[k]!, 1e-15),
+          reason: 'K-4 : poidsEffectifs[$k] de l\'installation neuve doit '
+              'valoir ${kEffectifsAttendus[k]}');
+      expect(wVierge[k]!, closeTo(kEffectifsAttendus[k]!, 1e-15),
+          reason: 'K-4 : poidsEffectifs[$k] de l\'état vierge reconnu doit '
+              'valoir la MÊME valeur — la résolution à la lecture convertit '
+              'l\'état historique en pondérations effectives V6');
     }
-    expect(ordre(vierge), equals(ordre(neuve)));
-    expect(scores(vierge).length, scores(neuve).length);
+    final Map<String, double> wPerso =
+        capPerso.instantane!.parametres.poidsEffectifs;
+    expect(wPerso['gains']!, closeTo(base.gains + 0.08, 1e-15),
+        reason: 'K-4 : la pondération personnalisée doit être SERVIE telle '
+            'quelle (aucune substitution par la table vierge)');
+    expect(wPerso['cote']!, closeTo(base.cote - 0.08, 1e-15));
 
-    // TÉMOIN : la table brute imposée produit, elle, un classement DIFFÉRENT.
-    expect(ordre(avecBrute), isNot(equals(ordre(neuve))),
-        reason: 'K-4 TÉMOIN : si la table brute donnait le même classement, '
-            'ces contrôles ne pourraient rien départager');
-  });
+    // ── ⑥ Les 19 notes des critères : les 17 autres sont IDENTIQUES ───────
+    ScoreBrutT0 brutDe(CaptureT0 c, String num) =>
+        c.instantane!.bruts.firstWhere((ScoreBrutT0 b) => b.numero == num);
+
+    final ScoreBrutT0 b1Neuve = brutDe(capNeuve, '1');
+    final ScoreBrutT0 b2Neuve = brutDe(capNeuve, '2');
+    // ignore: avoid_print
+    print('[K-4] notes n°1 = ${_notes19(b1Neuve.criteres)}');
+    // ignore: avoid_print
+    print('[K-4] notes n°2 = ${_notes19(b2Neuve.criteres)}');
+
+    const List<String> kDeux = <String>['gains', 'cote'];
+    for (final String k in kCles) {
+      if (kDeux.contains(k)) continue;
+      final double v1 = b1Neuve.criteres.valeurPourCritere(k);
+      final double v2 = b2Neuve.criteres.valeurPourCritere(k);
+      expect(v1, closeTo(v2, 1e-12),
+          reason: 'K-4 : la note « $k » doit être IDENTIQUE pour les deux '
+              'chevaux (v1=$v1, v2=$v2) — sinon la différence de score ne '
+              'serait pas imputable aux seuls gains et à la seule cote');
+    }
+    expect(b1Neuve.criteres.gains, 100.0,
+        reason: 'K-4 : note gains du n°1 (10 000 €, maximum du champ) = 100');
+    expect(b2Neuve.criteres.gains, 50.0,
+        reason: 'K-4 : note gains du n°2 (5 000 €) = 50');
+    expect(b1Neuve.criteres.cote, closeTo(kCote1, 1e-12));
+    expect(b2Neuve.criteres.cote, closeTo(kCote2, 1e-12));
+
+    // ── ⑦ Les écarts de score BRUT (avant normalisation) ──────────────────
+    final double ecartNeuve = b1Neuve.scoreBrut - b2Neuve.scoreBrut;
+    final ScoreBrutT0 b1Vierge = brutDe(capVierge, '1');
+    final ScoreBrutT0 b2Vierge = brutDe(capVierge, '2');
+    final double ecartVierge = b1Vierge.scoreBrut - b2Vierge.scoreBrut;
+    final ScoreBrutT0 b1Perso = brutDe(capPerso, '1');
+    final ScoreBrutT0 b2Perso = brutDe(capPerso, '2');
+    final double ecartPerso = b1Perso.scoreBrut - b2Perso.scoreBrut;
+
+    // ignore: avoid_print
+    print('[K-4] écart brut MESURÉ : neuve = '
+        '${ecartNeuve.toStringAsFixed(6)} · vierge = '
+        '${ecartVierge.toStringAsFixed(6)} · perso = '
+        '${ecartPerso.toStringAsFixed(6)}');
+    expect(ecartNeuve, closeTo(ecartAttenduNeuve, 1e-9),
+        reason: 'K-4 : l\'écart brut mesuré doit être EXACTEMENT l\'écart '
+            'théorique — le n°2 doit devancer le n°1 sous V6 (−4,20 pt)');
+    expect(ecartVierge, closeTo(ecartAttenduNeuve, 1e-9),
+        reason: 'K-4 : l\'état vierge reconnu doit donner le MÊME écart que '
+            'l\'installation neuve — identité de la résolution à la lecture');
+    expect(ecartPerso, closeTo(ecartAttenduPerso, 1e-9),
+        reason: 'K-4 : la pondération personnalisée doit INVERSER l\'écart '
+            '(+1,35 pt) — preuve qu\'elle est réellement employée');
+
+    // ── ⑧ Classements et sélections affichés ──────────────────────────────
+    List<String> ordre(CaptureT0 c) =>
+        c.partants.map((ZtPartant p) => p.numero).toList();
+    // ignore: avoid_print
+    print('[K-4] classement neuve  = ${ordre(capNeuve)}');
+    // ignore: avoid_print
+    print('[K-4] classement vierge = ${ordre(capVierge)}');
+    // ignore: avoid_print
+    print('[K-4] classement perso  = ${ordre(capPerso)}');
+
+    expect(ordre(capNeuve), equals(<String>['2', '1']),
+        reason: 'K-4 : sous V6, le n°2 (cote 4, plus joué) doit être premier — '
+            'la cote pèse 0,349998 contre 0,051855 aux gains');
+    expect(ordre(capVierge), equals(<String>['2', '1']),
+        reason: 'K-4 : l\'état vierge reconnu doit donner le MÊME classement');
+    expect(ordre(capPerso), equals(<String>['1', '2']),
+        reason: 'K-4 : la pondération personnalisée doit donner le n°1 premier '
+            '(+0,08 aux gains, −0,08 à la cote)');
+
+    // Scores affichés identiques entre neuve et vierge.
+    for (int i = 0; i < capNeuve.partants.length; i++) {
+      expect(capVierge.partants[i].numero, capNeuve.partants[i].numero);
+      expect(capVierge.partants[i].scoreIA,
+          closeTo(capNeuve.partants[i].scoreIA, 1e-12),
+          reason: 'K-4 : le score affiché du rang $i doit être identique');
+      expect(capVierge.partants[i].rang, capNeuve.partants[i].rang);
+    }
+
+    // ── ⑨ Aucune table de discipline historique ne prend la priorité ──────
+    final IaPoidsAdaptatifs avecDiscipline = IaPoidsAdaptatifs.defaut()
+      ..forme = base.forme
+      ..gains = base.gains
+      ..record = base.record
+      ..cote = base.cote
+      ..constance = base.constance
+      ..victoires = base.victoires
+      ..discipline = base.discipline
+      ..distSpec = base.distSpec
+      ..jockey = base.jockey
+      ..repos = base.repos
+      ..hippo = base.hippo
+      ..entraineur = base.entraineur
+      ..elo = base.elo
+      ..terrain = base.terrain
+      ..divergence = base.divergence
+      ..poidsRel = base.poidsRel
+      ..progression = base.progression
+      ..mouvCote = base.mouvCote
+      ..placeDepart = base.placeDepart
+      ..nbMisesAJour = 0;
+    avecDiscipline.poidsParDiscipline['trot_attele'] = <String, double>{
+      'forme': 0.55, 'gains': 0.01, 'record': 0.01, 'cote': 0.01,
+    };
+    final Map<String, double> serviAvecDiscipline =
+        IaMemoryService.poidsEffectifsServisPour(avecDiscipline, 'Trot Attelé');
+    for (final String k in kCles) {
+      expect(serviAvecDiscipline[k]!, closeTo(base.getPoids(k), 1e-15),
+          reason: 'K-4 : une table de discipline historique ne doit PAS '
+              'reprendre la priorité sur les 19 pondérations globales ($k)');
+    }
+    // ignore: avoid_print
+    print('[K-4] table de discipline ignorée : servi[forme] = '
+        '${serviAvecDiscipline['forme']} (table posée 0,55)');
+  }, timeout: const Timeout(Duration(minutes: 5)));
 
   // ═════════════════════════════════════════════════════════════════════════
   //  K-5 — LE MOTEUR SANS POIDS EXPLICITE SERT LA SOURCE CANONIQUE
@@ -475,85 +794,272 @@ void main() {
         reason: 'K-5 : il ne doit pas exister une réponse « de test » et une '
             'réponse « de production »');
 
-    // ── La table de discipline ne prend PAS la priorité ───────────────────
-    final Map<String, double> parDiscipline =
-        IaMemoryService.instance.poids.poidsEffectifsPourDiscipline('trot_monte');
-    final (String cle2, double pire2) = ecartMax(parDiscipline, parService);
+    // ── AUCUNE TABLE DE DISCIPLINE HISTORIQUE N'INFLUENCE LE MOTEUR ────────
+    //
+    //   ⚠️ K-5 comparait ici `poids.poidsEffectifsPourDiscipline('trot_monte')`
+    //      à `poidsEffectifsPour(...)`. C'ÉTAIT UNE ERREUR DE MONTAGE :
+    //      `poidsEffectifsPourDiscipline` (`ia_memory_models.dart`) rend la
+    //      table BRUTE `getPoids(k)` de la discipline — elle n'est PAS la
+    //      résolution à la lecture. L'écart mesuré (2,699981e-1 sur « cote »)
+    //      était donc exactement l'écart brut/effectif, déjà éprouvé par K-1
+    //      et K-2 : rien à voir avec une priorité de discipline.
+    //
+    //   ⇒ Le contrôle est refait LÀ OÙ IL A UN SENS : de bout en bout, par le
+    //     MOTEUR, avec une table de discipline HOSTILE écrite dans le blob.
+    //     Si une ancienne table de discipline reprenait la priorité, le
+    //     classement du montage discriminant s'effondrerait (elle pousse
+    //     « forme » à 0,55 et « gains », « record », « cote » à 0,01).
+    final CaptureT0 sansDiscipline =
+        IaPronosticEngine.analyserCourseAvecBruts(courseDiscriminante());
+
+    final Map<String, dynamic> avecTable = blobBrutHistorique();
+    avecTable['poidsParDiscipline'] = <String, dynamic>{
+      'trot_attele': <String, double>{
+        'forme': 0.55, 'gains': 0.01, 'record': 0.01, 'cote': 0.01,
+        'constance': 0.01, 'victoires': 0.01, 'discipline': 0.01,
+        'distSpec': 0.01, 'jockey': 0.01, 'repos': 0.01, 'hippo': 0.01,
+        'entraineur': 0.01, 'elo': 0.01, 'terrain': 0.01, 'divergence': 0.01,
+        'poidsRel': 0.01, 'progression': 0.01, 'mouvCote': 0.01,
+        'placeDepart': 0.01,
+      },
+    };
+    await amorcer(<String, Object>{
+      'ia_precision_migrated_v3': true,
+      kPoidsKey: json.encode(avecTable),
+    });
+    final CaptureT0 avecDiscipline =
+        IaPronosticEngine.analyserCourseAvecBruts(courseDiscriminante());
+
+    final Map<String, double> wSans =
+        sansDiscipline.instantane!.parametres.poidsEffectifs;
+    final Map<String, double> wAvec =
+        avecDiscipline.instantane!.parametres.poidsEffectifs;
+    final (String cle2, double pire2) = ecartMax(wAvec, wSans);
     // ignore: avoid_print
-    print('[K-5] discipline "trot_monte" vs global : écart max = '
-        '${pire2.toStringAsExponential(6)} (pire "$cle2")');
+    print('[K-5] poidsEffectifs avec table de discipline hostile vs sans : '
+        'écart max = ${pire2.toStringAsExponential(6)} (pire "$cle2") · '
+        'classement = ${avecDiscipline.partants.map((ZtPartant p) => p.numero).toList()}');
     expect(pire2, equals(0.0),
-        reason: 'K-5 : aucune table de discipline ne doit reprendre la priorité '
-            'sur les 19 pondérations globales');
+        reason: 'K-5 : une table de discipline historique (forme 0,55, cote '
+            '0,01) ne doit PAS reprendre la priorité sur les 19 pondérations '
+            'effectives servies au moteur');
+    expect(avecDiscipline.partants.map((ZtPartant p) => p.numero).toList(),
+        equals(<String>['2', '1']),
+        reason: 'K-5 : le classement discriminante doit rester celui de V6 — '
+            'si la table de discipline était consommée, « forme » (0,55, note '
+            'identique pour les deux chevaux) écraserait la cote et gains');
   });
 
   // ═════════════════════════════════════════════════════════════════════════
-  //  K-6 — LE COORDINATEUR DÉTECTE ENCORE UNE VRAIE DIVERGENCE
+  //  K-6 — LE COORDINATEUR : LES DEUX COMPORTEMENTS COMPLÉMENTAIRES
   // ═════════════════════════════════════════════════════════════════════════
-  test('K-6 — le coordinateur signale une VRAIE divergence de poids et '
-      'n\'en invente pas sur un état vierge', () async {
-    // ── ① État vierge légitime : aucun problème ───────────────────────────
+  //
+  //  `[MESURÉ]` — ChatGPT a retrouvé l'enchaînement dans les sources :
+  //    (1) `_executer()` appelle `IaMemoryService.instance.recharger()`,
+  //    (2) les autres services sont rechargés,
+  //    (3) `_verifierCoherence()` est exécutée,
+  //    (4) `_verifierPoidsIa()` intervient pendant cette vérification.
+  //  ⇒ Une divergence injectée AVANT l'appel est absorbée par le rechargement
+  //    et a donc disparu au moment de la comparaison : un test de bout en bout
+  //    ne mesure QUE la réparation, jamais la détection.
+  //
+  //  ⚠️ C'est pourquoi le comparateur a été EXTRAIT en fonction pure
+  //     (`CoordinateurResynchronisationRam.comparerPoidsIa`), exactement comme
+  //     `comparerRatingsElo` (ARB-35 §4) l'avait été dans ce même fichier, il
+  //     y a deux ans de contrat. La production l'utilise (`_verifierPoidsIa`),
+  //     les tests l'éprouvent directement : il n'existe pas une comparaison
+  //     « de test » et une comparaison « de production ».
+  //
+  //  ⚠️ CONTRÔLE EN LECTURE SEULE : aucune migration physique, aucune écriture
+  //     ajoutée au coordinateur, aucune temporisation artificielle.
+  test('K-6 (a) — une divergence INJECTÉE AVANT le rechargement est réparée '
+      'et le bilan est positif', () async {
+    // ── ① État vierge légitime : aucun faux problème ──────────────────────
     await amorcer(<String, Object>{
       'ia_precision_migrated_v3': true,
       kPoidsKey: json.encode(blobBrutHistorique()),
     });
     final BilanResynchronisation propre =
         await CoordinateurResynchronisationRam.instance
-            .resynchroniser(motif: 'K-6 propre');
-    final List<String> problemesPoidsPropres = propre.resultats
-        .where((ResultatResynchronisationService r) =>
-            '$r'.contains('poids'))
-        .map((ResultatResynchronisationService r) => '$r')
-        .toList();
+            .resynchroniser(motif: 'K-6a état vierge');
     // ignore: avoid_print
-    print('[K-6] état vierge : reussi=${propre.reussi} '
-        'problèmes de poids=${problemesPoidsPropres.length}');
+    print('[K-6a] état vierge : reussi=${propre.reussi} '
+        'avert=${propre.avertissements.length} echecs=${propre.echecs.length}');
     expect(propre.reussi, isTrue,
-        reason: 'K-6 : un état vierge légitime ne doit produire AUCUN faux '
-            'problème');
+        reason: 'K-6a : un état vierge légitime ne doit produire AUCUN faux '
+            'problème de resynchronisation');
 
-    // ── ② Vraie divergence : le DISQUE porte un poids appris ≠ RAM ────────
+    // ── ② Divergence disque/RAM : la RAM porte encore l'ANCIEN poids ──────
+    //    Le disque est modifié SANS rechargement : la RAM et le disque
+    //    divergent réellement à cet instant.
     final SharedPreferences sp = await SharedPreferences.getInstance();
     final Map<String, dynamic> divergeant = blobBrutHistorique(compteur: 137);
-    divergeant['forme'] = 0.5123456789012345; // valeur apprise, franchement ≠
+    divergeant['forme'] = 0.5123456789012345; // poids appris, franchement ≠
     divergeant['cote'] = 0.0456789012345678;
     await sp.setString(kPoidsKey, json.encode(divergeant));
+    final Map<String, double> ramAvant =
+        IaMemoryService.instance.poidsEffectifsPour('trot_attele');
+    // ignore: avoid_print
+    print('[K-6a] RAM avant resynchronisation : forme='
+        '${ramAvant['forme']} · disque forme=0.5123456789012345');
 
+    // ── ③ Le rechargement répare : la RAM sert désormais le disque ────────
     final BilanResynchronisation apres =
         await CoordinateurResynchronisationRam.instance
-            .resynchroniser(motif: 'K-6 divergente');
-    final List<String> problemes = apres.resultats
-        .where((ResultatResynchronisationService r) =>
-            '${r.verification ?? ''}'.contains('poids[') ||
-            '${r.erreur ?? ''}'.contains('poids['))
-        .map((ResultatResynchronisationService r) =>
-            '${r.service} → ${r.verification ?? r.erreur}')
-        .toList();
+            .resynchroniser(motif: 'K-6a divergence réparée');
+    final Map<String, double> ramApres =
+        IaMemoryService.instance.poidsEffectifsPour('trot_attele');
     // ignore: avoid_print
-    print('[K-6] divergence réelle : reussi=${apres.reussi} '
-        'détails=${apres.resultats.map((ResultatResynchronisationService r) => r.toString()).toList()}');
+    print('[K-6a] après : reussi=${apres.reussi} · RAM forme='
+        '${ramApres['forme']} (attendu 0.5123456789012345) · '
+        'cote=${ramApres['cote']} (attendu 0.0456789012345678)');
 
-    // Le coordinateur relit la mémoire : la divergence disque/RAM doit être
-    // VUE. Selon le chemin, elle se manifeste par un échec de bilan ou par un
-    // problème nommé — on exige l'un OU l'autre, jamais le silence.
-    final bool detectee = !apres.reussi || problemes.isNotEmpty;
-    expect(detectee, isTrue,
-        reason: 'K-6 : une divergence RÉELLE de poids (forme 0,5123…, '
-            'cote 0,0456… contre la RAM) doit être DÉTECTÉE — un coordinateur '
-            'qui ne voit plus rien ne protège plus rien');
+    expect(ramApres['forme']!, closeTo(0.5123456789012345, 1e-12),
+        reason: 'K-6a : le rechargement du coordinateur doit ramener la RAM '
+            'sur la valeur du disque — c\'est la RÉPARATION');
+    expect(ramApres['cote']!, closeTo(0.0456789012345678, 1e-12));
+    expect(ramApres['forme']!, isNot(closeTo(ramAvant['forme']!, 1e-9)),
+        reason: 'K-6a TÉMOIN : la divergence doit avoir été RÉELLE avant '
+            'l\'appel, sinon la réparation n\'est pas démontrée');
+    expect(apres.reussi, isTrue,
+        reason: 'K-6a : divergence correctement réparée ⇒ bilan positif');
 
-    // ── ③ Vraie divergence de MÉTADONNÉE : compteur incohérent ────────────
-    final Map<String, dynamic> compteurFaux = blobBrutHistorique(compteur: 999);
-    compteurFaux['calibrationScore'] = 12.345;
-    await sp.setString(kPoidsKey, json.encode(compteurFaux));
-    final BilanResynchronisation meta =
+    // ── ④ La cohérence est EFFECTIVE après la réparation ─────────────────
+    //     Deuxième resynchronisation : plus rien à réparer, donc rien à
+    //     signaler. C'est la preuve que le bilan positif n'est pas un silence
+    //     de complaisance.
+    final BilanResynchronisation stable =
         await CoordinateurResynchronisationRam.instance
-            .resynchroniser(motif: 'K-6 métadonnée');
+            .resynchroniser(motif: 'K-6a stable');
     // ignore: avoid_print
-    print('[K-6] métadonnée divergente : reussi=${meta.reussi} '
-        'détails=${meta.resultats.map((ResultatResynchronisationService r) => r.toString()).toList()}');
-    expect(meta.reussi || meta.echecs.isNotEmpty, isTrue,
-        reason: 'K-6 : une métadonnée incohérente doit rester visible');
+    print('[K-6a] seconde exécution : reussi=${stable.reussi} '
+        'echecs=${stable.echecs.length}');
+    expect(stable.reussi, isTrue);
+    expect(stable.echecs, isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
+  test('K-6 (b) — une divergence PRÉSENTE AU MOMENT DE LA COMPARAISON est '
+      'détectée, identifiée et signalée (poids, compteur, calibration, '
+      'métadonnées)', () async {
+    // ── La RAM servie, telle que `_poidsEffectifsComparaison()` la produit ──
+    //    On la reconstruit ICI par la MÊME porte publique que la production :
+    //    `poidsEffectifsServisPour` sur les 19 critères, puis `toJson()` pour
+    //    le reste (compteur, calibration, tables auxiliaires).
+    await amorcer(<String, Object>{
+      'ia_precision_migrated_v3': true,
+      kPoidsKey: json.encode(blobBrutHistorique()),
+    });
+    final Map<String, dynamic> ram = IaMemoryService.instance.poids.toJson();
+    final Map<String, double> effectif =
+        IaMemoryService.poidsEffectifsServisPour(
+            IaMemoryService.instance.poids, 'trot_attele');
+    for (final String k in IaMemoryService.criteresV6) {
+      if (ram.containsKey(k)) ram[k] = effectif[k];
+    }
+    final Map<String, dynamic> defaut =
+        IaMemoryService.poidsInitiauxV6().toJson();
+
+    // ── ① Disque IDENTIQUE à la RAM : aucun problème (contre-épreuve) ─────
+    final List<String> identique = CoordinateurResynchronisationRam
+        .comparerPoidsIa(ram, disque: ram, defaut: defaut);
+    // ignore: avoid_print
+    print('[K-6b] disque identique à la RAM : ${identique.length} problème(s)');
+    expect(identique, isEmpty,
+        reason: 'K-6b : le comparateur ne doit RIEN signaler quand les deux '
+            'côtés sont identiques — sinon il signalerait toujours');
+
+    // ── ② Divergence sur les POIDS (19 critères) ──────────────────────────
+    for (final String k in IaMemoryService.criteresV6) {
+      final Map<String, dynamic> disque = Map<String, dynamic>.from(ram);
+      disque[k] = (ram[k] as double) + 0.01;
+      final List<String> p =
+          CoordinateurResynchronisationRam.comparerPoidsIa(
+              ram, disque: disque, defaut: defaut);
+      expect(p, hasLength(1),
+          reason: 'K-6b : un écart de 0,01 sur le poids « $k » doit produire '
+              'EXACTEMENT un problème');
+      expect(p.single, contains('poids[$k]'),
+          reason: 'K-6b : le problème doit NOMMER le critère « $k »');
+      expect(p.single, contains('RAM='));
+      expect(p.single, contains('disque='));
+    }
+    // ignore: avoid_print
+    print('[K-6b] divergence de poids détectée sur les 19 critères, nommée '
+        'critère par critère');
+
+    // ── ③ Divergence sur le COMPTEUR ─────────────────────────────────────
+    final Map<String, dynamic> compteur = Map<String, dynamic>.from(ram);
+    compteur['nbMisesAJour'] = (ram['nbMisesAJour'] as int) + 137;
+    final List<String> pCompteur =
+        CoordinateurResynchronisationRam.comparerPoidsIa(
+            ram, disque: compteur, defaut: defaut);
+    // ignore: avoid_print
+    print('[K-6b] divergence de compteur : $pCompteur');
+    expect(pCompteur, hasLength(1));
+    expect(pCompteur.single, contains('poids[nbMisesAJour]'));
+
+    // ── ④ Divergence sur la CALIBRATION ─────────────────────────────────
+    final Map<String, dynamic> calib = Map<String, dynamic>.from(ram);
+    calib['calibrationScore'] = 12.345;
+    final List<String> pCalib =
+        CoordinateurResynchronisationRam.comparerPoidsIa(
+            ram, disque: calib, defaut: defaut);
+    // ignore: avoid_print
+    print('[K-6b] divergence de calibration : $pCalib');
+    expect(pCalib, hasLength(1));
+    expect(pCalib.single, contains('poids[calibrationScore]'));
+
+    // ── ⑤ Divergence sur une MÉTADONNÉE auxiliaire ──────────────────────
+    final Map<String, dynamic> meta = Map<String, dynamic>.from(ram);
+    meta['poidsIndices'] = <String, dynamic>{
+      'pc': 0.11, 'pco': 0.22, 'pr': 0.67,
+    };
+    final List<String> pMeta =
+        CoordinateurResynchronisationRam.comparerPoidsIa(
+            ram, disque: meta, defaut: defaut);
+    // ignore: avoid_print
+    print('[K-6b] divergence de métadonnée poidsIndices : $pMeta');
+    expect(pMeta, isNotEmpty,
+        reason: 'K-6b : une métadonnée auxiliaire divergente doit rester '
+            'visible — la comparaison ne porte pas que sur les 19 critères');
+
+    // ── ⑥ Clé restaurée ABSENTE : comparaison au défaut V6 ───────────────
+    final List<String> absente =
+        CoordinateurResynchronisationRam.comparerPoidsIa(
+            ram, disque: null, defaut: defaut);
+    // ignore: avoid_print
+    print('[K-6b] clé restaurée absente : ${absente.length} problème(s) '
+        '(RAM servie = projection V6 ⇒ 0 attendu)');
+    expect(absente, isEmpty,
+        reason: 'K-6b : sur un état vierge, la RAM sert exactement la '
+            'projection V6, donc la comparaison au défaut ne doit rien '
+            'signaler — c\'est le contrat de l\'état initial vierge');
+    // TÉMOIN : avec une RAM réellement apprise, la clé absente est un écart.
+    final Map<String, dynamic> ramApprise = Map<String, dynamic>.from(ram);
+    ramApprise['forme'] = 0.5123456789012345;
+    final List<String> absenteDivergente =
+        CoordinateurResynchronisationRam.comparerPoidsIa(
+            ramApprise, disque: null, defaut: defaut);
+    expect(absenteDivergente, hasLength(1));
+    expect(absenteDivergente.single, contains('poids[forme]'));
+    expect(absenteDivergente.single, contains('absente'));
+
+    // ── ⑦ PRIORITÉ DE L'ÉTAT V6 VERSIONNÉ, DE BOUT EN BOUT ───────────────
+    //    Un état V6 versionné VALIDE porte ses 19 poids ET son compteur : la
+    //    comparaison doit s'aligner sur LUI, pas sur le blob brut. On vérifie
+    //    que le chemin complet ne produit alors aucun faux problème.
+    final SharedPreferences sp = await SharedPreferences.getInstance();
+    await sp.remove('ia_v6_theta_v1');
+    await sp.setString(kPoidsKey, json.encode(blobBrutHistorique()));
+    final BilanResynchronisation boutEnBout =
+        await CoordinateurResynchronisationRam.instance
+            .resynchroniser(motif: 'K-6b état vierge');
+    // ignore: avoid_print
+    print('[K-6b] bout en bout sur état vierge : reussi=${boutEnBout.reussi} '
+        'echecs=${boutEnBout.echecs.length}');
+    expect(boutEnBout.echecs, isEmpty,
+        reason: 'K-6b : le comparateur extrait, utilisé par la production, ne '
+            'doit produire aucun faux problème sur un état vierge');
   }, timeout: const Timeout(Duration(minutes: 5)));
 
   // ═════════════════════════════════════════════════════════════════════════

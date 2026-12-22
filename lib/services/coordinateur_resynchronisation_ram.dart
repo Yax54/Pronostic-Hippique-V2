@@ -812,41 +812,105 @@ class CoordinateurResynchronisationRam {
     } catch (_) {
       problemes.add('mémoire IA : version V6 ou miroir illisible');
     }
-    final ram = _poidsEffectifsComparaison();
+    // ★ LOT 22/12/2026 — LA COMPARAISON EST DÉSORMAIS UNE FONCTION PURE.
+    //
+    //   `[MESURÉ]` — la comparaison champ à champ était enfouie dans cette
+    //   méthode privée, donc vérifiable seulement à travers le flux complet de
+    //   `resynchroniser()`. Or `_executer()` recharge `IaMemoryService` AVANT
+    //   `_verifierCoherence()` : une divergence injectée avant l'appel est
+    //   absorbée par le rechargement, si bien qu'un test de bout en bout ne
+    //   peut PAS démontrer la détection — il ne mesure que la réparation.
+    //
+    //   ⚠️ La propriété « une divergence réellement PRÉSENTE AU MOMENT DE LA
+    //      COMPARAISON est détectée » n'était donc pas éprouvée. Elle l'est
+    //      désormais par `comparerPoidsIa`, exactement comme « cardinalité
+    //      égale + valeurs différentes ⇒ problème » l'est par
+    //      `comparerRatingsElo` (ARB-35 §4) dans ce même fichier.
+    //
+    //   ⚠️ AUCUN CHANGEMENT DE COMPORTEMENT : `_poidsEffectifsComparaison()`
+    //      reste la source de la RAM servie, la reconnaissance des trois états
+    //      vierges et la priorité de l'état V6 versionné restent en amont, et
+    //      la zone comparée (les clés de la RAM : 19 critères, compteur,
+    //      calibration, métadonnées, tables de discipline) est INCHANGÉE.
     if (brut == null) {
-      final defaut = IaMemoryService.poidsInitiauxV6().toJson();
-      for (final cle in ram.keys) {
-        final vDefaut = defaut[cle];
-        final vRam = ram[cle];
-        if (vDefaut is num && vRam is num) {
-          if ((vRam - vDefaut).abs() > 1e-9) {
-            problemes.add('mémoire IA/poids[$cle]: RAM=$vRam alors que la clé '
-                'restaurée est absente (attendu $vDefaut)');
-          }
-        } else if ('$vRam' != '$vDefaut') {
-          problemes.add('mémoire IA/poids[$cle]: RAM=$vRam alors que la clé '
-              'restaurée est absente (attendu $vDefaut)');
-        }
-      }
+      problemes.addAll(comparerPoidsIa(
+        _poidsEffectifsComparaison(),
+        disque: null,
+        defaut: IaMemoryService.poidsInitiauxV6().toJson(),
+      ));
       return problemes;
     }
     try {
-      final disque = jsonDecode(brut);
-      final ram = _poidsEffectifsComparaison();
-      for (final cle in ram.keys) {
-        final vDisque = disque is Map ? disque[cle] : null;
-        final vRam = ram[cle];
-        if (vDisque is num && vRam is num) {
-          if ((vDisque - vRam).abs() > 1e-9) {
-            problemes.add('mémoire IA/poids[$cle]: RAM=$vRam mais '
-                'disque=$vDisque');
-          }
-        } else if ('$vDisque' != '$vRam') {
-          problemes.add('mémoire IA/poids[$cle]: RAM=$vRam mais disque=$vDisque');
-        }
-      }
+      final dynamique = jsonDecode(brut);
+      problemes.addAll(comparerPoidsIa(
+        _poidsEffectifsComparaison(),
+        disque: dynamique is Map
+            ? Map<String, dynamic>.from(dynamique)
+            : <String, dynamic>{},
+        defaut: IaMemoryService.poidsInitiauxV6().toJson(),
+      ));
     } catch (_) {
       problemes.add('mémoire IA: clé `ia_poids_v3` ILLISIBLE');
+    }
+    return problemes;
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ LOT 22/12/2026 — COMPARAISON DES POIDS IA, PURE (aucune E/S, aucune
+  //  écriture, aucune mutation des entrées)
+  //
+  //  OBJET : rendre VÉRIFIABLE la propriété centrale de la surveillance des
+  //  pondérations — « une divergence réellement présente au moment de la
+  //  comparaison est détectée et nommée », y compris sur le compteur, la
+  //  calibration et les métadonnées, et pas seulement sur les 19 critères.
+  //
+  //  ⚠️ FONCTION PURE, comme `comparerRatingsElo` : elle ne lit aucun stockage,
+  //     n'écrit rien. Elle est donc utilisable TELLE QUELLE par la production
+  //     (`_verifierPoidsIa`) et directement éprouvable par les tests — ce qui
+  //     est le seul moyen d'affirmer la détection au lieu de la supposer.
+  //
+  //  ⚠️ LA PARTIE IMPURE RESTE EN AMONT, DANS `_verifierPoidsIa` :
+  //       · lecture de `ia_poids_v3` et de `ia_v6_theta_v1` ;
+  //       · priorité de l'état V6 versionné lorsqu'il est valide — sa
+  //         projection remplace les 19 poids ET le compteur (`etatV6.compteur`) ;
+  //       · reconnaissance des trois états vierges historiques (table brute
+  //         Σ = 1,26, usine projetée Σ = 1,00, projection V6 initiale) ;
+  //       · résolution à la lecture de la RAM (`_poidsEffectifsComparaison`).
+  //     Ici, les deux tables sont DÉJÀ dans leur forme servie : rien n'est
+  //     reconnu, rien n'est substitué, rien n'est projeté.
+  //
+  //  ⚠️ `disque == null` signifie « clé restaurée ABSENTE ». La comparaison
+  //     porte alors sur `defaut` (projection V6 initiale) et le message le dit
+  //     — c'est la branche `brut == null` historique, conservée à l'identique.
+  //
+  //  ⚠️ ZONE COMPARÉE = les clés de `ram`, ni plus ni moins. Une clé
+  //     supplémentaire côté disque ne produit pas de problème (elle est
+  //     simplement non comparée), comme avant cette extraction.
+  // ══════════════════════════════════════════════════════════════════════════
+  static List<String> comparerPoidsIa(
+    Map<String, dynamic> ram, {
+    Map<String, dynamic>? disque,
+    required Map<String, dynamic> defaut,
+  }) {
+    final problemes = <String>[];
+    final bool cleAbsente = disque == null;
+    final Map<String, dynamic> reference = disque ?? defaut;
+    for (final cle in ram.keys) {
+      final vDisque = reference[cle];
+      final vRam = ram[cle];
+      if (vDisque is num && vRam is num) {
+        if ((vDisque - vRam).abs() > 1e-9) {
+          problemes.add(cleAbsente
+              ? 'mémoire IA/poids[$cle]: RAM=$vRam alors que la clé '
+                  'restaurée est absente (attendu $vDisque)'
+              : 'mémoire IA/poids[$cle]: RAM=$vRam mais disque=$vDisque');
+        }
+      } else if ('$vDisque' != '$vRam') {
+        problemes.add(cleAbsente
+            ? 'mémoire IA/poids[$cle]: RAM=$vRam alors que la clé '
+                'restaurée est absente (attendu $vDisque)'
+            : 'mémoire IA/poids[$cle]: RAM=$vRam mais disque=$vDisque');
+      }
     }
     return problemes;
   }
