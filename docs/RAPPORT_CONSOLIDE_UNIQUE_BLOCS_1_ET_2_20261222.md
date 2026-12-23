@@ -5,16 +5,23 @@
 
 | | |
 |---|---|
-| Date de clôture | 22/12/2026 |
-| Commit validé | `e6b91c373b6570c0765544584b3d74d39e3c52c9` |
+| Date de clôture | 22/12/2026 — **actualisée le 23/12/2026** (§12 à §14) |
+| Commit validé | `45735e8c37e89a705e7d38c6048f3184829fbcf8` (23/12/2026) · précédent : `e6b91c373b6570c0765544584b3d74d39e3c52c9` (22/12/2026) |
 | Branche | `main` |
 | Flutter / Dart | 3.35.4 / 3.9.2 (**figés**, aucune mise à niveau) |
-| Registre détaillé | `docs/SUIVI_E10_RENFORCEE_CHANTIER56.md` (§ « CLÔTURE DÉFINITIVE DES BLOCS 1 ET 2 — révision 23 ») |
+| Registre détaillé | `docs/SUIVI_E10_RENFORCEE_CHANTIER56.md` (§ « CLÔTURE DÉFINITIVE DES BLOCS 1 ET 2 — révision 23 » ; **§12 « MANDAT DU 23 DÉCEMBRE 2026 »**) |
 
 > Ce document est le **rapport consolidé unique** des BLOCS 1 et 2. Il intègre
-> l'ensemble des améliorations de l'audit du 22 décembre. Il est **exclusivement
-> documentaire** : aucune ligne de code exécutable ni de test n'a été modifiée
-> depuis le commit validé ci-dessus.
+> l'ensemble des améliorations de l'audit du 22 décembre **et** la clôture
+> technique du 23 décembre (sections §12 à §14, ajoutées sans rien retrancher
+> des sections §1 à §11, qui restent intégralement lisibles).
+>
+> ⚠️ **Le corps des sections §1 à §11 décrit l'état du 22/12/2026** (commit
+> `e6b91c3`, 546 suites) et n'est **pas** réécrit. Les chiffres à jour sont
+> ceux de **§13** : commit `45735e8`, **563 suites**.
+
+`[DÉCLARÉ]` Les sections §12 à §14 sont **exclusivement documentaires** : aucun
+fichier de `lib/` ni de `test/` n'a été modifié pour les produire.
 
 ---
 
@@ -231,7 +238,7 @@ elle provenait du double comptage de ce même test. Aucun test manquant.
 
 ## 6. Conformité du patch
 
-`[MESURÉ]` Classification des **47 fichiers** de `empreintes.tsv` :
+`[MESURÉ]` Classification des **47 fichiers** de `empreintes.tsv` **au 22/12/2026** :
 
 | Classe | Nombre |
 |---|---|
@@ -245,6 +252,12 @@ Les 9 fichiers adaptés : `coordinateur_resynchronisation_ram.dart`,
 `recherche/raccordement_seuils_d4.dart`, `recherche/recalibration_dynamique.dart`,
 `test/audit/poids_initialisation_effective_test.dart`,
 `test/services/v6_s63_cadence_hebdomadaire_test.dart`.
+
+> ⚠️ **Actualisation du 23/12/2026 — voir §12.1.** La classification ci-dessus
+> est conservée comme état historique du 22/12. La classification **à jour** est
+> **36 strictement conformes + 11 évolués + 0 absent** ; les 2 fichiers
+> supplémentaires sont `lib/screens/ia_performance_screen.dart` et
+> `test/a4_lot2_restauration_reset_test.dart`.
 
 `[MESURÉ]` `verifier_lot.py apres` échoue **par conception** : il exige
 `sha == apres` pour les 47 fichiers, ce qui contredit les adaptations
@@ -317,6 +330,8 @@ visibles `1`, échecs `0`, `fin positive True`.
 
 ## 9. Validation globale
 
+> ⚠️ **Chiffres du 22/12/2026.** Les chiffres **à jour** (23/12/2026) sont en §13.
+
 | Contrôle | Résultat |
 |---|---|
 | Commit validé | `e6b91c373b6570c0765544584b3d74d39e3c52c9` |
@@ -380,3 +395,223 @@ Journaux : `logs/cloture_apk_release_v2.txt`, `.exit`, `.verif.txt`.
 - analyses et preuves conservées hors dépôt, jamais supprimées.
 
 **Un seul verdict de clôture définitive est prononcé** : celui du §1.
+
+---
+
+## 12. MANDAT DU 23 DÉCEMBRE 2026 — CLÔTURE TECHNIQUE
+
+**Commit de référence** : `45735e8c37e89a705e7d38c6048f3184829fbcf8`
+**TREE** : `c68d40c939ba6aebbdc71e1107a0014ec874d805`
+**Branche** : `main` (unique) · **24 commits locaux** depuis `origin/main`
+(`21d951a67b85644b58774e9c49ec7e55299f8d50`), poussés en **un seul push final**.
+
+`[DÉCLARÉ]` Cette section **ne réécrit** aucune des sections §1 à §11 : elle les
+complète. Le détail par mécanisme est au
+`docs/SUIVI_E10_RENFORCEE_CHANTIER56.md` **§12**.
+
+### 12.1 Les 47 chemins — classification à jour
+
+`[MESURÉ]` Manifeste conservé : `/home/user/audit_22dec/empreintes.tsv`
+(1 en-tête + 47 chemins), avec `changements.patch` (226 981 octets) et
+`Audit_Blocs_1_2_revision_22dec_c5eca86.md` (113 427 octets).
+
+| Constat | Nombre |
+|---|---|
+| Chemins présents dans le dépôt | **47 / 47** |
+| Strictement identiques au candidat ChatGPT | **36** |
+| Évolués | **11** |
+| Absents | **0** |
+| Écarts du **paquet** de référence | **0** |
+| Nouveaux tests (4 fichiers) | **38 tests — 38 réussis** |
+| Programmes scientifiques présents | **2** (`controle_decisions_v6.py`, `validation_d4_appariee.py`) |
+
+`[MESURÉ]` `verifier_lot.py apres` (script d'origine, non modifié) rend
+**exactement 11 écarts** — les 11 fichiers évolués, aucun autre ; le paquet
+lui-même est intact.
+
+**Les 11 évolués, et la nature exacte de l'écart** (comparaison directe
+candidat ↔ HEAD, sans attribution commit par commit) :
+
+| # | Fichier | Écart |
+|---|---|---|
+| 1 | `lib/services/laboratoire/lecture_cohorte_probabilites.dart` | **cosmétique** (accolades) |
+| 2 | `lib/services/recherche/recalibration_dynamique.dart` | **cosmétique** (accolades) |
+| 3 | `lib/services/recherche/raccordement_seuils_d4.dart` | **cosmétique** (accolades) |
+| 4 | `lib/services/ia_pronostic_engine.dart` | **raccordement** (5 lectures → `poidsEffectifsServisPour` ; repli `defaut()` → `poidsInitiauxV6()`) |
+| 5 | `lib/services/ia_audit_cache_service.dart` | **correction** (écriture par champ + fusion par identité) |
+| 6 | `lib/services/coordinateur_resynchronisation_ram.dart` | **correction** (poids servis, 3 états vierges, `comparerPoidsIa` pure) |
+| 7 | `lib/services/ia_memory_service.dart` | **correction** (ventilation par producteur, paire atomique, chaîne par zone) |
+| 8 | `lib/screens/ia_performance_screen.dart` | **correction** (aucune cote de secours, `jourCivil`, horloge injectable, source `suivi_ia`) |
+| 9 | `test/a4_lot2_restauration_reset_test.dart` | **périmètre 108 → 127 + garde anti-dérive A4-T7-0** |
+| 10 | `test/audit/poids_initialisation_effective_test.dart` | **ajout pur** (0 ligne retirée ; 7 → 8 tests) |
+| 11 | `test/services/v6_s63_cadence_hebdomadaire_test.dart` | **montage favorable additif** ; corpus anti-prédictif conservé |
+
+`[DÉMONTRÉ]` Pour les 3 fichiers cosmétiques, une normalisation retirant
+commentaires, espaces et accolades donne une empreinte **identique** : aucune
+instruction, constante ou formule ne diffère.
+
+`[DÉCLARÉ]` **La conformité d'empreinte n'est pas une preuve de raccordement.**
+Le raccordement est établi par les témoins (§12.3).
+
+### 12.2 Résolution de l'interblocage inter-zone
+
+`[MESURÉ]` Six `TimeoutException` de dix minutes, **sans aucun échec
+d'assertion**, chaque fichier passant seul : `l2_1_calendrier_l0_test.dart`
+(L2-1.4b, L2-1.7a, L2-1.7b), `l2_2_detail_l0_test.dart` (L2-2.4, L2-2.5),
+`l2_4_1_memoire_ia_l0_test.dart` (L2-4.1).
+
+`[DÉMONTRÉ]` **Cause** : dans `dart:async`, la propagation d'un `Future` est
+planifiée sur la zone de sa **source** (`_Future._zone.scheduleMicrotask`,
+`future_impl.dart` l. 542, 576, 689, 803, 831 ; `_Future._zone` l. 352). Le
+champ `_chainePaireStats`, initialisé à la construction par
+`Future<void>.value()`, héritait de la zone FakeAsync du **premier** test ; un
+test ultérieur le réutilisait et sa continuation était planifiée dans une zone
+**morte**.
+
+`[MESURÉ]` **Correctif** : création **paresseuse** de la chaîne dans la zone de
+l'appelant + garde d'identité de zone (`_zoneChainePaireStats`), remise à `null`
+dans `resetPourTest()`. Aucune garantie de concurrence modifiée ; aucun code de
+production spécifique à FakeAsync.
+
+`[MESURÉ]` **Témoin permanent** `test/mandat2312_chaine_paire_cycle_de_vie_test.dart`
+(8 tests) : **bloque sur l'ancien code (EXIT=124)**, **8/8** sur le correctif.
+Les trois fichiers fautifs réunis : **36/36 dans trois ordres différents**.
+
+### 12.3 Garanties démontrées par témoin (contrôle §4 du mandat)
+
+`[MESURÉ]` **112 tests ciblés, 112 réussis** : 13 fichiers `mandat2312_*.dart`
+**+** `f2_gains_tardifs_decision_test.dart` (12 tests).
+
+| Domaine | Témoin | Tests |
+|---|---|---|
+| Ventilation persistante par producteur | `mandat2312_ventilation_persistante_test.dart` | 11 |
+| Garanties de ventilation (aucun effacement croisé) | `mandat2312_ventilation_garanties_test.dart` | 9 |
+| Paire atomique (capture commune, génération) | `mandat2312_paire_atomique_test.dart` | 6 |
+| Réconciliation (R1→R7, retrait d'agrégat périmé, R7 octet pour octet) | `mandat2312_reconciliation_garanties_test.dart` | 7 |
+| Témoin financier consolidé (coupure entre les deux écritures) | `mandat2312_temoin_financier_consolide_test.dart` | 4 |
+| **Chaîne financière 20 € / 14 € / −6 € / −30 % ROI** | `mandat2312_chaine_financiere_consolidee_test.dart` | 10 |
+| Cycle de vie de la chaîne de sérialisation | `mandat2312_chaine_paire_cycle_de_vie_test.dart` | 8 |
+| Plus aucune cote de secours (gain non établi = indéterminé) | `mandat2312_gains_etablis_test.dart` | 10 |
+| **Cache des quatre onglets** (C1→C6, 24 permutations) | `mandat2312_cache_audit_quatre_onglets_test.dart` | 6 |
+| **Classement** « Plus rentable » (R1→R4) | `mandat2312_classement_plus_rentable_test.dart` | 4 |
+| **Badges** (chaîne complète, 4 consommateurs) | `mandat2312_badges_chaine_complete_test.dart` | 9 |
+| **Filtres de période** (vrai widget) | `mandat2312_filtres_periode_widget_test.dart` | 5 |
+| **Périmètre des clés 127** (égalité ensembliste bidirectionnelle) | `mandat2312_perimetre_des_cles_test.dart` | 11 |
+| **B1-T12 Accepter / Refuser** (persistance + relecture disque) | `f2_gains_tardifs_decision_test.dart` | 12 |
+
+`[MESURÉ]` **Comportement d'un consommateur face à un agrégat périmé** :
+`R5` démontre qu'une paire **divergente** est **signalée** lorsque la réparation
+**et** le retrait sont impossibles ; `R4` démontre le **retrait** effectif d'un
+agrégat périmé quand l'écriture est refusée. Le consommateur n'exploite donc
+jamais un agrégat non réparable sans que l'état divergent soit exposé.
+
+### 12.4 Compteurs — réconciliation des 191 lignes hors JSON
+
+`[MESURÉ]` `compter.py` **non modifié**, sur le journal **original**
+(`/tmp/suite_machine.jsonl`, 11 771 796 octets, 60 019 lignes) :
+compteurs justes, **191 lignes hors JSON**, **EXIT = 1 non masqué**.
+
+`[DÉMONTRÉ]` Copie dérivée sans ces 191 lignes → compteurs **strictement
+identiques**, **EXIT = 0**. Classification exhaustive : **97**
+`Shell: [EloService/isolate] ✅ …` + **94** `Shell: [CoteTracker/isolate] ✅ …`,
+toutes contenant `✅`, **0 suspecte** ⇒ **aucun événement machine perdu ou
+corrompu**. Le même phénomène existe dans la suite de référence
+`suite_finale2.jsonl`, aux mêmes positions : **antérieur, non régressif**.
+
+`[DÉCLARÉ]` **Réserve explicite** : réconciliation conforme **sous réserve de la
+pollution de stdout** par ces deux services. Aucune correction générale des
+journaux de production n'est engagée pour ce seul motif.
+
+---
+
+## 13. VALIDATION GLOBALE — ÉTAT DÉFINITIF DU 23/12/2026
+
+`[MESURÉ]` `flutter test --machine` sur `45735e8` → **EXIT Flutter = 0**.
+
+| Grandeur | Valeur |
+|---|---|
+| Fichiers de tests attendus / retrouvés | **563 / 563** |
+| Identifiants enregistrés | **8 586** |
+| Identifiants internes (`hidden`) | **780** |
+| Tests visibles | **7 806** |
+| Tests visibles réussis | **7 805** |
+| Tests visibles ignorés | **1** — `a26_coexistence_bareme_test.dart` → `A26-COEX-2.1 — [PREUVE HISTORIQUE — AVANT CORRECTION]` |
+| Échecs | **0** |
+| Erreurs | **0** |
+| Timeouts | **0** |
+| `done.success` | **`true`** |
+| Analyse statique | **84 diagnostics · 0 erreur · 0 avertissement** (84 `info` historiques) |
+
+`[MESURÉ]` Aucun fichier de `lib/` ni de `test/` n'a été modifié depuis cette
+validation : elle reste donc **valide pour l'état livré**. Les seules
+modifications postérieures sont **documentaires** (`docs/`), plus les journaux
+de preuve de `logs/`.
+
+---
+
+## 14. APK UNIVERSELLE SIGNÉE — 23/12/2026 ET CLASSEMENT DES PREUVES
+
+### 14.1 APK
+
+`[MESURÉ]` Compilée depuis l'arbre **propre** au commit `45735e8`
+(`flutter build apk --release`, `assembleRelease`, **EXIT 0**, 167,0 s).
+
+| Contrôle | Valeur |
+|---|---|
+| Taille | **76 095 941 octets** (76,1 Mo) |
+| SHA-256 | `e087255c824aff174a852f4989f7458be8873f9ba2fb659ccf73e953149b26a4` |
+| Signature | `apksigner verify` → **`Verifies`**, schéma **v2**, **1 signataire** |
+| Certificat SHA-256 | `5b3a5973335722eebf0a3cba18d857a3ecf70620c7c848f97341f3f29dfbe21b` — **identique au registre historique** |
+| Clé | RSA 2048 |
+| ABI | `arm64-v8a`, `armeabi-v7a`, `x86_64` |
+| `applicationId` | `com.racepredictor.predict` |
+| Version | **9.94.0**, `versionCode` **184** |
+| `minSdk` / `targetSdk` | 24 / 36 |
+| Commit source | `45735e8c37e89a705e7d38c6048f3184829fbcf8` |
+
+`[DÉCLARÉ]` ⚠️ L'APK du **22/12** (§10 : 75 997 637 octets, SHA-256
+`45048a7b…`) est **périmée** et n'est **pas** la livraison : elle a été
+compilée sur le code d'avant les correctifs du 23/12. La livraison est
+l'APK du §14.1 ci-dessus, **jamais réutilisée d'un build antérieur**.
+
+### 14.2 Classement impératif des preuves
+
+**A — Corrections techniques démontrées** (`[MESURÉ]`, chacune avec témoin) :
+interblocage inter-zone ; écriture par champ du cache d'audit ; suppression de
+la cote de secours ; jour civil aux changements d'heure ; ventilation par
+producteur ; paire atomique ; réconciliation et retrait d'agrégat périmé ;
+périmètre des clés 127 et garde anti-dérive ; resynchronisation RAM sur poids
+servis ; ordre rétabli de `_finPublicationV6`.
+
+**B — Améliorations mathématiques et statistiques démontrées** (`[MESURÉ]`,
+sections §7 et G.64 → G.70) : calibration réestimée servie par tous les
+chemins ; Tiercé partiel ≠ Trio réel ; β/Platt/évaluation et leurs dix
+contre-épreuves ; effectif réglementaire unique ; domaine de validité du
+recalage Platt ; instantané, génération et persistance de la recalibration ;
+γ réestimé, empreinte v2, cotes PMU dans la matrice 3×4.
+**Mécanismes protégés intacts** : 19 critères et 19 pondérations brutes
+**Σ = 1,26** projetées à **Σ = 1,00** ; cascade décisionnelle unique ; 7 seuils
+D4 ; formule S **β = 1, λ = 0** ; 18 coefficients externes non activés ;
+`kPurgeE1CActivee = false` ; `_maxPronostics = 600` ; `_maxPronosticsAge = 90` ;
+ELO ; moteurs financiers PMU officiels ; notifications + déduplication +
+persistance native R21 ; échéances T0 / T−10 ; compatibilité des sauvegardes ;
+formules de gain ; plancher de 2 000 ; archives T0 ; liste fermée R-13.1.
+
+**C — Performances prédictives : comparaison avant/après NON RÉALISÉE.**
+`[NON MESURABLE]` dans ce périmètre. Aucune affirmation de gain prédictif
+n'est avancée nulle part dans ce document.
+
+**D — Réserves et travaux scientifiques non encore validés.** L'**audit
+scientifique approfondi de clôture** des BLOCS 1 et 2 **n'est pas terminé** ;
+il fera l'objet d'une consigne ultérieure déjà préparée. La **réserve de
+pollution stdout** (§12.4) subsiste. **BLOC 3 non entamé.**
+
+### 14.3 Discipline de clôture
+
+`[DÉCLARÉ]` Respectés : aucun nouveau sous-chantier ; aucune branche secondaire ;
+aucun ZIP de contrôle ; aucun `git reset`, aucune réécriture d'historique,
+aucun `git push --force` ; aucun retour à un commit antérieur ; aucun secret
+dans le dépôt public ; aucune suppression de preuve, de journal ou de
+sauvegarde ; aucune question d'arbitrage sur une décision déjà prise ;
+**aucune modification de mécanisme IA, mathématique ou financier protégé** ;
+**aucun test affaibli, supprimé ou ignoré**.
