@@ -1,0 +1,14 @@
+00:00 +0: loading /home/user/flutter_app/test/mandat2312_serialisation_interzones_test.dart                                                                                                            00:01 +0: loading /home/user/flutter_app/test/mandat2312_serialisation_interzones_test.dart                                                                                                            00:02 +0: loading /home/user/flutter_app/test/mandat2312_serialisation_interzones_test.dart                                                                                                            00:03 +0: loading /home/user/flutter_app/test/mandat2312_serialisation_interzones_test.dart                                                                                                            00:03 +0: IZ1 — deux zones vivantes : la compensation d'une écriture ancienne n'efface pas la publication plus récente                                                                                 00:03 +0: IZ1 — deux zones vivantes : la compensation d'une écriture ancienne n'efface pas la publication plus récente                                                                                 
+[IaMemory] ⏭️ génération dépassée pendant l'écriture de la ventilation — agrégat NON écrit, ventilation remise à l'état précédent
+00:03 +0 -1: IZ1 — deux zones vivantes : la compensation d'une écriture ancienne n'efface pas la publication plus récente [E]                                                                          
+  Expected: true
+    Actual: <false>
+  la contribution de B (publication la plus récente) ne doit pas être effacée par la compensation de A
+  
+  package:matcher                                           expect
+  package:flutter_test/src/widget_tester.dart 473:18        expect
+  test/mandat2312_serialisation_interzones_test.dart 234:5  main.<fn>
+  
+
+To run this test again: /opt/flutter/bin/cache/dart-sdk/bin/dart test /home/user/flutter_app/test/mandat2312_serialisation_interzones_test.dart -p vm --plain-name 'IZ1 — deux zones vivantes : la compensation d'\''une écriture ancienne n'\''efface pas la publication plus récente'
+00:03 +0 -1: Some tests failed.                                                                                                                                                                        

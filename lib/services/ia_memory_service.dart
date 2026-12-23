@@ -30,6 +30,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import 'dart:async'; // ★ v9.90 : Completer pour _load race condition
+import 'dart:collection'; // ★ MANDAT 23/12 §4.1 : file FIFO de la paire stats
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -443,29 +444,86 @@ class IaMemoryService extends ChangeNotifier {
   ///
   ///   En PRODUCTION il n'existe qu'UNE zone : le comportement est
   ///   strictement identique à l'existant (une seule chaîne, jamais recréée).
-  Future<void>? _chainePaireStats;
-  Zone? _zoneChainePaireStats;
-
-  /// Exécute [action] dans la chaîne de sérialisation de la paire.
+  /// ★★ MANDAT 23/12 (suite) — §4.1 : FIFO EXPLICITE, INDÉPENDANT DES ZONES.
   ///
-  /// Le `catch` est indispensable : une écriture en échec ne doit pas couper
-  /// la chaîne pour toutes les suivantes. L'erreur reste mémorisée par
-  /// `_executerEcriture` (aucune perte silencieuse).
+  ///   ── LE DÉFAUT MESURÉ (témoin IZ1, `mandat2312_serialisation_interzones_test`)
+  ///   La chaîne était un `Future` STOCKÉ, dont la propagation est planifiée
+  ///   dans la zone de sa future SOURCE. La garde d'identité de zone corrigeait
+  ///   le blocage (six timeouts du 23/12) en RECRÉANT la chaîne quand la zone
+  ///   de l'appelant différait — mais deux ZONES VIVANTES obtenaient alors
+  ///   DEUX chaînes INDÉPENDANTES. Reproduit par l'exécution : l'écriture A
+  ///   (zone A), suspendue à son `await` d'écriture, reprenait après la
+  ///   publication de B (zone B) et SA COMPENSATION (`ventilationAvant`)
+  ///   EFFAÇAIT la contribution de B.
+  ///
+  ///   ── LE REMÈDE : UNE SEULE FILE D'ATTENTE, SANS `Future` STOCKÉ
+  ///   La sérialisation ne repose PLUS sur la propagation d'un `Future` (donc
+  ///   plus sur une zone) : une **file FIFO explicite** (`Queue`) porte les
+  ///   actions en attente, et un simple drapeau `_paireStatsEnCours` assure
+  ///   qu'un SEUL travail s'exécute à la fois, quelle que soit la zone d'où il
+  ///   vient. Une seule opération peut être en vol, globalement : la
+  ///   compensation d'une écriture ancienne ne peut plus se produire APRÈS une
+  ///   publication plus récente, puisque la suivante ne démarre qu'une fois la
+  ///   précédente terminée.
+  ///
+  ///   Aucune zone n'est consultée, aucune propagation de `Future` n'est
+  ///   conservée entre appels : le mécanisme fonctionne identiquement en
+  ///   production (une zone) et en test (zones multiples), SANS aucun
+  ///   traitement spécifique à FakeAsync et sans contournement par `runAsync`.
+  ///   La garde de génération et le retour arrière sur refus restent intacts.
+  final Queue<_TachePaireStats> _filePaireStats = Queue<_TachePaireStats>();
+  bool _paireStatsEnCours = false;
+  /// Incrémenté par `resetPourTest()` (simulation de redémarrage) : un travail
+  /// resté en vol d'une « session » précédente ne doit pas rouvrir la file de
+  /// la session courante.
+  int _generationFilePaireStats = 0;
+
+  /// Exécute [action] dans la file de sérialisation de la paire.
+  ///
+  /// ⚠️ CONTRAT DE PROPAGATION CONSERVÉ : l'erreur de [action] remonte à
+  ///    l'appelant (comme le faisait `chain.then((_) => action())`), et n'est
+  ///    PAS absorbée ici. La file, elle, n'est jamais empoisonnée : la suite
+  ///    est pompée quoi qu'il arrive.
   Future<void> _executerDansPaireStats(Future<void> Function() action) {
-    final Zone zoneCourante = Zone.current;
-    Future<void>? chaine = _chainePaireStats;
-    if (chaine == null || !identical(_zoneChainePaireStats, zoneCourante)) {
-      // Aucune chaîne, ou chaîne d'une AUTRE zone (sa propagation y serait
-      // planifiée, donc jamais exécutée ici). On repart d'une chaîne neuve,
-      // créée dans la zone de l'appelant.
-      chaine = Future<void>.value();
-      _zoneChainePaireStats = zoneCourante;
+    final Completer<void> fini = Completer<void>();
+    _filePaireStats.add(_TachePaireStats( action, fini));
+    _pomperFilePaireStats();
+    return fini.future;
+  }
+
+  /// Extrait et exécute UNE action de la file ; rien tant qu'une autre est en
+  /// vol. Aucune future n'est STOCKÉE comme maillon de chaîne : la zone de
+  /// l'appelant n'est donc jamais un facteur du mécanisme.
+  void _pomperFilePaireStats() {
+    if (_paireStatsEnCours) return;
+    if (_filePaireStats.isEmpty) return;
+    _paireStatsEnCours = true;
+    final int generation = _generationFilePaireStats;
+    final _TachePaireStats tache = _filePaireStats.removeFirst();
+    Future<void>.sync(tache.action).then(
+      (_) {
+        if (!tache.fini.isCompleted) tache.fini.complete();
+      },
+      onError: (Object e, StackTrace st) {
+        if (!tache.fini.isCompleted) tache.fini.completeError(e, st);
+      },
+    ).whenComplete(() {
+      // Un « redémarrage » simulé a eu lieu pendant ce travail : ce travail
+      // fantôme ne doit pas toucher le drapeau de la session courante.
+      if (generation != _generationFilePaireStats) return;
+      _paireStatsEnCours = false;
+      _pomperFilePaireStats();
+    });
+  }
+
+  /// Abandonne les travaux EN ATTENTE (jamais celui en vol) et rend la main à
+  /// leurs appelants : aucun `Completer` n'est laissé sans réponse, ce qui
+  /// reproduirait les blocages de 10 minutes déjà corrigés.
+  void _abandonnerFilePaireStats() {
+    while (_filePaireStats.isNotEmpty) {
+      final _TachePaireStats tache = _filePaireStats.removeFirst();
+      if (!tache.fini.isCompleted) tache.fini.complete();
     }
-    final Future<void> suivante = chaine.then((_) => action());
-    // La chaîne ne doit jamais rejeter : on l'absorbe ici, l'erreur réelle est
-    // déjà tracée par l'appelant.
-    _chainePaireStats = suivante.catchError((Object _) {});
-    return suivante;
   }
 
   /// ★ Vrai si la dernière tentative a laissé la paire ventilation/agrégat
@@ -2990,6 +3048,39 @@ class IaMemoryService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// ★★ MANDAT 23/12 (suite) — §4.1/G6-E : LE CACHE DU GREFFON `SharedPreferences`
+  ///    MENT APRÈS UNE ÉCRITURE REFUSÉE. IL EST DONC RESYNCHRONISÉ AVANT TOUTE
+  ///    DÉCISION DE COHÉRENCE PRISE SUR UNE RELECTURE.
+  ///
+  ///    DÉFAUT MESURÉ (témoin G6-E, instrumentation temporaire) :
+  ///    `prefs.setString` / `setStringList` écrivent D'ABORD dans
+  ///    `_preferenceCache` puis retournent le booléen du magasin
+  ///    (`shared_preferences_legacy.dart`, `_setValue`). Un échec disque
+  ///    (retour `false`) laisse donc le cache sur la valeur REFUSÉE. Dans la
+  ///    paire ventilation/agrégat, le refus de l'agrégat suivi d'une
+  ///    compensation réussie produisait :
+  ///      · stockage réel : ventilation = valeur d'AVANT (cohérente), agrégat = ancien ;
+  ///      · cache du greffon : ventilation = valeur refusée, agrégat = valeur refusée.
+  ///    C'était le CACHE — et non le disque — qui faisait foi à la relecture
+  ///    (`G6-E` : ventilation disque 55.0, agrégat disque 4.0, mais cache
+  ///    ventilation 4.0 et agrégat 55.0 ⇒ l'agrégat périmé 4.0 « gagnait » et
+  ///    une ramification de réparation réécrivait 4.0 en croyant réparer).
+  ///
+  ///    `reload()` relit `getAll()` du magasin et remplace intégralement le
+  ///    cache. Aucune formule, aucune valeur, aucun seuil n'est touché : c'est
+  ///    la même lecture du stockage, sans l'écart introduit par le cache.
+  Future<void> _resynchroniserCachePrefs(SharedPreferences prefs) async {
+    try {
+      await prefs.reload();
+    } catch (e) {
+      // Un magasin sans `getAll` exploitable ne doit pas empêcher le
+      // chargement : l'échec est tracé, le comportement reste celui d'avant.
+      if (kDebugMode) {
+        debugPrint('[IaMemory] ⚠️ resynchronisation du cache prefs impossible : $e');
+      }
+    }
+  }
+
   Future<void> _load() async {
     // ★ B5c-P3 : pendant un reset complet, AUCUN chargement ne démarre.
     //   Le disque est en cours d'effacement : lire maintenant repeuplerait la
@@ -3217,6 +3308,13 @@ class IaMemoryService extends ChangeNotifier {
               json.decode(s) as Map<String, dynamic>));
         } catch (_) {}
       }
+
+      // ★★ MANDAT 23/12 (suite) — §4.1/G6-E : le cache du greffon est
+      //   resynchronisé sur le STOCKAGE RÉEL avant la lecture de l'agrégat et
+      //   de la ventilation. Sans cela, une écriture refusée puis compensée
+      //   laisse le cache inversé et l'agrégat PÉRIMÉ reprend la priorité sur
+      //   une ventilation valide (défaut mesuré, témoin G6-E).
+      await _resynchroniserCachePrefs(prefs);
 
       // ★ Chargement des stats par type de pari
       final stRaw = prefs.getStringList(_statsTypesKey) ?? [];
@@ -3875,14 +3973,26 @@ class IaMemoryService extends ChangeNotifier {
         final List<String> agregatAecrire = _statsTypes.values
             .map((s) => json.encode(s.toJson()))
             .toList();
-        // Valeur de la ventilation AVANT cette écriture (`null` = clé absente).
-        // Lue ici, avant toute écriture : le cache du plugin garde la nouvelle
-        // valeur même quand le disque la refuse, une lecture après coup ne
-        // permettrait donc pas de revenir en arrière.
-        final String? ventilationAvant =
-            aVentilation ? prefs.getString(_statsTypesSourcesKey) : null;
 
         await _executerDansPaireStats(() async {
+          // ★ MANDAT 23/12 (suite) — §4.1 : LA VALEUR DE RETOUR ARRIÈRE EST
+          //   LUE DANS LA SECTION SÉRIALISÉE, PAS AVANT.
+          //
+          //   DÉFAUT MESURÉ (témoin IZ3) : `ventilationAvant` était capturé
+          //   AVANT `_executerDansPaireStats`. Deux écritures concurrentes
+          //   (A puis B) lisaient donc TOUTES DEUX la même valeur d'avant, et
+          //   la compensation de A réécrivait cette valeur — effaçant la
+          //   contribution que B venait de publier. La sérialisation ne
+          //   protégeait que les écritures, pas la lecture qui sert à annuler.
+          //
+          //   Le contrat est « disque = dernière paire cohérente » : la valeur
+          //   de retour arrière doit donc être celle qui est sur le disque AU
+          //   MOMENT DE CETTE ÉCRITURE, c'est-à-dire lue ici, quand plus rien
+          //   d'autre ne s'exécute. Le cache du plugin gardant la nouvelle
+          //   valeur même quand le disque la refuse, la lecture reste faite
+          //   AVANT toute écriture de cette section.
+          final String? ventilationAvant =
+              aVentilation ? prefs.getString(_statsTypesSourcesKey) : null;
           // Garde A — un reset est en cours : rien ne doit être réécrit.
           if (_resetEnCours) return;
           // Garde B — un état plus récent a déjà été appliqué : cette
@@ -3982,6 +4092,25 @@ class IaMemoryService extends ChangeNotifier {
                     'disque (détectée, signalée)');
               }
             }
+          } else {
+            // ★★ MANDAT 23/12 (suite) — G6-D : L'INDICATEUR REPRÉSENTE UNE
+            //    DIVERGENCE ACTUELLE, PAS L'HISTORIQUE DES INCIDENTS.
+            //
+            //    DÉFAUT MESURÉ (témoin G6-D) : `_paireStatsDivergente` n'était
+            //    remis à `false` QUE par un reset. Après une compensation
+            //    échouée puis une publication RÉUSSIE (ventilation ET agrégat
+            //    réécrits ensemble, paire disque démontrée cohérente), le
+            //    drapeau restait levé : `BackupService.obtenirInfos`
+            //    continuait d'annoncer « paire DIVERGENTE » à chaque ouverture
+            //    de l'écran de sauvegarde, alors qu'aucune divergence
+            //    n'existait plus.
+            //
+            //    ICI la cohérence est ÉTABLIE : la ventilation vient d'être
+            //    écrite (ou était absente) ET l'agrégat vient d'être écrit,
+            //    dans la même section sérialisée. Aucun journal historique n'est
+            //    effacé : les traces des incidents antérieurs (debugPrint,
+            //    `_agregatReconciliationEchouee`) restent intactes.
+            _paireStatsDivergente = false;
           }
         });
         // ★ Sauvegarde de la précision IA par type de pari
@@ -5811,12 +5940,15 @@ class IaMemoryService extends ChangeNotifier {
     _generationStatsAppliquee = 0;
     _paireStatsDivergente = false;
     _agregatReconciliationEchouee = false;
-    // ★ MANDAT 23/12 (suite) — comme un vrai redémarrage : la chaîne de
-    //   sérialisation est un état de PROCESSUS. On la remet à « aucune
-    //   chaîne » ; elle sera créée paresseusement, dans la zone de la première
-    //   opération (voir `_executerDansPaireStats`).
-    _chainePaireStats = null;
-    _zoneChainePaireStats = null;
+    // ★ MANDAT 23/12 (suite) — comme un vrai redémarrage : la file de
+    //   sérialisation est un état de PROCESSUS. Les travaux EN ATTENTE sont
+    //   abandonnés en libérant leurs appelants (sinon leurs `Completer`
+    //   resteraient sans réponse — exactement le blocage de 10 minutes déjà
+    //   corrigé), le travail EN VOL n'est pas touché, et la génération est
+    //   incrémentée pour qu'il ne rouvre pas la file de la session suivante.
+    _abandonnerFilePaireStats();
+    _paireStatsEnCours = false;
+    _generationFilePaireStats++;
   }
 
   /// Clé d'identité d'une observation V6. Deux pronostics de même course ET
@@ -7927,6 +8059,13 @@ class IaMemoryService extends ChangeNotifier {
         //   sa propre sauvegarde écrira la paire ; écrire ici l'écraserait.
         if (generationAuDepart != _generationStatsAppliquee) return;
         final bool ecrit = await p.setStringList(_statsTypesKey, agregatRepare);
+        if (ecrit) {
+          // ★★ MANDAT 23/12 (suite) — G6-D : la réparation a RÉUSSI ; l'agrégat
+          //    disque est désormais exactement la reconstruction depuis la
+          //    ventilation valide — la cohérence est ÉTABLIE, l'indicateur de
+          //    divergence (état COURANT) retombe.
+          _paireStatsDivergente = false;
+        }
         if (!ecrit) {
           _agregatReconciliationEchouee = true;
           // La SOURCE VALIDE est conservée (la ventilation reste autoritaire
@@ -10802,4 +10941,18 @@ class _EntreeStatType {
     required this.gainNet,
     this.cleIdentite,
   });
+}
+
+/// ★ MANDAT 23/12 (suite) — §4.1 : une tâche de la file de sérialisation de la
+/// paire ventilation/agrégat.
+///
+/// Porte l'action et le `Completer` rendu à son appelant. Le `Completer` est
+/// complété par le pompage : en valeur si l'action aboutit, EN ERREUR si elle
+/// lève — c'est le contrat de propagation d'origine (celui de
+/// `chain.then((_) => action())`), qui n'est donc pas affaibli.
+class _TachePaireStats {
+  final Future<void> Function() action;
+  final Completer<void> fini;
+
+  _TachePaireStats(this.action, this.fini);
 }

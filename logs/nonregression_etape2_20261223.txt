@@ -1,0 +1,9 @@
+=== NON-REGRESSION etape 2 — 2026-12-23T20:48:21+00:00 ===
+IZ1-IZ4: 4/4 PASS
+cycle_vie+paire_atomique: 14/14 PASS
+ventilation_persistante+garantiesG6+reconciliation: 27/27 PASS
+l2_1+l2_2+l2_4_1 (6 debloques): 36/36 PASS
+financiers mandat F1-F10/I1-I4: 24/24 PASS
+f1..f6+b1t12+c3: 91/91 PASS
+suite mandat2312 complete: 104/104 PASS
+voisins persistance/reset/fifo-elo: 57/57 PASS

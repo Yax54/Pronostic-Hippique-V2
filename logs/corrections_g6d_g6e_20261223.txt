@@ -1,0 +1,45 @@
+=== CORRECTION G6-D / G6-E — 2026-12-23 ===
+
+[DÉFAUT MESURÉ G6-E] Instrumentation temporaire de _load() (sondes SNDE00..SNDE10,
+retirées ensuite). Séquence relevée :
+  SNDE01 AGREGAT LU  lignes=1 -> {"gn":55.0}        (cache)
+  SNDE02 VENTILATION BRUTE = {"gn":4.0}             (cache)
+  SNDE03 VENTILATION RELUE=true sources=[profil]
+  SNDE05 APRES _recalculer -> gn=4.0
+  SNDE08 ECRITURE AGREGAT (reconciliation) gn=4.0
+  disque réel : ventilation 55.0 / agrégat 4.0
+=> LA CAUSE EST LE CACHE DU GREFFON, PAS LE DISQUE :
+   shared_preferences_legacy.dart _setValue écrit dans _preferenceCache AVANT
+   l'appel au magasin ; un refus disque laisse le cache sur la valeur REFUSÉE.
+   Après « agrégat refusé + compensation réussie » : cache ventilation=4.0,
+   cache agrégat=55.0 — inversé par rapport au stockage réel. L'agrégat périmé
+   4.0 « gagnait » à la relecture.
+[CAUSE PROUVÉE] shared_preferences_legacy.dart lignes 150-200 : _setValue écrit
+   d'abord _preferenceCache puis retourne _store.setValue (booléen ignoré par le cache).
+   reload() (legacy l.227) relit getAll() et remplace tout le cache.
+
+[CORRECTION G6-E] IaMemoryService._resynchroniserCachePrefs(prefs) : prefs.reload()
+   appelé dans _load() AVANT la lecture de l'agrégat et de la ventilation.
+   Aucune formule/aucune valeur/aucun seuil modifié.
+
+[DÉFAUT MESURÉ G6-D] paireStatsDivergente n'était remis à false QUE par un reset
+   (lignes 2860 et 5882). Après compensation échouée + publication réussie, la paire
+   disque était cohérente (6.0 == 6.0) mais l'indicateur restait true → BackupService
+   .obtenirInfos annonçait « paire DIVERGENTE » à tort.
+[CORRECTION G6-D] remise à false UNIQUEMENT sur cohérence ÉTABLIE :
+   - _save() : branche de publication RÉUSSIE (ventilation écrite/absente ET agrégat écrit)
+   - _reconcilierAgregatDepuisLaVentilation() : après écriture réussie de l'agrégat réparé
+   Journalisation des incidents antérieurs : PRÉSERVÉE (debugPrint, _agregatReconciliationEchouee).
+
+[VALIDATION] mandat2312_g6_contre_epreuves_test.dart : G6-D..G6-I = 6/6 PASS
+  G6-D divergente true -> false après publication réussie
+  G6-E  vent 55.0 = agrégat 55.0 = RAM 55.0 après redémarrage ; divergente=false
+  G6-F  ventilation valide + agrégat absent -> agrégat reconstruit 4.0
+  G6-G  ventilation illisible + agrégat historique -> héritage légitime préservé (nj=2, gn=4.0)
+  G6-H  réparation réussie après incident + 2 rechargements idempotents (journal=[])
+  G6-I  réparation en échec (écriture ET retrait) -> indicateur reste actif
+
+[NON-REGRESSION]
+  suite mandat2312 complète (14 fichiers, témoins G6-D..G6-I inclus) : 110/110 PASS
+  débloqués + restauration + intégrité (6 fichiers)                    : 79/79  PASS
+  financiers + backup + validation manuelle (9 fichiers)               : 142/142 PASS
