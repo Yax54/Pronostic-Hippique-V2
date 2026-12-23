@@ -279,11 +279,12 @@ String _texteRendu(WidgetTester tester) =>
 bool _parcoursTermine(WidgetTester tester) =>
     _texteRendu(tester).contains('Aucune course trouvée');
 
-/// Vrai tant que l'écran porte le message d'attente d'un rattrapage.
-bool _analyseEnCours(WidgetTester tester) {
-  final List<String> textes = _textesRendus(tester);
-  return textes.any((String t) => t.contains('Rattrapage J-'));
-}
+// ★ MANDAT 23/12 — helper `_analyseEnCours` RETIRÉ : déclaré, jamais appelé
+//   (une seule occurrence dans tout le dépôt, la déclaration elle-même).
+//   `flutter analyze --no-fatal-infos` le signalait par un AVERTISSEMENT
+//   `unused_element` (l.283), hérité de `db4a50b` et déjà présent sur
+//   `origin/main`. Aucun témoin, aucune assertion n'est touché : seule une
+//   fonction morte disparaît, et l'analyse revient à 0 avertissement.
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
