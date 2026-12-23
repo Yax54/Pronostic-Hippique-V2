@@ -113,6 +113,30 @@ class IaAuditCacheService {
 
   // ── Écriture ──────────────────────────────────────────────────────────────
 
+  /// ★ MANDAT 23/12 — ÉCRITURE PAR CHAMP, JAMAIS D'EFFACEMENT PARTIEL.
+  ///
+  /// DÉFAUT MESURÉ AVANT (les quatre onglets d'audit : 19 Critères, Morts,
+  /// Corrélations, Discipline) :
+  ///   chaque onglet faisait un `read-modify-write` :
+  ///       final cacheActuel = await lireCacheCompatible(nb, identite);
+  ///       await writeCache(... auditUtiliteGlobal: cacheActuel?[..], ...)
+  ///   Or `lireCacheCompatible` rend `null` dès que l'EMPREINTE change — et
+  ///   elle change à chaque nouveau résultat officiel ou score recalculé.
+  ///   Les TROIS champs des autres onglets étaient donc réécrits à `null` :
+  ///   ouvrir « Morts » après un résultat effaçait le cache des 19 Critères,
+  ///   des Corrélations et de la Discipline. Rouvrir le premier onglet
+  ///   relançait un recalcul complet (et effaçait celui des autres, à tour de
+  ///   rôle) : le cache n'atteignait JAMAIS l'état « quatre onglets remplis »
+  ///   après une actualisation, quel que soit l'ordre d'ouverture.
+  ///
+  /// DÉSORMAIS : un onglet n'écrit QUE son propre champ. `writeCache` ne
+  /// remplace un champ que s'il reçoit une valeur non nulle ; il ne touche
+  /// jamais aux champs qu'il ne reçoit pas. L'identité (effectif + empreinte)
+  /// est réglée au niveau du DOCUMENT : si l'empreinte du cache a changé, tous
+  /// les anciens champs sont réputés périmés et remis à `null` — pour que la
+  /// lecture d'un champ d'un autre onglet ne présente jamais, comme valide, un
+  /// résultat calculé sur une cohorte différente. C'est la correction, et non
+  /// un affaiblissement : l'ancienne garde d'identité reste entière.
   Future<void> writeCache({
     required int nbPronosticsAvecResultat,
     String? empreinteCohorte,
@@ -123,13 +147,32 @@ class IaAuditCacheService {
   }) async {
     final prefs = await SharedPreferences.getInstance();
     final data = _empty();
+
+    // ── Fusion réglée par l'identité du document ───────────────────────────
+    final cacheExistant = await readCache();
+    if (empreinteCohorte != null &&
+        cacheExistant != null &&
+        cacheExistant['empreinteCohorte'] == empreinteCohorte &&
+        cacheExistant['nbPronosticsAvecResultat'] == nbPronosticsAvecResultat) {
+      for (final String champ in <String>[
+        'auditUtiliteGlobal',
+        'auditCriteresVivants',
+        'auditCorrelations',
+        'auditParDiscipline',
+      ]) {
+        if (data[champ] == null) data[champ] = cacheExistant[champ];
+      }
+    }
+    // Identité nouvelle ou absente : rien n'est repris de l'ancien document.
+
     data['updatedAt'] = DateTime.now().toIso8601String();
     data['nbPronosticsAvecResultat'] = nbPronosticsAvecResultat;
     data['empreinteCohorte'] = empreinteCohorte;
-    data['auditUtiliteGlobal'] = auditUtiliteGlobal;
-    data['auditCriteresVivants'] = auditCriteresVivants;
-    data['auditCorrelations'] = auditCorrelations;
-    data['auditParDiscipline'] = auditParDiscipline;
+    // Chaque champ n'est remplacé que par une valeur RÉELLE.
+    if (auditUtiliteGlobal != null)    data['auditUtiliteGlobal']    = auditUtiliteGlobal;
+    if (auditCriteresVivants != null)  data['auditCriteresVivants']  = auditCriteresVivants;
+    if (auditCorrelations != null)     data['auditCorrelations']     = auditCorrelations;
+    if (auditParDiscipline != null)    data['auditParDiscipline']    = auditParDiscipline;
     await prefs.setString(_key, jsonEncode(data));
   }
 
