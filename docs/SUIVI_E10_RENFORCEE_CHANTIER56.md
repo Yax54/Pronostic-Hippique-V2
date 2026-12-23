@@ -5413,3 +5413,88 @@ historique ignoré, 0 échec, 0 erreur, `done.success = true`**.
 vérifiée, empreinte consignée. **Aucun ZIP produit** (l'utilisateur télécharge
 celui de GitHub). **BLOC 3 non entamé. Agent IA indépendant non commencé.
 Aucun nouveau sous-chantier créé. Aucune nouvelle question d'arbitrage.**
+
+---
+
+## 11. Mandat unique du 23 décembre — correction 1 (BLOCS 1 et 2)
+
+`[MESURÉ]` Point de départ : `5bc4a0e`. Chaîne locale produite depuis, sans
+aucun push intermédiaire :
+
+| Commit | Objet |
+|---|---|
+| `99b22a9` | **Défaut 1d** — `_resultatsVerifies` : trois états distincts |
+| `6a1f8ec` | **Défaut 1d (témoin)** — K-5 : suivi conservé entre les deux phases |
+| `1899776` | **Défaut 1e** — témoins N-1 à N-7 |
+
+### 11.1 Défaut 1d — trois états, jamais confondus
+
+`[MESURÉ]` Avant correction, `_resultatsVerifies` recevait la clé **avant** la
+requête et ne la retirait pas quand le traitement n'était que **provisoire** :
+une arrivée provisoire consommait donc la seule chance de réinterroger la
+course dans le processus. Défaut mesuré par le témoin K-5
+(`Expected: EtatGain.perdu / Actual: <null>`).
+
+Modèle appliqué, dans `lib/services/alert_service.dart` :
+
+| État | Support | Persisté |
+|---|---|---|
+| ① **EN COURS** | `_resultatsEnCours` (RAM seule), posé avant le lancement, libéré par `whenComplete` | non |
+| ② **PROVISOIRE** | clé **absente** de `_resultatsVerifies` | non |
+| ③ **TERMINÉ** | `_resultatsVerifies.add(resultKey)` + `await _save()` | oui |
+
+`[MESURÉ]` Condition unique et stricte de pose de la marque :
+`faitOfficielEtabli && !resteIndetermine`.
+- `faitOfficielEtabli` ← `resultatOfficiel != null && !resultatOfficiel.estProvisoire`
+  (donc `arriveeDefinitive == false` n'établit rien) ;
+- `resteIndetermine` ← posé dès qu'un ticket candidat rend un verdict
+  `nonDetermine`, ou que sa capture est inexploitable.
+
+`[DÉRIVÉ]` Conservé à l'identique : délai `diffMin <= -10`, clé et format de
+`alert_resultats_verifies_v1`, plafond `take(100)`, rechargement
+`_load()` (`clear()..addAll`), les cinq sites `remove`, les protections
+`_reservations` / `_sentAlertIds` de `_addAlert`, l'écriture officielle unique
+par ticket.
+
+### 11.2 Témoin K-5 — montage corrigé, production inchangée
+
+`[MESURÉ]` La phase ① du témoin fermait le service (`_fermerAlertes()` →
+`retirerSuivi()` → `_trackedCourses.remove` puis `_save()` persistant une liste
+vide) : la phase ② ne trouvait plus **aucune** course suivie et ne sollicitait
+rien (mesuré : **1** requête `participants`, **1** requête drapeau sur le
+scénario entier). Montage corrigé : `_passer(nettoyer: false)` conserve le
+suivi entre les deux phases, et le `ZoneTurfService.viderCachePourResetComplet()`
+artificiel est **supprimé** — le drapeau `false` n'est jamais mis en cache par
+la production (seul `true` l'est, 2 min), la relecture est donc réelle.
+
+`[MESURÉ]` Après correction : phase ① `etatGain = null` ; phase ② le drapeau
+est **relu** et vaut `true` ; `etatGain = EtatGain.perdu`,
+`montantOfficielPmu = 0.0`, `gainRetenuNet = -20.0`. Un troisième passage, sur
+une course désormais terminée, ne réécrit rien.
+
+### 11.3 Témoins N-1 à N-7 (fichier `test/audit/mandat2212_c1_reprise_indetermines_test.dart`)
+
+| Témoin | Ce qui est démontré | Mesure |
+|---|---|---|
+| N-1 | ancien `nonDetermine` **sans** `ge1:` → verdict définitif écrit | `perdu`, net −20,0 |
+| N-2 | ancien `nonDetermine` **avec** `ge1:` → le marqueur n'empêche plus | `perdu`, net −20,0 |
+| N-3 | `ge1:` reste **bloquant** hors de ce cas (règle intacte) | `dejaTraite` |
+| N-4 | provisoire → redémarrage → définitif | `rienAAppliquer` puis `perdu` |
+| N-5 | échec / non-conclusion : aucun marqueur, rien n'est consommé | marqueurs absents |
+| N-6 | `alert_resultats_verifies_v1` relue telle quelle | clé historique intacte |
+| N-7 | deux cycles successifs → **une seule** notification | aucun doublon |
+
+`[MESURÉ]` **7/7 verts**. Nécessité mesurée au passage : sans
+`statutsPartants`, le moteur rend `blocJusteAbsent` et **aucune** perte n'est
+prononcée — les témoins fournissent donc les statuts officiels, et cette
+exigence du moteur est conservée telle quelle.
+
+### 11.4 Non-régression
+
+`[MESURÉ]` `flutter analyze --no-fatal-infos` : **0 erreur, 0 avertissement,
+84 informations**. Suites rejouées vertes : `mandat2212_c1_contre_epreuves`
+(7/7), `mandat2212_c1_verdict_ticket`, `f3_gains_tardifs_reprise`,
+`a0_03_gardes_structurelles`, `a0_06_p3_alert_service_fonctionnel`,
+`b0_gain_pmu_types`, `c3_garde_ecriture_financiere_globale`,
+`b1_t12_lot2c_ecriture_securisee`, `b1_t12_p1_montant_officiel`,
+`r1_persistance_isgagne`, `mandat2212_c1_reprise_indetermines` (7/7).
