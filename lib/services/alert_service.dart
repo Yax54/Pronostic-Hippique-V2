@@ -4412,6 +4412,38 @@ class AlertService extends ChangeNotifier {
                            && mesNumeros.length >= 3;
       final estCouple = (typePari == 'Couplé Gagnant' || typePari == 'Couplé Placé')
                         && mesNumeros.length >= 2;
+
+      // ═══════════════════════════════════════════════════════════════════
+      //  ★ CORRECTION 1 (mandat 22/12) — LIBELLÉ INCONNU : AUCUNE
+      //    ATTRIBUTION FINANCIÈRE.
+      //
+      //  DÉFAUT MESURÉ AVANT CORRECTION : la cascade ci-dessous se terminait
+      //  par le repli `|| mesNumeros.length <= 1`, qui attrapait N'IMPORTE
+      //  QUEL libellé. Un ticket dont le type n'est pas répertorié (« Autre »,
+      //  libellé vide, libellé corrompu) entrait donc dans le CAS 1, où
+      //  `typeReconnu` valait `false`, ce qui rendait `estGagnant` égal au
+      //  SEUL fait brut « mon cheval est le gagnant ». Un rapport Gagnant
+      //  était alors attribué à un pari dont on ignore la nature : un montant
+      //  était annoncé sur une donnée non lisible.
+      //
+      //  RÈGLE APPLIQUÉE : le repli rétrocompatible n'est autorisé QUE pour un
+      //  libellé RÉPERTORIÉ. Un libellé inconnu tombe dans la branche neutre
+      //  du CAS 5 : elle affiche l'arrivée officielle, sans aucun montant.
+      //  Aucun pourcentage, aucune cote, aucun rapport ne lui est appliqué.
+      // ═══════════════════════════════════════════════════════════════════
+      final bool typePariRepertorie = typePari == 'Simple Gagnant' ||
+          typePari == 'Simple Placé' ||
+          typePari == 'Gagnant+Placé' ||
+          typePari == 'Placé' ||
+          typePari == 'Couplé Gagnant' ||
+          typePari == 'Couplé Placé' ||
+          typePari == 'Couplé Ordre' ||
+          typePari == 'Couplé Désordre' ||
+          typePari == 'Tiercé' ||
+          typePari == 'Tiercé Ordre' ||
+          typePari == 'Tiercé Désordre' ||
+          typePari == 'Quarté+' ||
+          typePari == 'Quinté+';
       if (estCouple) {
         // ── CAS Couplé Gagnant : les 2 chevaux dans le top 2 ──────────────
         // ── CAS Couplé Placé   : les 2 chevaux dans le top 3 ──────────────
@@ -4428,8 +4460,13 @@ class AlertService extends ChangeNotifier {
             gainNet = mise * divC - mise;
             titre = '🏆 COUPLÉ ${typePari == "Couplé Gagnant" ? "GAGNANT" : "PLACÉ"} — +${fmtEuros(gainNet)} €';
           } else {
-            gainNet = mise * (typePari == 'Couplé Gagnant' ? 8.0 : 4.0);
-            titre = '🏆 COUPLÉ GAGNÉ — vérifiez PMU';
+            // ★ CORRECTION 1 (mandat 22/12) — AUCUNE ESTIMATION FINANCIÈRE.
+            //   Ici se trouvait `gainNet = mise * (Couplé Gagnant ? 8.0 : 4.0)` :
+            //   un DIVIDENDE INVENTÉ (×8 / ×4) employé comme gain réalisé.
+            //   Aucun rapport n'était publié, donc aucun montant n'est
+            //   démontrable : le texte le dit et ne chiffre rien.
+            gainNet = 0;
+            titre = '🏆 COUPLÉ GAGNÉ — montant non établi';
           }
           alertType = AlertType.resultatsGagnant;
           messageResultat =
@@ -4452,8 +4489,13 @@ class AlertService extends ChangeNotifier {
               'Arrivée : $arriveeStr\n'
               'Mise perdue : ${fmtEuros(mise)} €';
         }
-      } else if (!estPariMulti && (typePari == 'Simple Gagnant' || typePari == 'Gagnant+Placé' ||
-          typePari == 'Simple Placé' || typePari == 'Placé' || mesNumeros.length <= 1)) {
+      } else if (typePariRepertorie &&
+          !estPariMulti &&
+          (typePari == 'Simple Gagnant' ||
+              typePari == 'Gagnant+Placé' ||
+              typePari == 'Simple Placé' ||
+              typePari == 'Placé' ||
+              mesNumeros.length <= 1)) {
         final estGagnantBrut = monNumero == numGagnant;
         // Placé = dans les placesOfficielles PMU OU dans les 3 premiers de l'arrivée officielle
         final monNumeroInt = int.tryParse(monNumero ?? '');
@@ -4498,16 +4540,35 @@ class AlertService extends ChangeNotifier {
         final estPlace = (typeReconnu ? jouePlace : true) && estPlaceBrut;
 
         if (estGagnant) {
-          final cote = coteGagnant ?? tc.cote;
-          gainNet = mise * cote - mise;
-          titre = '🏆 GAGNÉ — +${fmtEuros(gainNet)} €';
+          // ★ CORRECTION 1 (mandat 22/12) — LE MONTANT VIENT DU RAPPORT
+          //   OFFICIEL, JAMAIS D'UNE COTE ESTIMÉE.
+          //   DÉFAUT MESURÉ AVANT CORRECTION : `final cote = coteGagnant ??
+          //   tc.cote;` — quand l'API n'avait pas publié de rapport Gagnant,
+          //   la COTE SAISIE PAR L'UTILISATEUR au moment du pari devenait le
+          //   dividende, et `mise * cote - mise` était annoncé comme un gain
+          //   RÉALISÉ. Une cote d'estimation n'est pas un dividende.
+          //   Désormais : rapport publié → montant démontré (tel quel) ;
+          //   rapport absent → aucun montant, et le texte le dit.
+          final cote = coteGagnant;
+          if (cote != null) {
+            gainNet = mise * cote - mise;
+            titre = '🏆 GAGNÉ — +${fmtEuros(gainNet)} €';
+            messageResultat =
+                '🎉 ${tc.nomCheval ?? "Votre cheval"} (N°$monNumero) a GAGNÉ !\n'
+                '${tc.nomCourse} — ${tc.hippodrome}\n'
+                'Cote officielle : ×${cote.toStringAsFixed(2)}\n'
+                'Mise : ${fmtEuros(mise)} € → Retour : ${fmtEuros(mise * cote)} € (gain net : +${fmtEuros(gainNet)} €)\n'
+                'Arrivée : $arriveeStr';
+          } else {
+            gainNet = 0;
+            titre = '🏆 GAGNÉ — montant non établi';
+            messageResultat =
+                '🎉 ${tc.nomCheval ?? "Votre cheval"} (N°$monNumero) a GAGNÉ !\n'
+                '${tc.nomCourse} — ${tc.hippodrome}\n'
+                'Rapport Gagnant non publié : aucun montant n\'est établi.\n'
+                'Arrivée : $arriveeStr';
+          }
           alertType = AlertType.resultatsGagnant;
-          messageResultat =
-              '🎉 ${tc.nomCheval ?? "Votre cheval"} (N°$monNumero) a GAGNÉ !\n'
-              '${tc.nomCourse} — ${tc.hippodrome}\n'
-              'Cote officielle : ×${cote.toStringAsFixed(2)}\n'
-              'Mise : ${fmtEuros(mise)} € → Retour : ${fmtEuros(mise * cote)} € (gain net : +${fmtEuros(gainNet)} €)\n'
-              'Arrivée : $arriveeStr';
         } else if (estPlace && typePari == 'Gagnant+Placé') {
           // Cote Placé réelle PMU disponible ?
           final cpReel = cotePlace;
@@ -4574,11 +4635,15 @@ class AlertService extends ChangeNotifier {
           // Dividende officiel disponible → gain exact, sinon estimation
           final divT = dividendeTierce;
           if (divT != null) {
-            gainNet = mise * divT;
+            // ★ CORRECTION 1 (mandat 22/12) — BRUT ≠ NET.
+            //   `gainNet = mise * divT` écrivait le RETOUR BRUT sous le nom
+            //   « gain net » : la mise n'était pas retranchée. La mise est
+            //   désormais retranchée, comme pour tous les autres paris.
+            gainNet = mise * divT - mise;
             titre = '🏆 TIERCÉ ORDRE — +${fmtEuros(gainNet)} €';
           } else {
             gainNet = 0;
-            titre = '🏆 TIERCÉ ORDRE GAGNÉ — vérifiez PMU';
+            titre = '🏆 TIERCÉ ORDRE GAGNÉ — montant non établi';
           }
           alertType = AlertType.resultatsGagnant;
           messageResultat =
@@ -4591,23 +4656,22 @@ class AlertService extends ChangeNotifier {
           // Priorité : dividende désordre réel PMU
           // Fallback : ~40% du dividende ordre (règle PMU approximative)
           final divTD = dividendeTierceDesordre;
-          final divTO = dividendeTierce;
           if (divTD != null) {
             gainNet = mise * divTD - mise;
             titre = '🥇 TIERCÉ DÉSORDRE — +${fmtEuros(gainNet)} €';
-          } else if (divTO != null) {
-            gainNet = mise * divTO * 0.4 - mise;
-            titre = '🥇 TIERCÉ DÉSORDRE — ~+${fmtEuros(gainNet)} €';
           } else {
+            // ★ CORRECTION 1 (mandat 22/12) — SUPPRESSION DE L'ESTIMATION
+            //   `mise * divTO * 0.4 - mise` (« ~40 % du dividende ordre »).
+            //   Ce n'était pas un rapport PMU : c'était un pourcentage inventé,
+            //   affiché comme un gain. Aucun rapport désordre publié ⇒ aucun
+            //   montant. Le dividende ORDRE n'est jamais recyclé en désordre.
             gainNet = 0;
-            titre = '🥇 TIERCÉ DÉSORDRE GAGNÉ — vérifiez PMU';
+            titre = '🥇 TIERCÉ DÉSORDRE GAGNÉ — montant non établi';
           }
           alertType = AlertType.resultatsGagnant;
           final gainStr = divTD != null
               ? 'Gain : +${fmtEuros(gainNet)} €'
-              : divTO != null
-                  ? 'Gain estimé : ~+${fmtEuros(gainNet)} € (vérifiez sur PMU.fr)'
-                  : 'Vérifiez le dividende exact sur PMU.fr';
+              : 'Rapport Désordre non publié : aucun montant n\'est établi.';
           messageResultat =
               '🎉 TIERCÉ DANS LE DÉSORDRE GAGNÉ !\n'
               '${tc.nomCourse} — ${tc.hippodrome}\n'
@@ -4644,11 +4708,12 @@ class AlertService extends ChangeNotifier {
         if (estQuarteOrdre) {
           final divQ = dividendeQuarte;
           if (divQ != null) {
-            gainNet = mise * divQ;
+            // ★ CORRECTION 1 (mandat 22/12) — BRUT ≠ NET (voir Tiercé ORDRE).
+            gainNet = mise * divQ - mise;
             titre = '🏆 QUARTÉ ORDRE — +${fmtEuros(gainNet)} €';
           } else {
             gainNet = 0;
-            titre = '🏆 QUARTÉ ORDRE GAGNÉ — vérifiez PMU';
+            titre = '🏆 QUARTÉ ORDRE GAGNÉ — montant non établi';
           }
           alertType = AlertType.resultatsGagnant;
           messageResultat =
@@ -4659,23 +4724,19 @@ class AlertService extends ChangeNotifier {
               'Mise : ${fmtEuros(mise)} € → Gain : +${fmtEuros(gainNet)} €';
         } else if (estQuarteDesordre) {
           final divQD = dividendeQuarteDesordre;
-          final divQO = dividendeQuarte;
           if (divQD != null) {
             gainNet = mise * divQD - mise;
             titre = '🥇 QUARTÉ DÉSORDRE — +${fmtEuros(gainNet)} €';
-          } else if (divQO != null) {
-            gainNet = mise * divQO * 0.12 - mise; // ~12% du dividende ordre PMU
-            titre = '🥇 QUARTÉ DÉSORDRE — ~+${fmtEuros(gainNet)} €';
           } else {
+            // ★ CORRECTION 1 (mandat 22/12) — SUPPRESSION DE L'ESTIMATION
+            //   `mise * divQO * 0.12 - mise` (« ~12 % du dividende ordre »).
             gainNet = 0;
-            titre = '🥇 QUARTÉ DÉSORDRE GAGNÉ — vérifiez PMU';
+            titre = '🥇 QUARTÉ DÉSORDRE GAGNÉ — montant non établi';
           }
           alertType = AlertType.resultatsGagnant;
           final gainStr = divQD != null
               ? 'Gain : +${fmtEuros(gainNet)} €'
-              : divQO != null
-                  ? 'Gain estimé : ~+${fmtEuros(gainNet)} € (vérifiez sur PMU.fr)'
-                  : 'Vérifiez le dividende exact sur PMU.fr';
+              : 'Rapport Désordre non publié : aucun montant n\'est établi.';
           messageResultat =
               '🎉 QUARTÉ DANS LE DÉSORDRE GAGNÉ !\n'
               '${tc.nomCourse} — ${tc.hippodrome}\n'
@@ -4703,11 +4764,12 @@ class AlertService extends ChangeNotifier {
         if (estQuinteOrdre) {
           final divQn = dividendeQuinte;
           if (divQn != null) {
-            gainNet = mise * divQn;
+            // ★ CORRECTION 1 (mandat 22/12) — BRUT ≠ NET (voir Tiercé ORDRE).
+            gainNet = mise * divQn - mise;
             titre = '🏆 QUINTÉ ORDRE — +${fmtEuros(gainNet)} €';
           } else {
             gainNet = 0;
-            titre = '🏆 QUINTÉ ORDRE GAGNÉ — vérifiez PMU';
+            titre = '🏆 QUINTÉ ORDRE GAGNÉ — montant non établi';
           }
           alertType = AlertType.resultatsGagnant;
           messageResultat =
@@ -4718,23 +4780,19 @@ class AlertService extends ChangeNotifier {
               'Mise : ${fmtEuros(mise)} € → Gain : +${fmtEuros(gainNet)} €';
         } else if (estQuinteDesordre) {
           final divQnD = dividendeQuinteDesordre;
-          final divQnO = dividendeQuinte;
           if (divQnD != null) {
             gainNet = mise * divQnD - mise;
             titre = '🥇 QUINTÉ DÉSORDRE — +${fmtEuros(gainNet)} €';
-          } else if (divQnO != null) {
-            gainNet = mise * divQnO * 0.06 - mise; // ~6% du dividende ordre PMU
-            titre = '🥇 QUINTÉ DÉSORDRE — ~+${fmtEuros(gainNet)} €';
           } else {
+            // ★ CORRECTION 1 (mandat 22/12) — SUPPRESSION DE L'ESTIMATION
+            //   `mise * divQnO * 0.06 - mise` (« ~6 % du dividende ordre »).
             gainNet = 0;
-            titre = '🥇 QUINTÉ+ DÉSORDRE GAGNÉ — vérifiez PMU';
+            titre = '🥇 QUINTÉ+ DÉSORDRE GAGNÉ — montant non établi';
           }
           alertType = AlertType.resultatsGagnant;
           final gainStr = divQnD != null
               ? 'Gain : +${fmtEuros(gainNet)} €'
-              : divQnO != null
-                  ? 'Gain estimé : ~+${fmtEuros(gainNet)} € (vérifiez sur PMU.fr)'
-                  : 'Vérifiez le dividende exact sur PMU.fr';
+              : 'Rapport Désordre non publié : aucun montant n\'est établi.';
           messageResultat =
               '🎉 QUINTÉ+ DANS LE DÉSORDRE GAGNÉ !\n'
               '${tc.nomCourse} — ${tc.hippodrome}\n'
@@ -4778,11 +4836,15 @@ class AlertService extends ChangeNotifier {
 
       // ── CAS 5 : Pas de numéros enregistrés → résultat brut ──────────────
       } else {
+        // Branche NEUTRE. Elle reçoit désormais aussi les libellés inconnus
+        // (★ CORRECTION 1) : aucun montant, aucun rapport, aucune perte
+        // annoncée — seulement le fait sportif.
         titre = '📋 Résultat : ${tc.nomCourse}';
         alertType = AlertType.courseEnCours;
         messageResultat =
             'Arrivée officielle : $arriveeStr\n'
-            '${tc.hippodrome}';
+            '${tc.hippodrome}'
+            '${typePariRepertorie ? '' : "\nType de pari non répertorié (« $typePari ») : aucun montant n'est établi."}';
       }
 
       // ★ v3.0 : Notification enrichie avec arrivée + gain calculé
