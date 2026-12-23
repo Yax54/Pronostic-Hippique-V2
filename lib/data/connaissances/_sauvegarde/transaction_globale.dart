@@ -121,25 +121,34 @@ class MagasinPrefs {
   ///
   /// Lève si le type est inconnu : mieux vaut un échec visible qu'une écriture
   /// dans le mauvais type, qui ne se manifesterait que bien plus tard.
-  Future<void> ecrire(
+  ///
+  /// ★★ RENDU `bool` — DÉFAUT MESURÉ (témoin TG67) :
+  ///    `SharedPreferences.setString` et consorts RETOURNENT un booléen
+  ///    (`false` = le magasin a REFUSÉ, sans lever). Cette méthode ne rendait
+  ///    rien (`Future<void>`) : le booléen était donc JETÉ. Un retour arrière
+  ///    dont une écriture était refusée laissait la clé à sa valeur modifiée
+  ///    tout en annonçant `reussie: true` — un FAUX SUCCÈS, exactement ce que
+  ///    ARB-39 et ARB-43 interdisent.
+  ///    Le booléen est désormais PROPAGÉ ; l'appelant décide (ici : échec).
+  Future<bool> ecrire(
     SharedPreferences prefs,
     String cle,
     ValeurPref valeur,
   ) async {
     switch (valeur.type) {
       case 'StringList':
-        await prefs.setStringList(
+        return prefs.setStringList(
           cle,
           <String>[for (final e in (valeur.valeur as List)) '$e'],
         );
       case 'String':
-        await prefs.setString((cle), valeur.valeur as String);
+        return prefs.setString(cle, valeur.valeur as String);
       case 'int':
-        await prefs.setInt(cle, (valeur.valeur as num).toInt());
+        return prefs.setInt(cle, (valeur.valeur as num).toInt());
       case 'double':
-        await prefs.setDouble(cle, (valeur.valeur as num).toDouble());
+        return prefs.setDouble(cle, (valeur.valeur as num).toDouble());
       case 'bool':
-        await prefs.setBool(cle, valeur.valeur as bool);
+        return prefs.setBool(cle, valeur.valeur as bool);
       default:
         throw ArgumentError('type SharedPreferences inconnu : ${valeur.type}');
     }
@@ -650,7 +659,14 @@ class TransactionGlobale {
         for (final e in blocPrefs.entries) {
           final valeur = ValeurPref.fromJson(e.value);
           if (valeur == null) continue;
-          await _magasin.ecrire(prefs, '${e.key}', valeur);
+          // ★★ TG67 : un refus du magasin (booléen faux, sans exception) doit
+          //    faire ÉCHOUER le retour arrière — sinon l'état annoncé restauré
+          //    diffère de l'état réel et le succès est un mensonge.
+          final bool ecrite = await _magasin.ecrire(prefs, '${e.key}', valeur);
+          if (!ecrite) {
+            throw StateError(
+                'retour arrière : écriture refusée pour la clé ${e.key}');
+          }
           prefsEcrites++;
         }
 
@@ -663,7 +679,13 @@ class TransactionGlobale {
           // n'existaient pas dans l'instantané parce qu'ils sont exclus par
           // conception, pas parce qu'ils ont été créés depuis.
           if (_estCleVolatile(cle)) continue;
-          await prefs.remove(cle);
+          // ★★ TG67 : même règle pour la suppression — un refus rend le
+          //    retour arrière mensonger.
+          final bool retiree = await prefs.remove(cle);
+          if (!retiree) {
+            throw StateError(
+                'retour arrière : suppression refusée pour la clé $cle');
+          }
           prefsSupprimees++;
         }
       }

@@ -1181,7 +1181,19 @@ class Restaurateur {
             messages.add('clé ${e.key} ignorée : type non reconnu');
             continue;
           }
-          await magasin.ecrire(prefs, '${e.key}', valeur);
+          final bool ecrite = await magasin.ecrire(prefs, '${e.key}', valeur);
+          if (!ecrite) {
+            // ★★ DÉFAUT MESURÉ (témoin TG67) : `MagasinPrefs.ecrire` rendait
+            //    `void` et le booléen de `SharedPreferences.setXxx` était JETÉ.
+            //    Un refus du magasin laissait donc la clé à son ancienne
+            //    valeur tout en poursuivant la restauration et en annonçant
+            //    `reussie: true` — un FAUX SUCCÈS.
+            //    Ici le refus interrompt la restauration : le `catch` plus bas
+            //    déclenche le retour arrière complet depuis l'instantané.
+            throw StateError(
+                'écriture refusée pour la clé ${e.key} : restauration '
+                'interrompue après $prefsEcrites clé(s) prefs écrite(s)');
+          }
           prefsEcrites++;
         }
       } else {
