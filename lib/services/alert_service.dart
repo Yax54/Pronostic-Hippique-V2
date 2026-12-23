@@ -57,6 +57,18 @@ import 'notif_file_v2.dart';
 //   depuis `elo_service.dart`, donc aucun accès aux ratings ni aux formules.
 import 'surveillance_elo_criteres.dart';
 import 'surveillance_elo_service.dart';
+// ★ CORRECTION 1 (mandat 22/12) — chaîne OFFICIELLE de résolution financière.
+//   Aucun second moteur : on réutilise la récupération officielle déjà
+//   existante (`obtenirResultatOfficiel`), l'identité de course du dépôt
+//   (`IdentiteCoursePmu`) et l'écriture sécurisée du fournisseur
+//   (`appliquerVerdictGainPredictionSecurise`). Aucune formule recopiée ici.
+import 'branchement_verdict_course.dart'
+    show construireResultatOfficiel, dateCourseDepuisDateStr;
+import 'chaine_financiere_officielle.dart'
+    show obtenirResultatOfficiel, RecuperationOfficielle;
+import 'resolution_gain_ticket_pmu.dart' show ResultatOfficielCourse;
+import 'pmu_api_service.dart' show PmuApiService;
+import 'resultat_officiel_repository.dart' show IdentiteCoursePmu;
 
 /// ═══════════════════════════════════════════════════════════════════════════
 /// AlertService — Gestion complète des alertes Pronostic Hippique v3.0 (Lot 2)
@@ -4099,6 +4111,19 @@ class AlertService extends ChangeNotifier {
   }
 
   /// Interroge l'API PMU pour récupérer le résultat officiel de la course
+  /// Jour civil d'une `dateStr` de pari, ou `null` si elle est inexploitable.
+  ///
+  /// ★ CORRECTION 1 — l'identité d'une course comprend sa DATE. Le lecteur
+  ///   commun `dateCourseDepuisDateStr` (branchement_verdict_course.dart)
+  ///   accepte les deux formats déjà écrits sur disque — ISO `AAAA-MM-JJ` et
+  ///   `JJMMAAAA` — avec validité calendaire stricte. Aucune date n'est
+  ///   devinée, aucune n'est remplacée par « aujourd'hui ».
+  DateTime? _jourCivilDeDateStr(String? dateStr) {
+    final d = dateCourseDepuisDateStr(dateStr);
+    if (d == null) return null;
+    return DateTime(d.year, d.month, d.day);
+  }
+
   Future<void> _fetchResultatAuto(TrackedCourse tc, String resultKey) async {
     try {
       // Formater la date au format PMU : JJMMAAAA
@@ -4797,42 +4822,160 @@ class AlertService extends ChangeNotifier {
         ));
       }
 
-      // ★ Bug fix #3 : Mettre à jour isCorrect dans PmuProvider → Profil cohérent
-      // On cherche la UserPrediction correspondante par numéros de réunion/course
+      // ═══════════════════════════════════════════════════════════════════
+      // ★ CORRECTION 1 (mandat 22/12) — RÉSOLUTION OFFICIELLE PAR TICKET.
+      //
+      // ── DÉFAUTS MESURÉS AVANT CORRECTION (témoin mandat2212_c1) ───────
+      //   • la boucle propageait le booléen du TYPE D'ALERTE et le montant
+      //     calculé POUR LE SUIVI à TOUTES les prédictions de la course ;
+      //   • le filtre ne vérifiait que `numReunion` / `numCourse` et
+      //     `isCorrect == null` : ni la DATE, ni le cheval, ni la combinaison,
+      //     ni la mise du destinataire n'étaient contrôlés — l'ordre d'arrivée
+      //     des réponses changeait donc le résultat ;
+      //   • `validatePrediction` possède son propre repli sur la cote
+      //     (`(old.cote × mise) − mise`), qui transformait une absence de
+      //     rapport en gain réalisé.
+      //
+      // ── LA RÈGLE APPLIQUÉE ICI ─────────────────────────────────────────
+      //   ① Le FAIT SPORTIF et le TEXTE DE L'ALERTE (calculés plus haut)
+      //      n'écrivent AUCUNE valeur financière : une notification n'est
+      //      jamais une preuve comptable.
+      //   ② La seule source du résultat financier est la chaîne OFFICIELLE
+      //      `obtenirResultatOfficiel()` : elle rend un `ResultatOfficielCourse`
+      //      portant l'arrivée groupée, le drapeau `arriveeDefinitive` et les
+      //      rapports ; elle sert d'abord le STOCKAGE (aucun réseau), et ne
+      //      fait qu'UNE tentative réseau ensuite.
+      //   ③ Chaque ticket est résolu SÉPARÉMENT par le moteur officiel, via
+      //      `appliquerVerdictGainPredictionSecurise` : celui-ci relit l'état
+      //      frais, construit SON ticket avec SES numéros, SON ordre, SA
+      //      variante et SA mise, applique `resoudreGainTicketDepuisDonnees`
+      //      puis la politique d'écriture B-4.3. Aucun montant n'est transmis
+      //      d'un ticket à un autre, aucun `firstWhere`, aucune propagation.
+      //   ④ Aucune écriture si la chaîne n'a rien rendu : une information
+      //      provisoire ou incomplète ne doit JAMAIS provoquer une écriture
+      //      prématurée — `ticketsARattraper()` écarte les tickets dont
+      //      `etatGain != null`, le rattrapage ultérieur les reprendra.
+      //   ⑤ `arriveeDefinitive == null` ne produit AUCUNE perte : le moteur
+      //      exige `arriveeDefinitive == true` pour prononcer une perte
+      //      (`_blocEstDemontreComplet`), mais accepte un GAIN démontré par un
+      //      rapport publié.
+      //   ⑥ La garde A-0 est conservée : un Gagnant+Placé ne reçoit AUCUNE
+      //      écriture depuis cette voie simplifiée (deux composantes, deux
+      //      mises : il est résolu par la chaîne B-4.5).
+      // ═══════════════════════════════════════════════════════════════════
       if (_pmuProvider != null) {
-        final estGagne = alertType == AlertType.resultatsGagnant;
-        final matched = _pmuProvider!.predictions.where((p) =>
-          p.numReunion == tc.numReunion &&
-          p.numCourse == tc.numCourse &&
-          p.isCorrect == null  // seulement si pas encore validé
-        ).toList();
-        for (final pred in matched) {
-          // ★ LOT A-0 (protection P3) : Gagnant+Placé = 2 composantes.
-          //   `gainNet` provient du bloc l.2348-2419, qui calcule le G+P avec
-          //   une cote Placé lue sur le MAUVAIS cheval (`cotePlace` vient de
-          //   `rList.first` l.2133, alors que l'ordre de `E_SIMPLE_PLACE`
-          //   n'est pas le classement officiel — `arrivee_pmu_ordonnee.dart`).
-          //   On n'écrit donc RIEN : `isCorrect`/`gainRealise` restent null.
-          //   Le RÉSULTAT SPORTIF est conservé : l'arrivée est déjà enregistrée
-          //   dans la mémoire IA plus bas (l.2719, hors de cette boucle), et
-          //   les notifications d'arrivée (l.2649+) ne dépendent pas d'ici.
-          if (estTypeGagnantPlace(pred.typePari)) continue; // A-0
-          final misePred = pred.montantMise > 0
-              ? pred.montantMise
-              : (tc.miseEngagee ?? pred.montantMise);
-          // Passer le gainNet réel calculé depuis les dividendes PMU
-          // → profil et stats en temps réel avec les vrais montants
-          final gainReel = gainNet != 0.0
-              ? gainNet
-              : (estGagne && misePred > 0 && pred.cote > 1
-                  ? pred.cote * misePred - misePred
-                  : (!estGagne && misePred > 0 ? -misePred : null));
-          _pmuProvider!.validatePrediction(
-            pred.id,
-            isCorrect: estGagne,
-            montantMise: misePred,
-            gainRealise: gainReel,
+        final identiteCourse = IdentiteCoursePmu.construire(
+          date: tc.heureDepart,
+          numReunion: tc.numReunion,
+          numCourse: tc.numCourse,
+        );
+        ResultatOfficielCourse? resultatOfficiel;
+        if (identiteCourse != null) {
+          final RecuperationOfficielle recup = await obtenirResultatOfficiel(
+            identite: identiteCourse,
+            autoriserReseau: true,
           );
+          resultatOfficiel = recup.resultat;
+          if (kDebugMode) {
+            debugPrint('[AlertService] résultat officiel '
+                '${identiteCourse.courseKey} : '
+                '${recup.estDisponible ? "disponible" : recup.cause?.name}');
+          }
+        }
+
+        // ── REPLI : preuves DÉJÀ EN MAIN, aucune requête supplémentaire ────
+        // La chaîne officielle n'a rien rendu (course absente du dépôt et
+        // endpoint par course muet, par exemple). Les rapports définitifs
+        // viennent d'être lus pour CETTE course, et l'arrivée groupée vient
+        // d'être décidée par `deciderArriveeOfficielle` (L0 prioritaire, repli
+        // PMU ordonné). On construit donc le résultat officiel à partir de ces
+        // deux faits, SANS nouvelle acquisition.
+        //
+        // ⚠️ `arriveeDefinitive` reste `null` ici : l'API est muette par cette
+        //    voie, et ce silence n'est JAMAIS traduit en « définitif ». Le
+        //    moteur prononcera donc ses motifs fermés au lieu d'une perte : un
+        //    GAIN reste démontrable par le RAPPORT PUBLIÉ, une PERTE exige
+        //    `arriveeDefinitive == true`.
+        if (resultatOfficiel == null && decision.groupes.isNotEmpty) {
+          final rapportsDecodes =
+              PmuApiService.decoderRapportsDefinitifsPublic(jsonEncode(rapports));
+          if (rapportsDecodes.isNotEmpty) {
+            resultatOfficiel = construireResultatOfficiel(
+              arriveeGroupes: decision.groupes,
+              arriveeDefinitive: null,
+              rapports: rapportsDecodes,
+            );
+          }
+        }
+
+        if (resultatOfficiel != null) {
+          final jourCourse = DateTime(tc.heureDepart.year,
+              tc.heureDepart.month, tc.heureDepart.day);
+          // Instantané pris AVANT la boucle : la boucle relit l'état frais
+          // ticket par ticket (méthode `appliquerVerdictGainPredictionSecurise`).
+          final candidats = _pmuProvider!.predictions.where((p) {
+            if (p.numReunion != tc.numReunion) return false;
+            if (p.numCourse != tc.numCourse) return false;
+            // IDENTITÉ COMPLÈTE : la DATE fait partie de la course. Deux
+            // courses de jours différents portant les mêmes numéros sont
+            // DEUX courses distinctes.
+            final jour = _jourCivilDeDateStr(p.dateStr);
+            if (jour == null) return false; // date inexploitable : aucune écriture
+            if (jour != jourCourse) return false;
+            // Un ticket déjà arbitré n'est jamais réécrit par cette voie.
+            if (p.etatGain != null) return false;
+            return true;
+          }).toList();
+
+          for (final pred in candidats) {
+            // ★ LOT A-0 (protection P3) — Gagnant+Placé : deux composantes,
+            //   deux mises. Aucune écriture depuis la voie simplifiée.
+            if (estTypeGagnantPlace(pred.typePari)) continue; // A-0
+            // Résolution INDIVIDUELLE : le moteur officiel construit le ticket
+            // du destinataire avec ses propres données, puis écrit.
+            await _pmuProvider!.appliquerVerdictGainPredictionSecurise(
+              pred.id,
+              resultatOfficiel,
+              enregistrerMontantOfficiel: true,
+            );
+
+            // ── FAIT SPORTIF, dérivé du SEUL verdict officiel ────────────
+            // L'état frais est relu APRÈS l'attente. `isCorrect` et
+            // `gainRealise` sont ensuite écrits à partir du verdict, JAMAIS
+            // d'une cote ni du type d'alerte :
+            //   • attribue  → gagnant, net = brut officiel − mise ;
+            //   • perdu     → perdant, net = −mise (perte DÉMONTRÉE) ;
+            //   • rembourse → aucun gain, aucun net (remboursement distinct) ;
+            //   • nonDetermine ou aucun verdict → AUCUNE écriture : le ticket
+            //     reste « en attente » et donc rattrapable.
+            final frais = _pmuProvider!.predictions.firstWhere(
+              (p) => p.id == pred.id,
+              orElse: () => pred,
+            );
+            final etat = frais.etatGain;
+            if (etat == EtatGain.attribue) {
+              final brut = frais.montantOfficielPmu;
+              final miseFrais = frais.montantMise;
+              if (brut != null && miseFrais > 0) {
+                _pmuProvider!.validatePrediction(
+                  pred.id,
+                  isCorrect: true,
+                  montantMise: miseFrais,
+                  gainRealise: brut - miseFrais,
+                );
+              }
+            } else if (etat == EtatGain.perdu) {
+              final miseFrais = frais.montantMise;
+              if (miseFrais > 0) {
+                _pmuProvider!.validatePrediction(
+                  pred.id,
+                  isCorrect: false,
+                  montantMise: miseFrais,
+                  gainRealise: -miseFrais,
+                );
+              }
+            }
+          }
         }
       }
 

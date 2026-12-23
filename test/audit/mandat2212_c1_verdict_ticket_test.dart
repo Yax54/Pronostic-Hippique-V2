@@ -46,6 +46,7 @@ import 'package:pronostic_hippique/services/arrivee_officielle_service.dart';
 import 'package:pronostic_hippique/services/elo_service.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
+import 'package:pronostic_hippique/services/gain_pmu_types.dart' show EtatGain;
 
 // ─────────────────────────── Constantes de scénario ─────────────────────────
 
@@ -69,42 +70,84 @@ const double kNetSimplePlace = kMise * kRapportPlace - kMise;
 
 // ───────────────────────── Faux serveur PMU (aucun réseau) ──────────────────
 
+/// Le libellé officiel est INDISPENSABLE : `varianteDepuisLibelle('')` rend
+/// `illisible`, et un rapport illisible est écarté par `rapportPublieDepuisApi`
+/// — le moteur ne pourrait alors rien démontrer. Les libellés ci-dessous sont
+/// ceux que l'API PMU publie réellement.
 Map<String, dynamic> _bloc(
-        String type, List<String> combinaisons, int centimes) =>
+        String type, List<String> combinaisons, int centimes,
+        {required String libelle}) =>
     <String, dynamic>{
       'typePari': type,
       'rapports': <Map<String, dynamic>>[
         for (final c in combinaisons)
-          {'combinaison': c, 'dividendePourUnEuro': centimes},
+          {
+            'combinaison': c,
+            'libelle': libelle,
+            'dividendePourUnEuro': centimes,
+          },
       ],
     };
 
 /// Corps `/rapports-definitifs` : Gagnant 18,00 sur le 7 ; Placé 4,20 sur les
 /// trois payés (7, 4, 2) ; Quinté+ ordonné (indispensable à l'arrivée).
 String _corpsRapports() => json.encode(<dynamic>[
-      _bloc('E_SIMPLE_GAGNANT', <String>['7'], (kCoteGagnant * 100).round()),
-      _bloc('E_SIMPLE_PLACE', <String>['7', '4', '2'], (kRapportPlace * 100).round()),
-      _bloc('E_QUINTE_PLUS', <String>[kArrivee.join('-')], 12000),
+      _bloc('E_SIMPLE_GAGNANT', <String>['7'], (kCoteGagnant * 100).round(),
+          libelle: 'e-Simple Gagnant'),
+      _bloc('E_SIMPLE_PLACE', <String>['7', '4', '2'],
+          (kRapportPlace * 100).round(),
+          libelle: 'e-Simple Placé'),
+      _bloc('E_QUINTE_PLUS', <String>[kArrivee.join('-')], 12000,
+          libelle: 'e-Quinté+ Ordre'),
     ]);
 
 /// `sansRapports` : le PMU ne publie encore RIEN → aucune preuve, donc, après
 /// correction, AUCUNE écriture (et le ticket reste rattrapable).
-MockClient _client({bool sansRapports = false}) =>
+/// Participants officiels : statut PARTANT + rang d'arrivée, comme l'API réelle.
+/// C'est la SEULE source de l'arrivée groupée dans la chaîne officielle.
+String _corpsParticipants() => json.encode(<String, dynamic>{
+      'participants': <Map<String, dynamic>>[
+        for (var i = 0; i < kArrivee.length; i++)
+          {
+            'numPmu': kArrivee[i],
+            'statut': 'PARTANT',
+            'ordreArrivee': i + 1,
+          },
+        // Un non-partant, pour que l'effectif ne soit pas l'arrivée elle-même.
+        {'numPmu': 12, 'statut': 'NON_PARTANT'},
+      ],
+    });
+
+/// `definitif` : `true` publie `arriveeDefinitive: true`, `false` publie
+/// `false`, `null` laisse l'API MUETTE (aucune clé) — les trois états réels.
+MockClient _client({bool sansRapports = false, bool? definitif = true}) =>
     MockClient((http.Request r) async {
       final String p = r.url.path;
-      const Map<String, String> json = {'content-type': 'application/json'};
+      const Map<String, String> entetes = {
+        'content-type': 'application/json'
+      };
       if (p.contains('rapports-definitifs')) {
         return http.Response(sansRapports ? '[]' : _corpsRapports(), 200,
-            headers: json);
+            headers: entetes);
       }
       if (p.contains('participants')) {
-        return http.Response('{"participants":[]}', 200, headers: json);
+        return http.Response(_corpsParticipants(), 200, headers: entetes);
+      }
+      // Endpoint PAR COURSE (`/programme/<date>/R11/C01`) : c'est LÀ que le PMU
+      // publie le drapeau définitif (mesuré dans zone_turf_service.dart).
+      if (RegExp(r'/programme/\d+/R\d+/C\d+/?$').hasMatch(p)) {
+        return http.Response(
+            json.encode(<String, dynamic>{
+              if (definitif != null) 'arriveeDefinitive': definitif,
+            }),
+            200,
+            headers: entetes);
       }
       if (p.contains('programme')) {
         return http.Response('{"programme":{"reunions":[]}}', 200,
-            headers: json);
+            headers: entetes);
       }
-      return http.Response('{}', 200, headers: json);
+      return http.Response('{}', 200, headers: entetes);
     });
 
 // ───────────────────────────── État simulé ─────────────────────────────────
@@ -169,8 +212,11 @@ Map<String, dynamic> _predJson({
 }) =>
     <String, dynamic>{
       'id': id,
-      'dateStr': '${jour.day.toString().padLeft(2, '0')}/'
-          '${jour.month.toString().padLeft(2, '0')}/${jour.year}',
+      // Format RÉEL de la production : `bet_bottom_sheet.dart:3361` écrit
+      // `'${year}-${mm}-${dd}'` (ISO). Le lecteur commun accepte ISO et
+      // `ddmmyyyy` avec validité calendaire stricte.
+      'dateStr': '${jour.year}-${jour.month.toString().padLeft(2, '0')}-'
+          '${jour.day.toString().padLeft(2, '0')}',
       'numReunion': numR,
       'numCourse': numC,
       'nomCourse': 'PRIX C1 R$numR C$numC',
@@ -340,11 +386,14 @@ void main() {
       numerosJoues: <int>[7],
     );
     // ignore: avoid_print
-    print('MESURE C1-1 SG/7 : isCorrect=${_v(p.isCorrect)} '
-        'gainRealise=${_v(p.gainRealise)} net=${_v(p.gainRetenuNet)}');
-    expect(p.isCorrect, isTrue);
+    print('MESURE C1-1 SG/7 : etatGain=${_v(p.etatGain)} '
+        'officiel=${_v(p.montantOfficielPmu)} net=${_v(p.gainRetenuNet)}');
+    expect(p.etatGain, EtatGain.attribue,
+        reason: 'le rapport officiel démontre le gain');
     expect(p.gainRetenuNet, closeTo(kNetSimpleGagnant, 1e-9),
         reason: '20 € × 18,00 − 20 = 340 €');
+    expect(p.gainRetenuBrut, closeTo(kMise * kCoteGagnant, 1e-9),
+        reason: 'le brut retenu est le retour officiel : 360 €');
   });
 
   test('C1-2 — Simple Gagnant cheval 4 (arrivé 2e) : −20 €', () async {
@@ -357,12 +406,15 @@ void main() {
       numerosJoues: <int>[4],
     );
     // ignore: avoid_print
-    print('MESURE C1-2 SG/4 : isCorrect=${_v(p.isCorrect)} '
-        'gainRealise=${_v(p.gainRealise)} net=${_v(p.gainRetenuNet)}');
-    expect(p.isCorrect, isFalse,
-        reason: 'un Simple Gagnant sur le 2e n\'est pas gagnant');
+    print('MESURE C1-2 SG/4 : etatGain=${_v(p.etatGain)} '
+        'officiel=${_v(p.montantOfficielPmu)} net=${_v(p.gainRetenuNet)}');
+    expect(p.etatGain, EtatGain.perdu,
+        reason: 'arrivée DÉFINITIVE démontrée + bloc complet : la perte est '
+            'prononcée (et elle seule est prononcée)');
+    expect(p.montantOfficielPmu, closeTo(0.0, 1e-9),
+        reason: '0 € officiel = perte établie, distinct d\'une absence');
     expect(p.gainRetenuNet, closeTo(-kMise, 1e-9),
-        reason: 'mise de 20 € perdue ; aucun rapport Placé ne doit s\'appliquer');
+        reason: 'mise de 20 € perdue ; aucun rapport Placé ne s\'applique');
   });
 
   test('C1-3 — Simple Placé cheval 7 (gagnant) : +64 €', () async {
@@ -375,11 +427,11 @@ void main() {
       numerosJoues: <int>[7],
     );
     // ignore: avoid_print
-    print('MESURE C1-3 SP/7 : isCorrect=${_v(p.isCorrect)} '
-        'gainRealise=${_v(p.gainRealise)} net=${_v(p.gainRetenuNet)}');
-    expect(p.isCorrect, isTrue);
+    print('MESURE C1-3 SP/7 : etatGain=${_v(p.etatGain)} '
+        'officiel=${_v(p.montantOfficielPmu)} net=${_v(p.gainRetenuNet)}');
+    expect(p.etatGain, EtatGain.attribue);
     expect(p.gainRetenuNet, closeTo(kNetSimplePlace, 1e-9),
-        reason: '20 € × 4,20 − 20 = 64 € ; JAMAIS le rapport Gagnant');
+        reason: '20 € × 4,20 − 20 = 64 € ; JAMAIS le rapport Gagnant (340 €)');
   });
 
   test('C1-4 — Simple Placé cheval 4 : +64 €', () async {
@@ -392,9 +444,9 @@ void main() {
       numerosJoues: <int>[4],
     );
     // ignore: avoid_print
-    print('MESURE C1-4 SP/4 : isCorrect=${_v(p.isCorrect)} '
-        'gainRealise=${_v(p.gainRealise)} net=${_v(p.gainRetenuNet)}');
-    expect(p.isCorrect, isTrue);
+    print('MESURE C1-4 SP/4 : etatGain=${_v(p.etatGain)} '
+        'officiel=${_v(p.montantOfficielPmu)} net=${_v(p.gainRetenuNet)}');
+    expect(p.etatGain, EtatGain.attribue);
     expect(p.gainRetenuNet, closeTo(kNetSimplePlace, 1e-9));
   });
 

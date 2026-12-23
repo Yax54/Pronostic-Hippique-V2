@@ -73,20 +73,42 @@ const double kCoteGagnant = 18.00;
 /// Gain attendu pour un Simple Gagnant : 20 × 18,00 − 20 = 340,00 €.
 const double kGainSimple = kMise * kCoteGagnant - kMise; // 340.0
 
-/// Gain attendu pour un Tiercé dans l'ordre : 10 × 25,00 = 250,00 €.
-/// (la production ne retranche pas la mise sur les paris combinés — l.2433)
-const double kGainTierce = 10.0 * 25.0; // 250.0
+/// Retour BRUT officiel d'un Tiercé dans l'ordre : 10 € × 25,00 = 250,00 €.
+const double kBrutTierce = 10.0 * 25.0; // 250.0
+
+/// ★ MANDAT 22/12 — le NET écrit par la chaîne officielle.
+///
+///   L'ancienne valeur (250,00 €) venait du chemin ESTIMATIF : « la production
+///   ne retranche pas la mise sur les paris combinés — l.2433 ». Cette
+///   soustraction n'était pas un choix métier mais une **estimation employée
+///   comme gain réalisé**, ce que le présent mandat interdit.
+///
+///   La chaîne officielle écrit, pour tout type de pari, `gainRealise` = NET =
+///   retour brut officiel − mise engagée, exactement comme le Simple Gagnant
+///   (360 brut → 340 net). Elle est ici la seule source : le net du Tiercé est
+///   donc 250 − 10 = 240,00 €. La protection métier vérifiée par ce témoin
+///   (un Tiercé dans l'ordre reste écrit avec son gain RÉEL, et n'est pas
+///   emporté par la garde A-0) est inchangée ; seule la valeur de référence
+///   est rectifiée pour être celle du moteur officiel.
+const double kGainTierce = kBrutTierce - 10.0; // 240.0
 
 // ───────────────────────── Faux serveur PMU (aucun réseau) ──────────────────
 
 /// Bloc `{typePari, rapports[]}` au format RÉEL de l'API (dividende en centimes).
-Map<String, dynamic> _bloc(
-        String type, List<String> combinaisons, int centimes) =>
+/// ★ MANDAT 22/12 — le LIBELLÉ OFFICIEL est indispensable : sans lui
+/// `varianteDepuisLibelle('')` rend `illisible` et le rapport est écarté par
+/// `rapportPublieDepuisApi`. Les libellés ci-dessous sont ceux de l'API réelle.
+Map<String, dynamic> _bloc(String type, List<String> combinaisons, int centimes,
+        {required String libelle}) =>
     <String, dynamic>{
       'typePari': type,
       'rapports': <Map<String, dynamic>>[
         for (final c in combinaisons)
-          {'combinaison': c, 'dividendePourUnEuro': centimes},
+          {
+            'combinaison': c,
+            'libelle': libelle,
+            'dividendePourUnEuro': centimes,
+          },
       ],
     };
 
@@ -100,31 +122,57 @@ Map<String, dynamic> _bloc(
 ///    `alert_service.dart:2253-2257` sort AVANT tout point d'écriture — le test
 ///    passerait alors sans rien prouver.
 String _corpsRapports({bool avecTierce = false}) => json.encode(<dynamic>[
-      _bloc('E_SIMPLE_GAGNANT', <String>['7'], (kCoteGagnant * 100).round()),
-      _bloc('E_SIMPLE_PLACE', <String>['7', '4', '2'], 420),
-      _bloc('E_QUINTE_PLUS', <String>[kArrivee.join('-')], 12000),
-      if (avecTierce) _bloc('E_TIERCE', <String>[kArrivee.join('-')], 2500),
+      _bloc('E_SIMPLE_GAGNANT', <String>['7'], (kCoteGagnant * 100).round(),
+          libelle: 'e-Simple Gagnant'),
+      _bloc('E_SIMPLE_PLACE', <String>['7', '4', '2'], 420,
+          libelle: 'e-Simple Placé'),
+      _bloc('E_QUINTE_PLUS', <String>[kArrivee.join('-')], 12000,
+          libelle: 'e-Quinté+ Ordre'),
+      // ★ MANDAT 22/12 — la COMBINAISON publiée doit être celle du ticket
+      //   (3 chevaux), pas les 5 du Quinté : la chaîne officielle apparie par
+      //   ÉGALITÉ DE COMBINAISON, et une combinaison de 5 ne peut désigner
+      //   un Tiercé de 3. Un appariement par ressemblance serait un défaut.
+      if (avecTierce)
+        _bloc('E_TIERCE', <String>[kArrivee.sublist(0, 3).join('-')], 2500,
+            libelle: 'e-Tiercé Ordre'),
     ]);
 
 /// True si l'URL demandée est celle des rapports définitifs.
 /// Le chemin `/programme/.../participants` contient « programme » : l'ordre des
 /// tests est donc significatif (rapports d'abord).
+/// ★ MANDAT 22/12 — l'ARRIVÉE et le DRAPEAU DÉFINITIF sont des données
+/// officielles distinctes des rapports. Sans elles, la chaîne officielle ne
+/// peut prononcer ni gain ni perte, et n'écrit donc RIEN (comportement
+/// correct). Le faux serveur les publie comme l'API réelle.
+String _corpsParticipants() => json.encode(<String, dynamic>{
+      'participants': <Map<String, dynamic>>[
+        for (var i = 0; i < kArrivee.length; i++)
+          {'numPmu': kArrivee[i], 'statut': 'PARTANT', 'ordreArrivee': i + 1},
+        {'numPmu': 12, 'statut': 'NON_PARTANT'},
+      ],
+    });
+
 MockClient _client({bool avecTierce = false}) =>
     MockClient((http.Request r) async {
       final String p = r.url.path;
-      const Map<String, String> json = {'content-type': 'application/json'};
+      const Map<String, String> entetes = {'content-type': 'application/json'};
+      if (p.contains('participants')) {
+        return http.Response(_corpsParticipants(), 200, headers: entetes);
+      }
+      if (RegExp(r'/programme/\d+/R\d+/C\d+/?$').hasMatch(p)) {
+        return http.Response(
+            json.encode(<String, dynamic>{'arriveeDefinitive': true}), 200,
+            headers: entetes);
+      }
       if (p.contains('rapports-definitifs')) {
         return http.Response(_corpsRapports(avecTierce: avecTierce), 200,
-            headers: json);
-      }
-      if (p.contains('participants')) {
-        return http.Response('{"participants":[]}', 200, headers: json);
+            headers: entetes);
       }
       if (p.contains('programme')) {
         return http.Response('{"programme":{"reunions":[]}}', 200,
-            headers: json);
+            headers: entetes);
       }
-      return http.Response('{}', 200, headers: json);
+      return http.Response('{}', 200, headers: entetes);
     });
 
 // ───────────────────────────── État simulé ─────────────────────────────────
@@ -184,10 +232,19 @@ Map<String, dynamic> _predJson({
   double mise = kMise,
   int numeroCheval = 7,
   List<int> numerosJoues = const <int>[],
+  List<int>? numerosDansOrdre,
+  String? codePmuOfficiel,
+  DateTime? jour,
 }) =>
     <String, dynamic>{
       'id': id,
-      'dateStr': '20/11/2026',
+      // ★ MANDAT 22/12 — la date est celle du DÉPART DU SUIVI (format ISO,
+      // celui qu'écrit `bet_bottom_sheet.dart:3361`), jamais une date figée :
+      // l'identité d'une course comprend sa date.
+      'dateStr': jour == null
+          ? '20/11/2026'
+          : '${jour.year}-${jour.month.toString().padLeft(2, '0')}-'
+              '${jour.day.toString().padLeft(2, '0')}',
       'numReunion': numR,
       'numCourse': numC,
       'nomCourse': 'PRIX A0 P3 R$numR C$numC',
@@ -202,8 +259,14 @@ Map<String, dynamic> _predJson({
       'montantMise': mise,
       'gainRealise': null,
       'numerosJoues': numerosJoues,
+      // ★ MANDAT 22/12 — l'ORDRE réellement saisi fait partie de l'identité du
+      //   ticket : le référentiel l'exige pour un Tiercé (`exigeOrdreExactSaisie`).
+      //   Sans lui, `construireTicketPrediction` refuse (`ordreAbsent`) et
+      //   AUCUNE écriture financière n'a lieu — comportement correct.
+      'numerosDansOrdre': numerosDansOrdre,
       'dividendePmuReel': null,
       'combinaisonPmu': null,
+      'codePmuOfficiel': codePmuOfficiel,
     };
 
 /// Course suivie, départ à −40 min.
@@ -370,13 +433,20 @@ void main() {
             numR: 1,
             numC: 1,
             typePari: 'Gagnant+Placé',
-            cote: kCoteGagnant),
+            cote: kCoteGagnant,
+            numeroCheval: 7,
+            numerosJoues: <int>[7],
+            jour: dep),
         _predJson(
             id: 'sg1',
             numR: 1,
             numC: 1,
             typePari: 'Simple Gagnant',
-            cote: kCoteGagnant),
+            cote: kCoteGagnant,
+            numeroCheval: 7,
+            numerosJoues: <int>[7],
+            codePmuOfficiel: 'E_SIMPLE_GAGNANT',
+            jour: dep),
       ],
       tracked: <TrackedCourse>[
         // La colonne suivie est un G+P : c'est le cas réel décrit au mandat.
@@ -467,7 +537,10 @@ void main() {
             numR: 2,
             numC: 1,
             typePari: 'Gagnant+Placé',
-            cote: kCoteGagnant),
+            cote: kCoteGagnant,
+            numeroCheval: 7,
+            numerosJoues: <int>[7],
+            jour: dep),
       ],
       tracked: <TrackedCourse>[
         _suivi(
@@ -540,6 +613,9 @@ void main() {
           cote: 0.0,
           mise: 10.0,
           numerosJoues: <int>[7, 4, 2],
+          numerosDansOrdre: <int>[7, 4, 2],
+          codePmuOfficiel: 'E_TIERCE',
+          jour: dep,
         ),
       ],
       tracked: <TrackedCourse>[
@@ -584,8 +660,10 @@ void main() {
     expect(tc.isCorrect, isTrue,
         reason: 'Non-régression : un Tiercé ordre gagnant reste validé');
     expect(tc.gainRealise, closeTo(kGainTierce, 1e-9),
-        reason:
-            'Non-régression : 10 € × 25,00 = 250,00 € (comportementinaltéré)');
+        reason: 'Chaîne officielle : brut 10 × 25,00 = 250,00 €, '
+            'net écrit = 250,00 − 10,00 = 240,00 €');
+    expect(tc.gainRetenuBrut, closeTo(kBrutTierce, 1e-9),
+        reason: 'Le brut retenu est le retour officiel : 250,00 €');
     expect(tc.montantMise, 10.0, reason: 'Non-régression : mise inchangée');
   });
 }

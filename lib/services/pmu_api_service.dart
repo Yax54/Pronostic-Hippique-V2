@@ -447,13 +447,23 @@ class PmuApiService {
   ///
   /// Retourne une liste vide (jamais une exception) si le corps n'est pas une
   /// liste JSON : c'est le comportement d'avant.
+  /// ★ CORRECTION 1 (mandat 22/12) — POINT D'ENTRÉE PUBLIC du décodeur.
+  ///
+  /// Le décodeur historique est `@visibleForTesting` ; `AlertService` a
+  /// besoin de décoder un corps `/rapports-definitifs` DÉJÀ EN MAIN (aucune
+  /// requête supplémentaire) pour construire le résultat officiel de la
+  /// chaîne financière. Ce passage public DÉLÈGUE au décodeur existant : il
+  /// n'ajoute aucune règle, aucun filtre, aucune conversion. Un seul décodeur
+  /// continue de faire foi.
+  static List<RapportPmu> decoderRapportsDefinitifsPublic(String corps) =>
+      decoderRapportsDefinitifs(corps);
+
   @visibleForTesting
   static List<RapportPmu> decoderRapportsDefinitifs(String corps) {
     final data = jsonDecode(corps);
     if (data is! List) return [];
 
-    final rapports = <RapportPmu>[];
-    for (final item in data) {
+    final rapports = <RapportPmu>[];    for (final item in data) {
       if (item is! Map) {
         continue;
       }
