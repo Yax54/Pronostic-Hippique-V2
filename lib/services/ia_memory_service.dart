@@ -411,7 +411,40 @@ class IaMemoryService extends ChangeNotifier {
   ///   d'écriture : une paire neuve peut être suivie de l'agrégat périmé de
   ///   l'autre. La chaîne donne un ORDRE EFFECTIF : chaque paire s'écrit
   ///   après la précédente, jamais au milieu.
-  Future<void> _chainePaireStats = Future<void>.value();
+  /// ★ MANDAT 23/12 (suite) — CYCLE DE VIE DE LA CHAÎNE, ET POURQUOI ELLE
+  ///   N'EST PLUS FABRIQUÉE À LA CONSTRUCTION.
+  ///
+  ///   MESURÉ (sonde `_chainePaireStats = Future<void>.value()` réutilisée
+  ///   d'une zone à l'autre) : dans `dart:async`, la propagation d'une future
+  ///   est planifiée sur la zone de la future SOURCE —
+  ///   `_Future._zone.scheduleMicrotask(...)` (`future_impl.dart`). Une
+  ///   `Future.value()` armée dans la zone FakeAsync d'un test puis réutilisée
+  ///   dans un autre test planifie donc sa continuation dans une zone MORTE :
+  ///   la chaîne ne repart plus jamais, et tout `await` qui l'attend reste
+  ///   suspendu indéfiniment.
+  ///
+  ///   La chaîne n'est donc plus un champ initialisé à la construction (elle
+  ///   héritait de la zone du premier accès, c'est-à-dire, en test, de la zone
+  ///   du PREMIER test). Elle est créée PARESSEUSEMENT, à la première
+  ///   opération, donc dans la zone de CETTE opération, et elle est
+  ///   RE-CRÉÉE si sa zone n'est plus celle de l'appelant.
+  ///
+  ///   ── CE QUE CELA NE CHANGE PAS ───────────────────────────────────────────
+  ///   Aucune garantie de concurrence n'est touchée : tant qu'une chaîne est
+  ///   vivante et de la même zone que l'appelant, c'est ELLE qui est utilisée,
+  ///   donc l'ordre effectif des écritures est conservé (deux paires ne
+  ///   s'entrelacent toujours pas). La re-création n'intervient QUE
+  ///   lorsqu'aucune opération de la zone courante ne peut plus être en vol
+  ///   dans cette chaîne : soit elle est absente, soit elle appartient à une
+  ///   AUTRE zone. Dans ce dernier cas, l'ancienne chaîne n'est pas « vidée » :
+  ///   son `Future` est simplement laissé derrière (il se termine ou non dans
+  ///   sa propre zone) et n'est plus référencé par le service — rien n'est
+  ///   abandonné silencieusement, rien n'est perdu.
+  ///
+  ///   En PRODUCTION il n'existe qu'UNE zone : le comportement est
+  ///   strictement identique à l'existant (une seule chaîne, jamais recréée).
+  Future<void>? _chainePaireStats;
+  Zone? _zoneChainePaireStats;
 
   /// Exécute [action] dans la chaîne de sérialisation de la paire.
   ///
@@ -419,7 +452,16 @@ class IaMemoryService extends ChangeNotifier {
   /// la chaîne pour toutes les suivantes. L'erreur reste mémorisée par
   /// `_executerEcriture` (aucune perte silencieuse).
   Future<void> _executerDansPaireStats(Future<void> Function() action) {
-    final Future<void> suivante = _chainePaireStats.then((_) => action());
+    final Zone zoneCourante = Zone.current;
+    Future<void>? chaine = _chainePaireStats;
+    if (chaine == null || !identical(_zoneChainePaireStats, zoneCourante)) {
+      // Aucune chaîne, ou chaîne d'une AUTRE zone (sa propagation y serait
+      // planifiée, donc jamais exécutée ici). On repart d'une chaîne neuve,
+      // créée dans la zone de l'appelant.
+      chaine = Future<void>.value();
+      _zoneChainePaireStats = zoneCourante;
+    }
+    final Future<void> suivante = chaine.then((_) => action());
     // La chaîne ne doit jamais rejeter : on l'absorbe ici, l'erreur réelle est
     // déjà tracée par l'appelant.
     _chainePaireStats = suivante.catchError((Object _) {});
@@ -5769,7 +5811,12 @@ class IaMemoryService extends ChangeNotifier {
     _generationStatsAppliquee = 0;
     _paireStatsDivergente = false;
     _agregatReconciliationEchouee = false;
-    _chainePaireStats = Future<void>.value();
+    // ★ MANDAT 23/12 (suite) — comme un vrai redémarrage : la chaîne de
+    //   sérialisation est un état de PROCESSUS. On la remet à « aucune
+    //   chaîne » ; elle sera créée paresseusement, dans la zone de la première
+    //   opération (voir `_executerDansPaireStats`).
+    _chainePaireStats = null;
+    _zoneChainePaireStats = null;
   }
 
   /// Clé d'identité d'une observation V6. Deux pronostics de même course ET
