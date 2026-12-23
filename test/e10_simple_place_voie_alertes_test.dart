@@ -29,6 +29,8 @@ import 'package:pronostic_hippique/models/pmu_models.dart';
 import 'package:pronostic_hippique/providers/pmu_provider.dart';
 import 'package:pronostic_hippique/services/alert_service.dart';
 import 'package:pronostic_hippique/services/arrivee_officielle_service.dart';
+import 'package:pronostic_hippique/services/branchement_verdict_course.dart'
+    show IssueConstructionTicket, construireTicketPrediction;
 import 'package:pronostic_hippique/services/elo_service.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
@@ -58,9 +60,17 @@ Map<String, dynamic> _bloc(
         String type, List<String> combinaisons, int centimes) =>
     <String, dynamic>{
       'typePari': type,
+      'miseBase': 100,
       'rapports': <Map<String, dynamic>>[
         for (final c in combinaisons)
-          {'combinaison': c, 'dividendePourUnEuro': centimes},
+          {
+            'combinaison': c,
+            'libelle': type == 'E_SIMPLE_GAGNANT'
+                ? 'e-Simple Gagnant'
+                : 'e-Quinté+ Ordre',
+            'rangCombinaisonPayable': 1,
+            'dividendePourUnEuro': centimes,
+          },
       ],
     };
 
@@ -76,22 +86,66 @@ String _corpsRapports() => json.encode(<dynamic>[
           (kCoteGagnant * 100).round()),
       <String, dynamic>{
         'typePari': 'E_SIMPLE_PLACE',
+        'miseBase': 100,
         'rapports': <Map<String, dynamic>>[
           for (final e in gPlaces.entries)
-            {'combinaison': '${e.key}', 'dividendePourUnEuro': e.value},
+            {
+              'combinaison': '${e.key}',
+              'libelle': 'e-Simple Placé',
+              'rangCombinaisonPayable': gPlaces.keys.toList().indexOf(e.key) + 1,
+              'dividendePourUnEuro': e.value,
+            },
         ],
       },
       _bloc('E_QUINTE_PLUS', <String>[gArrivee.join('-')], 12000),
     ]);
 
-MockClient _client() => MockClient((http.Request r) async {
+/// `definitif` : `true` publie le drapeau, `false` le nie, `null` laisse l'API
+/// MUETTE — les trois états RÉELS du PMU.
+/// `sansArrivee` : la course n'a pas de classement publié (résultat non figé).
+MockClient _client(int course, int inscrits,
+        {bool? definitif = true, bool sansArrivee = false}) =>
+    MockClient((http.Request r) async {
       final String p = r.url.path;
       const Map<String, String> json = {'content-type': 'application/json'};
       if (p.contains('rapports-definitifs')) {
         return http.Response(_corpsRapports(), 200, headers: json);
       }
       if (p.contains('participants')) {
-        return http.Response('{"participants":[]}', 200, headers: json);
+        final autres = <int>[3, 5, 6].take(inscrits - gArrivee.length);
+        return http.Response(jsonEncode({
+          'participants': [
+            for (var i = 0; i < gArrivee.length; i++)
+              {
+                'numPmu': gArrivee[i],
+                'statut': 'PARTANT',
+                'ordreArrivee': i + 1,
+              },
+            for (final n in autres)
+              {'numPmu': n, 'statut': 'PARTANT', 'incident': 'ARRETE'},
+          ],
+          'ecuries': <dynamic>[],
+          'spriteCasaques': <String, dynamic>{},
+          'cached': false,
+        }), 200, headers: json);
+      }
+      final m = RegExp(r'/R(\d+)/C(\d+)$').firstMatch(p);
+      if (m != null) {
+        if (int.parse(m[1]!) != 1 || int.parse(m[2]!) != course) {
+          return http.Response('{}', 404, headers: json);
+        }
+        return http.Response(jsonEncode({
+          'numReunion': 1,
+          'numOrdre': course,
+          'nombreDeclaresPartants': inscrits,
+          if (!sansArrivee) 'ordreArrivee': [for (final n in gArrivee) <int>[n]],
+          if (definitif != null) 'arriveeDefinitive': definitif,
+          if (definitif != null) 'isArriveeDefinitive': definitif,
+          if (definitif != null)
+            'statut': definitif
+                ? 'ARRIVEE_DEFINITIVE_COMPLETE'
+                : 'ARRIVEE_PROVISOIRE',
+        }), 200, headers: json);
       }
       if (p.contains('programme')) {
         return http.Response('{"programme":{"reunions":[]}}', 200,
@@ -154,13 +208,20 @@ Map<String, dynamic> _predJson({
   required int numC,
   required String typePari,
   required double cote,
+  DateTime? depart,
+  String? cleSuivi,
+  String? codePmu,
   double mise = kMise,
   int numeroCheval = 7,
   List<int> numerosJoues = const <int>[],
 }) =>
     <String, dynamic>{
       'id': id,
-      'dateStr': '20/11/2026',
+      'dateStr': depart == null
+          ? '20/11/2026'
+          : depart.toIso8601String().substring(0, 10),
+      if (codePmu != null) 'codePmuOfficiel': codePmu,
+      if (cleSuivi != null) 'idTicketLie': cleSuivi,
       'numReunion': numR,
       'numCourse': numC,
       'nomCourse': 'PRIX A0 P3 R$numR C$numC',
@@ -169,7 +230,9 @@ Map<String, dynamic> _predJson({
       'nomCheval': 'CHEVAL_$numeroCheval',
       'cote': cote,
       'typePari': typePari,
-      'createdAt': DateTime(2026, 11, 20, 12, 0).toIso8601String(),
+      'createdAt': (depart?.subtract(const Duration(minutes: 10)) ??
+              DateTime(2026, 11, 20, 12))
+          .toIso8601String(),
       'isCorrect': null,
       'scoreIA': 70.0,
       'montantMise': mise,
@@ -190,8 +253,9 @@ TrackedCourse _suivi({
   required int numC,
   required String storageKey,
   required DateTime heureDepart,
-  String typePari = 'Simple Gagnant',
-  List<int> numerosJoues = const <int>[],
+  required String idPrediction,
+  required String typePari,
+  required List<int> numerosJoues,
   double mise = kMise,
   double cote = kCoteGagnant,
 }) =>
@@ -205,6 +269,8 @@ TrackedCourse _suivi({
       nomCheval: 'CHEVAL_7',
       miseEngagee: mise,
       typePari: typePari,
+      codePmuOfficiel: 'E_SIMPLE_PLACE',
+      idTicketLie: idPrediction,
       numerosJoues: numerosJoues,
       cote: cote,
       // ⚠️ Clé UNIQUE par scénario : `_resultatsVerifies` est un `Set` du
@@ -310,6 +376,11 @@ Future<void> _fermerAlertes() async {
   }
 }
 
+/// Dernière relecture depuis le disque, rendue par `_jouer` : c'est le MÊME
+/// ticket, relu par un `PmuProvider` NEUF après la fermeture des alertes.
+/// Sert aux assertions « montant après relecture » des quatre cas.
+UserPrediction? gRelu;
+
 /// Récupère une prédiction par identifiant (`PmuProvider` les expose inversées).
 UserPrediction _pred(PmuProvider p, String id) =>
     p.predictions.firstWhere((UserPrediction x) => x.id == id);
@@ -321,27 +392,39 @@ String _v(Object? o) => o == null ? 'null' : o.toString();
 /// Joue un Simple Placé de 20 € sur le n°7 et rend ce que la voie a écrit.
 Future<UserPrediction> _jouer(
   String suffixe, {
+  required int course,
+  required int inscrits,
   required List<int> arrivee,
   required Map<int, int> places,
+  bool? definitif = true,
+  bool sansArrivee = false,
+  bool attendreEcriture = true,
 }) async {
   gArrivee = arrivee;
   gPlaces = places;
   final DateTime dep = DateTime.now().subtract(const Duration(minutes: 40));
-  final String sk = 'R1C1_${_ddmmyyyy(dep)}_$suffixe';
+  final String sk = 'R1C${course}_${_ddmmyyyy(dep)}_$suffixe';
+  final String id = sk;
   await _reset(
     predictions: <Map<String, dynamic>>[
       _predJson(
-          id: 'sp1',
+          id: id,
           numR: 1,
-          numC: 1,
+          numC: course,
+          depart: dep,
+          cleSuivi: sk,
+          codePmu: 'E_SIMPLE_PLACE',
+          numerosJoues: const <int>[7],
           typePari: 'Simple Placé',
           cote: kCoteGagnant),
     ],
     tracked: <TrackedCourse>[
       _suivi(
           numR: 1,
-          numC: 1,
+          numC: course,
           storageKey: sk,
+          idPrediction: id,
+          numerosJoues: const <int>[7],
           heureDepart: dep,
           typePari: 'Simple Placé'),
     ],
@@ -349,21 +432,68 @@ Future<UserPrediction> _jouer(
   final PmuProvider pmu = PmuProvider();
   await pmu.reloadPredictions();
   expect(pmu.predictions.length, 1, reason: 'TÉMOIN : le pari est chargé');
+  final avant = _pred(pmu, id);
+  expect(avant.idTicketLie, sk);
+  expect(avant.etatGain, isNull);
+  expect(avant.capturePariComplete, isTrue);
+  expect(construireTicketPrediction(avant).estExploitable, isTrue);
   try {
     await http.runWithClient(
       () async {
         await _ouvrirAlertes(pmu);
-        await _attendreQue(() => _pred(pmu, 'sp1').isCorrect != null);
+        if (attendreEcriture) {
+          final ecrit = await _attendreQue(() {
+            final p = _pred(pmu, id);
+            return p.isCorrect != null && p.etatGain != null;
+          });
+          expect(ecrit, isTrue, reason: 'Aucun verdict officiel pour $id ($sk)');
+        } else {
+          // Cas négatif : on laisse le cycle automatique se dérouler ENTIÈREMENT
+          // (même budget d'attente que le cas positif) puis on constate.
+          final ecrit = await _attendreQue(() {
+            final p = _pred(pmu, id);
+            return p.isCorrect != null || p.etatGain != null;
+          });
+          expect(ecrit, isFalse,
+              reason: 'AUCUNE écriture ne doit précéder la preuve officielle');
+        }
       },
-      () => _client(),
+      () => _client(course, inscrits,
+          definitif: definitif, sansArrivee: sansArrivee),
     );
   } finally {
     await _fermerAlertes();
   }
-  final UserPrediction p = _pred(pmu, 'sp1');
+  final UserPrediction p = _pred(pmu, id);
+  expect(p.idTicketLie, sk);
+  expect(p.numerosJoues, const <int>[7]);
+
+  // ── ★ MANDAT 23/12 — « le montant APRÈS RELECTURE » ───────────────────────
+  //   Deux vérifications DISTINCTES, l'une du disque, l'autre du modèle :
+  //     a) les préférences portent bien, POUR CE TICKET ET PAR SON ID, le
+  //        verdict et ses montants — lecture du JSON persisté tel quel ;
+  //     b) un `PmuProvider` NEUF, rechargé depuis ce même disque, rend les
+  //        mêmes montants : ils ne dépendent donc pas de l'état en mémoire.
+  //   Aucune réécriture n'est déclenchée ici : on ne fait que relire.
+  final prefs = await SharedPreferences.getInstance();
+  final brut = (prefs.getStringList('user_predictions_v2') ?? <String>[])
+      .map((e) => jsonDecode(e) as Map<String, dynamic>)
+      .firstWhere((m) => m['id'] == id);
+  expect(brut['etatGain'], p.etatGain?.name,
+      reason: 'le verdict officiel doit être PERSISTÉ, pas seulement en mémoire');
+  expect((brut['montantOfficielPmu'] as num?)?.toDouble(),
+      p.montantOfficielPmu,
+      reason: 'le montant officiel persisté doit être celui du verdict');
+
+  final PmuProvider relu = PmuProvider();
+  await relu.reloadPredictions();
+  final UserPrediction q = _pred(relu, id);
+  gRelu = q;
   // ignore: avoid_print
   print('MESURE arrivée=$arrivee | payés=$places | n°7 : '
-      'isCorrect=${_v(p.isCorrect)} gainRealise=${_v(p.gainRealise)}');
+      'isCorrect=${_v(p.isCorrect)} gainRealise=${_v(p.gainRealise)} '
+      '| après relecture : etatGain=${_v(q.etatGain)} '
+      'officiel=${_v(q.montantOfficielPmu)} net=${_v(q.gainRetenuNet)}');
   return p;
 }
 
@@ -372,37 +502,160 @@ void main() {
     AlertService.instance.dispose();
   });
 
+  test('AS-00 — refuser la capture historique incomplète', () {
+    final brut = _predJson(
+        id: 'sp1', numR: 1, numC: 1, typePari: 'Simple Placé', cote: kCoteGagnant);
+    expect(construireTicketPrediction(UserPrediction.fromJson(brut)).issue,
+        IssueConstructionTicket.tailleCombinaisonAnormale);
+    final sansCode = <String, dynamic>{...brut, 'numerosJoues': <int>[7]};
+    expect(construireTicketPrediction(UserPrediction.fromJson(sansCode)).issue,
+        IssueConstructionTicket.codePmuAbsent);
+  });
+
   test('AS-01 — 3 payés, 3e : placé, gain au rapport du cheval joué',
       () async {
     final p = await _jouer('as01',
+        course: 1, inscrits: 8,
         arrivee: [4, 2, 7, 9, 1], places: {4: 420, 2: 280, 7: 310});
+    expect(p.etatGain?.name, 'attribue');
+    expect(p.montantOfficielPmu, closeTo(62.0, 1e-9));
     expect(p.isCorrect, isTrue);
     expect(p.gainRealise, closeTo(kMise * 3.10 - kMise, 1e-9),
         reason: '20 € × 3,10 − 20 = 42,00 € ; le rapport du n°4 (4,20) '
             'donnerait 64,00 €');
+    // ★ Table du mandat : brut 62 €, net +42 €. Le net se lit par le modèle.
+    expect(p.gainRetenuNet, closeTo(42.0, 1e-9),
+        reason: 'brut 62 € − mise 20 € = +42 € nets');
+    // Après relecture depuis le disque, montants IDENTIQUES.
+    expect(gRelu, isNotNull, reason: 'TÉMOIN : la relecture a eu lieu');
+    expect(gRelu!.etatGain?.name, 'attribue');
+    expect(gRelu!.montantOfficielPmu, closeTo(62.0, 1e-9));
+    expect(gRelu!.gainRetenuNet, closeTo(42.0, 1e-9));
+    expect(gRelu!.isCorrect, isTrue);
   });
 
   test('AS-02 — 2 payés, 3e : perdu', () async {
-    final p =
-        await _jouer('as02', arrivee: [4, 2, 7, 9, 1], places: {4: 420, 2: 280});
+    final p = await _jouer('as02',
+        course: 2, inscrits: 7,
+        arrivee: [4, 2, 7, 9, 1], places: {4: 420, 2: 280});
+    expect(p.etatGain?.name, 'perdu');
+    expect(p.montantOfficielPmu, closeTo(0.0, 1e-9));
     expect(p.isCorrect, isFalse,
         reason: 'le rapport officiel ne paie que le 4 et le 2');
     expect(p.gainRealise, closeTo(-kMise, 1e-9));
+    // ★ Table du mandat : brut 0 €, net −20 €.
+    expect(p.gainRetenuNet, closeTo(-kMise, 1e-9));
+    expect(gRelu, isNotNull, reason: 'TÉMOIN : la relecture a eu lieu');
+    expect(gRelu!.etatGain?.name, 'perdu');
+    expect(gRelu!.gainRetenuNet, closeTo(-kMise, 1e-9));
+    expect(gRelu!.isCorrect, isFalse);
   });
 
   test('AS-03 — 2 payés, 2e : placé, gain au rapport du cheval joué',
       () async {
-    final p =
-        await _jouer('as03', arrivee: [4, 7, 2, 9, 1], places: {4: 420, 7: 280});
+    final p = await _jouer('as03',
+        course: 3, inscrits: 7,
+        arrivee: [4, 7, 2, 9, 1], places: {4: 420, 7: 280});
+    expect(p.etatGain?.name, 'attribue');
+    expect(p.montantOfficielPmu, closeTo(56.0, 1e-9));
     expect(p.isCorrect, isTrue);
     expect(p.gainRealise, closeTo(kMise * 2.80 - kMise, 1e-9),
         reason: '20 € × 2,80 − 20 = 36,00 €');
+    // ★ Table du mandat : brut 56 €, net +36 €.
+    expect(p.gainRetenuNet, closeTo(36.0, 1e-9),
+        reason: 'brut 56 € − mise 20 € = +36 € nets');
+    expect(gRelu, isNotNull, reason: 'TÉMOIN : la relecture a eu lieu');
+    expect(gRelu!.etatGain?.name, 'attribue');
+    expect(gRelu!.montantOfficielPmu, closeTo(56.0, 1e-9));
+    expect(gRelu!.gainRetenuNet, closeTo(36.0, 1e-9));
   });
 
   test('AS-04 — 3 payés, 4e : perdu', () async {
     final p = await _jouer('as04',
+        course: 4, inscrits: 8,
         arrivee: [4, 2, 9, 7, 1], places: {4: 420, 2: 280, 9: 310});
+    expect(p.etatGain?.name, 'perdu');
+    expect(p.montantOfficielPmu, closeTo(0.0, 1e-9));
     expect(p.isCorrect, isFalse);
     expect(p.gainRealise, closeTo(-kMise, 1e-9));
+    // ★ Table du mandat : brut 0 €, net −20 €.
+    expect(gRelu, isNotNull, reason: 'TÉMOIN : la relecture a eu lieu');
+    expect(gRelu!.etatGain?.name, 'perdu');
+    expect(gRelu!.gainRetenuNet, closeTo(-kMise, 1e-9));
+  });
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  AS-05 — ★ MANDAT : « Fais varier le rapport d'un autre cheval à rapport
+  //  du 7 constant. » Le rapport du n° 7 reste 3,10 € ; celui du n° 4 passe
+  //  de 4,20 € à 9,90 €. Le montant du ticket ne doit PAS bouger.
+  // ══════════════════════════════════════════════════════════════════════
+  test('AS-05 — rapport d\'un autre cheval modifié, rapport du 7 constant : '
+      'le montant ne bouge pas', () async {
+    final p = await _jouer('as05',
+        course: 5, inscrits: 8,
+        arrivee: [4, 2, 7, 9, 1], places: {4: 990, 2: 280, 7: 310});
+    expect(p.etatGain?.name, 'attribue');
+    expect(p.montantOfficielPmu, closeTo(62.0, 1e-9),
+        reason: 'le rapport du n° 7 (3,10 €) seul compte : 20 € × 3,10 = 62 €');
+    expect(p.gainRetenuNet, closeTo(42.0, 1e-9),
+        reason: 'si le rapport du n° 4 (9,90 €) était retenu, on lirait +178 €');
+  });
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  AS-06 — ★ MANDAT : « Vérifie aussi l'absence de perte automatique avec
+  //  une arrivée provisoire. » Les rapports ne paient que le 4 et le 2, donc
+  //  le n° 7 PARAÎT perdant — mais l'arrivée est explicitement PROVISOIRE.
+  //  Aucune perte ne doit être prononcée ni écrite.
+  // ══════════════════════════════════════════════════════════════════════
+  test('AS-06 — arrivée explicitement provisoire : aucune perte prononcée',
+      () async {
+    final p = await _jouer('as06',
+        course: 6, inscrits: 7, definitif: false, attendreEcriture: false,
+        arrivee: [4, 2, 7, 9, 1], places: {4: 420, 2: 280});
+    expect(p.isCorrect, isNull,
+        reason: 'une arrivée provisoire n\'établit AUCUN fait sportif');
+    expect(p.etatGain, isNull,
+        reason: 'aucun verdict définitif ne doit être gravé');
+    expect(p.gainRealise, isNull,
+        reason: 'aucune perte automatique');
+    expect(p.montantOfficielPmu, isNull,
+        reason: 'aucun montant officiel écrit');
+    // Le ticket reste donc RATTRAPABLE : rien ne l'a gravé.
+    expect(p.etatGainEstIndetermine, isFalse,
+        reason: '« en attente » n\'est pas « nonDetermine » : le champ est nul');
+  });
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  AS-07 — ★ MANDAT : « preuve de perte incomplète ». L'API est MUETTE sur
+  //  le caractère définitif. Le silence ne vaut pas « définitive » : aucune
+  //  perte ne peut être déduite, et le ticket n'est pas gravé.
+  // ══════════════════════════════════════════════════════════════════════
+  test('AS-07 — source muette sur le caractère définitif : aucune perte',
+      () async {
+    final p = await _jouer('as07',
+        course: 7, inscrits: 7, definitif: null, attendreEcriture: false,
+        arrivee: [4, 2, 7, 9, 1], places: {4: 420, 2: 280});
+    expect(p.isCorrect, isNull,
+        reason: 'le silence de l\'API n\'autorise aucune conclusion');
+    expect(p.etatGain, isNull);
+    expect(p.gainRealise, isNull);
+  });
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  AS-08 — cas où le moteur PEUT reconnaître un gain sur preuve explicite
+  //  suffisante : un rapport explicite paie le n° 7. Le gain doit être écrit
+  //  même si le drapeau définitif est muet — la préservation du cas gagnant
+  //  est exigée par le mandat, sans attendre le drapeau.
+  // ══════════════════════════════════════════════════════════════════════
+  test('AS-08 — rapport explicite payant le n° 7 : le gain est reconnu '
+      'même si le drapeau définitif est muet', () async {
+    final p = await _jouer('as08',
+        course: 8, inscrits: 8, definitif: null,
+        arrivee: [4, 2, 7, 9, 1], places: {4: 420, 2: 280, 7: 310});
+    expect(p.etatGain?.name, 'attribue',
+        reason: 'un rapport explicite qui paie le cheval joué suffit au gain');
+    expect(p.montantOfficielPmu, closeTo(62.0, 1e-9));
+    expect(p.isCorrect, isTrue);
+    expect(p.gainRetenuNet, closeTo(42.0, 1e-9));
   });
 }
