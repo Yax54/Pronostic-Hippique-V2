@@ -3377,7 +3377,48 @@ class BackupService {
       //   est conservé TEL QUEL (même clé, même définition), mais il passe par
       //   un comptage qui ne présume pas du type enregistré et qui n'invente
       //   pas de zéro quand la valeur n'est pas lisible.
-      final int nbStatsTypes = _nbStatsTypesLu(prefs);
+      // ★★ MANDAT 23/12 (suite) — §4.3 : UN AGRÉGAT IDENTIFIÉ COMME PÉRIMÉ
+      //    N'EST JAMAIS SERVI COMME UNE VALEUR VALIDE.
+      //
+      //    DÉFAUT MESURÉ : `nbStatsTypes` était compté sur la clé disque
+      //    `ia_stats_types_v1` EN TOUTES CIRCONSTANCES. Or deux états rendent
+      //    cette clé non exploitable :
+      //      · `paireStatsDivergente` — la paire ventilation/agrégat diverge et
+      //        ni la réparation ni le retrait n'ont abouti (l'agrégat disque
+      //        porte alors une valeur PÉRIMÉE) ;
+      //      · `agregatReconciliationEchouee` — la réparation de l'agrégat a
+      //        échoué au chargement.
+      //    Le comptage continuait alors de présenter la valeur périmée comme
+      //    une information saine, et — l'agrégat ayant été retiré — rendait
+      //    `0`, un FAUX ZÉRO alors que la ventilation valide portait 1 type.
+      //    Une simple ligne d'alerte ne corrigeait pas la valeur servie.
+      //
+      //    REMÈDE, dans l'ordre du contrat :
+      //      1) agrégat sain ............... comptage disque, inchangé ;
+      //      2) agrégat périmé MAIS ventilation valide (source autoritaire
+      //         établie par `_load()`) ..... on sert le comptage CALCULÉ depuis
+      //         la ventilation (`statsParType`, reconstruit depuis elle) ;
+      //      3) aucune source fiable ....... la donnée est déclarée INDISPONIBLE
+      //         (`null`), jamais remplacée par un zéro.
+      final bool agregatPerime = IaMemoryService.instance.paireStatsDivergente ||
+          IaMemoryService.instance.agregatReconciliationEchouee;
+      int? nbStatsTypes;
+      if (!agregatPerime) {
+        nbStatsTypes = _nbStatsTypesLu(prefs);
+      } else if (IaMemoryService.instance.statsDepuisVentilationValide) {
+        nbStatsTypes = IaMemoryService.instance.statsParType.length;
+        _anomaliesLectureInfos.add(
+            'ia_stats_types_v1 : agrégat disque PÉRIMÉ (réparation '
+            'impossible) — nbStatsTypes servi depuis la VENTILATION '
+            'autoritaire (${IaMemoryService.instance.statsParType.length} '
+            'type(s))');
+      } else {
+        nbStatsTypes = null;
+        _anomaliesLectureInfos.add(
+            'ia_stats_types_v1 : agrégat disque PÉRIMÉ (réparation '
+            'impossible) et AUCUNE ventilation valide — nbStatsTypes '
+            'INDISPONIBLE');
+      }
 
       // ★ MANDAT 23/12 — un agrégat connu comme DIVERGENT (réparation et
       //   retrait impossibles, cf. `_reconcilierAgregatDepuisLaVentilation`)
@@ -4585,7 +4626,11 @@ class BackupInfo {
   final PoidsIndicesResume? poidsIndices; // Indices criteres/confiance/reussite
   final bool aSeuilsAdaptatifs;
   final int nbTypesPrecision;
-  final int nbStatsTypes;
+  /// ★★ MANDAT 23/12 (suite) — §4.3 : `null` = donnée INDISPONIBLE (aucune
+  ///   source fiable : agrégat identifié périmé ET aucune ventilation valide).
+  ///   Un `null` n'est JAMAIS un zéro : il ne peut pas être confondu avec une
+  ///   base réellement vide.
+  final int? nbStatsTypes;
   final int nbStatsLabels; // ★ v9.0 : Stats par label IA
 
   // Profil
@@ -4628,7 +4673,7 @@ class BackupInfo {
     this.poidsIndices,
     this.aSeuilsAdaptatifs = false,
     this.nbTypesPrecision = 0,
-    this.nbStatsTypes = 0,
+    this.nbStatsTypes,
     this.nbStatsLabels = 0, // ★ v9.0
     this.gmail,
     this.nomProfil,

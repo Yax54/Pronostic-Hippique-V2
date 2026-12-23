@@ -532,6 +532,23 @@ class IaMemoryService extends ChangeNotifier {
   bool _paireStatsDivergente = false;
   bool get paireStatsDivergente => _paireStatsDivergente;
 
+  /// ★★ MANDAT 23/12 (suite) — §4.3 : LA VENTILATION PAR PRODUCTEUR EST-ELLE
+  ///    LA SOURCE AUTORITAIRE DE CETTE SESSION (relue et exploitable) ?
+  ///
+  ///    Posé par `_load()` : `true` quand `_decoderVentilationStats` a rendu
+  ///    `true` (au moins une source non vide), `false` sinon (ventilation
+  ///    absente ou illisible ⇒ reprise de l'héritage depuis l'agrégat).
+  ///
+  ///    Rôle : lorsqu'un agrégat disque est identifié PÉRIMÉ, un consommateur
+  ///    (`BackupService.obtenirInfos().nbStatsTypes`) doit servir la donnée
+  ///    CALCULÉE depuis la ventilation valide plutôt qu'un nombre issu de la
+  ///    valeur périmée — ou déclarer la donnée INDISPONIBLE faute de source
+  ///    fiable. Jamais un faux zéro.
+  ///
+  ///    Diagnostic seul : ne conditionne aucune décision de l'IA.
+  bool _statsDepuisVentilationValide = false;
+  bool get statsDepuisVentilationValide => _statsDepuisVentilationValide;
+
   /// Producteur « historique » : la contribution déjà présente avant
   /// l'introduction de la ventilation par source. Il n'est jamais écrasé par
   /// une source nommée, seulement remplacé par un appel sans source (qui
@@ -2859,6 +2876,9 @@ class IaMemoryService extends ChangeNotifier {
       _derniereSequenceAppliquee.clear();
       _paireStatsDivergente = false;
       _agregatReconciliationEchouee = false;
+      // ★★ MANDAT 23/12 (suite) — §4.3 : plus aucune source autoritaire après
+      //    un reset (la RAM a été vidée) ; la relecture suivante la repose.
+      _statsDepuisVentilationValide = false;
       _precisionParType.clear();
       _statsLabels.clear();
       _premiumCourseKeys = <String>{};
@@ -3026,6 +3046,9 @@ class IaMemoryService extends ChangeNotifier {
     _bilansSemaine.clear(); // ★ v9.91
     _bilansMois.clear();    // ★ v9.91
     _statsTypes.clear();
+    // ★★ MANDAT 23/12 (suite) — §4.3 : avant relecture, la source autoritaire
+    //    n'est plus établie. `_load()` la reposera selon ce que le disque porte.
+    _statsDepuisVentilationValide = false;
     _statsLabels.clear();    // ✅ Fix audit : doublon supprimé (était appelé 2× inutilement)
     _precisionParType.clear();
     _seuils = SeuilsConfianceAdaptatifs();
@@ -3349,6 +3372,10 @@ class IaMemoryService extends ChangeNotifier {
         ventilationRelue = _decoderVentilationStats(venBrut);
       }
       if (ventilationRelue) {
+        // ★★ MANDAT 23/12 (suite) — §4.3 : la ventilation relue est EXPLOITABLE ;
+        //    `_statsTypes` va être reconstruit depuis elle. C'est donc elle, et
+        //    elle seule, la source autoritaire de cette session.
+        _statsDepuisVentilationValide = true;
         _recalculerStatsTypesDepuisLesSources();
         // ★ MANDAT 23/12 — RÉCONCILIATION DE L'AGRÉGAT AU CHARGEMENT.
         //
@@ -3368,6 +3395,11 @@ class IaMemoryService extends ChangeNotifier {
         //   génération).
         await _reconcilierAgregatDepuisLaVentilation(agregatDisque);
       } else {
+        // ★★ MANDAT 23/12 (suite) — §4.3 : AUCUNE ventilation exploitable.
+        //    Aucune n'est fabriquée (rien n'est inventé) : l'héritage vient de
+        //    l'agrégat, sous la source qui ne prétend rien (`kSourceHeritage`).
+        //    Il n'y a donc pas de source autoritaire de ventilation à servir.
+        _statsDepuisVentilationValide = false;
         _statsTypesParSource.clear();
         _reprendreHeritageDepuisAgregat();
       }
@@ -4133,6 +4165,11 @@ class IaMemoryService extends ChangeNotifier {
             //    effacé : les traces des incidents antérieurs (debugPrint,
             //    `_agregatReconciliationEchouee`) restent intactes.
             _paireStatsDivergente = false;
+            // ★★ MANDAT 23/12 (suite) — §4.3 : l'échec de réconciliation décrit
+            //    un état COURANT. La paire vient d'être publiée en entier
+            //    (ventilation + agrégat) : un échec antérieur est OBSOLÈTE et
+            //    ne doit plus être annoncé comme actuel. Historique conservé.
+            _agregatReconciliationEchouee = false;
           }
         });
         // ★ Sauvegarde de la précision IA par type de pari
@@ -5962,6 +5999,9 @@ class IaMemoryService extends ChangeNotifier {
     _generationStatsAppliquee = 0;
     _paireStatsDivergente = false;
     _agregatReconciliationEchouee = false;
+    // ★★ MANDAT 23/12 (suite) — §4.3 : comme un vrai redémarrage, aucune source
+    //    autoritaire n'est établie avant la prochaine relecture.
+    _statsDepuisVentilationValide = false;
     // ★ MANDAT 23/12 (suite) — comme un vrai redémarrage : la file de
     //   sérialisation est un état de PROCESSUS. Les travaux EN ATTENTE sont
     //   abandonnés en libérant leurs appelants (sinon leurs `Completer`
@@ -8087,6 +8127,14 @@ class IaMemoryService extends ChangeNotifier {
           //    ventilation valide — la cohérence est ÉTABLIE, l'indicateur de
           //    divergence (état COURANT) retombe.
           _paireStatsDivergente = false;
+          // ★★ MANDAT 23/12 (suite) — §4.3 : `_agregatReconciliationEchouee`
+          //    décrit lui aussi un état COURANT (le dernier échec de
+          //    réconciliation). La réparation vient d'aboutir ET d'être
+          //    vérifiée (le magasin a rendu `true`) : l'erreur est OBSOLÈTE.
+          //    La confondre avec l'historique des incidents ferait annoncer à
+          //    `BackupService` un échec qui n'existe plus. Les journaux, eux,
+          //    ne sont PAS touchés (traces, debugPrint, compteurs).
+          _agregatReconciliationEchouee = false;
         }
         if (!ecrit) {
           _agregatReconciliationEchouee = true;

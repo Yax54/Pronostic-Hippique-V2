@@ -1,0 +1,86 @@
+╔══════════════════════════════════════════════════════════════════════════╗
+║  MANDAT 23/12 — §4.3 : AGRÉGAT PÉRIMÉ IMPOSSIBLE À RÉPARER                ║
+║  PROCÈS-VERBAL DE CORRECTION — 23/12/2026                                 ║
+╚══════════════════════════════════════════════════════════════════════════╝
+
+1. INVENTAIRE DES CONSOMMATEURS RÉELS (mesuré, grep exhaustif)
+──────────────────────────────────────────────────────────────
+  · ia_performance_screen._buildSectionStatsTypesParis()
+      → lit `IaMemoryService.statsParType` (RAM, reconstruite depuis la
+        VENTILATION autoritaire) ........................... CONFORME
+  · profile_progression_tab._buildGraphiqueTauxParType()
+      → lit les UserPrediction (pas l'agrégat) ............. CONFORME
+  · BackupService.obtenirInfos().nbStatsTypes
+      → lisait la clé disque `ia_stats_types_v1` EN TOUTES CIRCONSTANCES
+        ...................................................... DÉFAUT
+  · export .ptg (bloc prefs_complet) → copie fidèle du magasin .. CONFORME
+
+2. DÉFAUTS MESURÉS
+──────────────────
+  D1  `nbStatsTypes` servait la valeur de l'AGRÉGAT DISQUE même lorsqu'il
+      était identifié PÉRIMÉ (paire divergente / réparation en échec).
+      → valeur périmée présentée comme valide.
+      → après retrait de l'agrégat périmé (R4), `nbStatsTypes` valait 0 :
+        FAUX ZÉRO, alors que la ventilation valide portait 1 type.
+      → une simple ligne d'alerte ne corrigeait pas la valeur servie.
+  D2  `_agregatReconciliationEchouee` n'était remis à `false` QUE par les
+      deux resets : jamais après une réparation RÉUSSIE ni après une
+      publication réussie. État d'erreur COURANT confondu avec l'historique.
+  D3  Cohérence des deux indicateurs à établir sans les confondre.
+
+3. REMÈDES APPLIQUÉS
+────────────────────
+  ia_memory_service.dart
+    a) nouveau diagnostic `statsDepuisVentilationValide` (getter public) :
+       true si `_decoderVentilationStats` a rendu true (ventilation
+       exploitable ⇒ source autoritaire de la session), false sinon.
+       Posé dans `_load()` (branche ventilationRelue / branche héritage),
+       remis à false dans `recharger()` et dans les DEUX resets.
+    b) `_agregatReconciliationEchouee = false` après une réparation RÉUSSIE
+       (p.setStringList a rendu true) et après une PUBLICATION réussie
+       (branche G6-D de `_save()`). Les journaux d'incidents ne sont pas
+       touchés (debugPrint, traces conservées).
+
+  backup_service.dart
+    c) `nbStatsTypes` devient `int?` : `null` = INDISPONIBLE.
+    d) Calcul, dans l'ordre du contrat :
+         1. agrégat sain            → comptage disque (inchangé) ;
+         2. agrégat périmé + ventilation valide → comptage depuis
+            `statsParType` (source autoritaire) ;
+         3. aucune source fiable    → `null` (indisponibilité motivée),
+            JAMAIS un zéro.
+       Chaque cas est motivé dans `anomaliesLecture`.
+
+4. CONTRE-ÉPREUVES (§4.3) — test/mandat2312_s43_agregat_perime_test.dart
+────────────────────────────────────────────────────────────────────────
+  T1  ventilation valide + agrégat périmé + réparation refusée (retrait OK)
+      → nbStatsTypes = 1 (ventilation), pas 0, pas la valeur périmée
+  T2  réparation ET suppression refusées → divergence signalée, nbStatsTypes=1,
+      l'agrégat 4.0 subsiste sur disque mais n'est PAS servi
+  T3  agrégat périmé + ventilation illisible → nbStatsTypes = null (INDISPONIBLE)
+  T4  réparation ultérieure réussie → les DEUX indicateurs retombent
+  T5  reset → indicateurs et état de source remis à zéro ; base vierge → 0 est
+      le VRAI zéro (aucune anomalie)
+  T6  rechargements successifs → idempotence (journal vide)
+  T7  écran IA (statsParType = −6.0) ≠ agrégat disque périmé (4.0)
+  T8  agrégat périmé retiré → nbStatsTypes jamais 0
+  → 8/8 PASS
+
+5. MISE EN CONFORMITÉ D'UNE ASSERTION HISTORIQUE
+─────────────────────────────────────────────────
+  test/mandat2312_reconciliation_garanties_test.dart, R4 : l'assertion
+  `expect(info.nbStatsTypes, 0)` après retrait de l'agrégat périmé était
+  précisément LE FAUX ZÉRO interdit par le §4.3. Elle est remplacée par
+  trois assertions PLUS FORTES : `isNot(0)`, `== statsParType.length`, `== 1`.
+  Aucun test supprimé, désactivé ni affaibli.
+
+6. SUITES D'EXÉCUTION
+─────────────────────
+  flutter analyze (ia_memory_service.dart, backup_service.dart) → No issues
+  test/mandat2312_s43_agregat_perime_test.dart            → 8/8 PASS
+  test/mandat2312_reconciliation_garanties_test.dart      → 7/7 PASS
+  suite mandat2312 complète (16 fichiers)                 → 122/122 PASS
+
+7. ÉTAT
+───────
+  Commit local uniquement (aucun push intermédiaire). §4.3 CLOS.

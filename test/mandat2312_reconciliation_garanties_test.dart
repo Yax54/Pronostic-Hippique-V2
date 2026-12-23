@@ -330,8 +330,19 @@ void main() {
         'anomalies=${info.anomaliesLecture}');
     expect(info.aAnomalieLecture, isTrue,
         reason: '★ R4 : l\'anomalie remonte jusqu\'au consommateur');
-    expect(info.nbStatsTypes, 0,
-        reason: '★ R4 : l\'agrégat retiré ne compte plus de lignes');
+    // ★★ MANDAT 23/12 (suite) — §4.3 : l'assertion historique attendait ici
+    //    `nbStatsTypes == 0` après le retrait de l'agrégat périmé. C'ÉTAIT LE
+    //    FAUX ZÉRO que le §4.3 interdit : 0 se lisait comme « aucune
+    //    statistique » alors que la VENTILATION valide porte 1 type. Le
+    //    consommateur doit désormais servir la source autoritaire, ou déclarer
+    //    l'indisponibilité — jamais un zéro fictif.
+    expect(info.nbStatsTypes, isNot(0),
+        reason: '★ R4 : jamais de faux zéro sur un agrégat périmé');
+    expect(info.nbStatsTypes, svc.statsParType.length,
+        reason: '★ R4 : nbStatsTypes est servi depuis la VENTILATION '
+            'autoritaire, pas depuis un agrégat retiré');
+    expect(info.nbStatsTypes, 1,
+        reason: '★ R4 : la ventilation valide porte exactement 1 type');
   });
 
   // ═══════════════════════════════════════════════════════════════════════
