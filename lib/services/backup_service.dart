@@ -1293,8 +1293,9 @@ class BackupService {
 
   Future<int> _restaurerGroupe(
     SharedPreferences prefs,
-    Map<String, dynamic>? groupe,
-  ) async {
+    Map<String, dynamic>? groupe, {
+    List<String>? refus,
+  }) async {
     if (groupe == null) return 0;
     int nbRestaurees = 0;
 
@@ -1310,43 +1311,97 @@ class BackupService {
           final type = raw['type'] as String;
           final val = raw['value'];
 
+          // ★★ MANDAT 23/12 — TG68 : LE BOOLÉEN DE `prefs.setXxx` EST CONSULTÉ.
+          //
+          //   DÉFAUT MESURÉ : les douze écritures de cette méthode jetaient le
+          //   booléen rendu par `SharedPreferences.setXxx` (`false` = le magasin
+          //   a REFUSÉ, sans lever), puis `nbRestaurees++` était exécuté
+          //   inconditionnellement. La clé n'était donc pas écrite, comptée
+          //   comme restaurée, et le verdict global `succes` — qui ne dépend
+          //   que de `echecOperationsInternes` — ne pouvait pas voir le refus.
+          //   Mesuré AVANT correction : `succes=true | nbClesRestaurees=1 |
+          //   nbProfil=1 | valeur disque=null`.
+          //
+          //   Traitement : un refus n'incrémente PAS le compteur et il est
+          //   remonté à l'appelant par `refus`, qui alimente l'accumulateur
+          //   EXISTANT `echecOperationsInternes` (backup_service.dart:2619) —
+          //   aucun mécanisme nouveau n'est introduit.
+          bool ecrite;
           switch (type) {
             case 'StringList':
               final list =
                   List<String>.from((val as List).map((e) => e.toString()));
-              await prefs.setStringList(key, list);
+              ecrite = await prefs.setStringList(key, list);
             case 'String':
-              await prefs.setString(key, val as String);
+              ecrite = await prefs.setString(key, val as String);
             case 'int':
               // Robustesse : val peut etre int ou double selon JSON parse
-              await prefs.setInt(key, (val as num).toInt());
+              ecrite = await prefs.setInt(key, (val as num).toInt());
             case 'double':
-              await prefs.setDouble(key, (val as num).toDouble());
+              ecrite = await prefs.setDouble(key, (val as num).toDouble());
             case 'bool':
-              await prefs.setBool(key, val as bool);
+              ecrite = await prefs.setBool(key, val as bool);
             default:
               // Fallback : si type inconnu, tenter String
-              await prefs.setString(key, val.toString());
+              ecrite = await prefs.setString(key, val.toString());
           }
-          nbRestaurees++;
+          if (ecrite) {
+            nbRestaurees++;
+          } else {
+            refus?.add(key);
+            if (kDebugMode) {
+              debugPrint('[Backup] ⛔ écriture REFUSÉE par le magasin : $key '
+                  '(non comptée comme restaurée)');
+            }
+          }
         }
         // Retrocompatibilite v1–v3 : valeur brute sans enveloppe 'type'
         else if (raw is List) {
           final list = List<String>.from(raw.map((e) => e.toString()));
-          await prefs.setStringList(key, list);
-          nbRestaurees++;
+          if (await prefs.setStringList(key, list)) {
+            nbRestaurees++;
+          } else {
+            refus?.add(key);
+            if (kDebugMode) {
+              debugPrint('[Backup] ⛔ écriture REFUSÉE par le magasin : $key');
+            }
+          }
         } else if (raw is String) {
-          await prefs.setString(key, raw);
-          nbRestaurees++;
+          if (await prefs.setString(key, raw)) {
+            nbRestaurees++;
+          } else {
+            refus?.add(key);
+            if (kDebugMode) {
+              debugPrint('[Backup] ⛔ écriture REFUSÉE par le magasin : $key');
+            }
+          }
         } else if (raw is int) {
-          await prefs.setInt(key, raw);
-          nbRestaurees++;
+          if (await prefs.setInt(key, raw)) {
+            nbRestaurees++;
+          } else {
+            refus?.add(key);
+            if (kDebugMode) {
+              debugPrint('[Backup] ⛔ écriture REFUSÉE par le magasin : $key');
+            }
+          }
         } else if (raw is double) {
-          await prefs.setDouble(key, raw);
-          nbRestaurees++;
+          if (await prefs.setDouble(key, raw)) {
+            nbRestaurees++;
+          } else {
+            refus?.add(key);
+            if (kDebugMode) {
+              debugPrint('[Backup] ⛔ écriture REFUSÉE par le magasin : $key');
+            }
+          }
         } else if (raw is bool) {
-          await prefs.setBool(key, raw);
-          nbRestaurees++;
+          if (await prefs.setBool(key, raw)) {
+            nbRestaurees++;
+          } else {
+            refus?.add(key);
+            if (kDebugMode) {
+              debugPrint('[Backup] ⛔ écriture REFUSÉE par le magasin : $key');
+            }
+          }
         }
       } catch (e) {
         if (kDebugMode) debugPrint('[Backup] Restauration $key : $e');
@@ -1489,8 +1544,9 @@ class BackupService {
   /// Applique le choix : restaure uniquement la version retenue.
   Future<int> _restaurerPronostics(
     SharedPreferences prefs,
-    Map<String, dynamic>? groupeIA,
-  ) async {
+    Map<String, dynamic>? groupeIA, {
+    List<String>? refus,
+  }) async {
     final conservee = await _choisirFormatPronostics(prefs, groupeIA);
     if (conservee == null) return 0;
 
@@ -1498,7 +1554,8 @@ class BackupService {
         ? 'ia_pronostics_v2'
         : 'ia_pronostics_v2_gz';
 
-    final nb = await _restaurerGroupe(prefs, {conservee: groupeIA![conservee]});
+    final nb = await _restaurerGroupe(prefs, {conservee: groupeIA![conservee]},
+        refus: refus);
     // Sécurité : ne purger qu'APRÈS avoir écrit la version retenue
     await prefs.remove(autre);
     return nb;
@@ -2618,6 +2675,14 @@ class BackupService {
       //      exactement la catégorie D d'ARB-40 §1.
       String? echecOperationsInternes;
 
+      // ★★ MANDAT 23/12 — TG68 : CLÉS DONT L'ÉCRITURE A ÉTÉ REFUSÉE PAR LE
+      //    MAGASIN (`prefs.setXxx` → `false`, sans exception).
+      //
+      //    Ce n'est PAS un second verdict : ces clés alimentent l'accumulateur
+      //    EXISTANT `echecOperationsInternes`, qui force `integriteIndeterminee`
+      //    et `succes: false` par le chemin déjà en place.
+      final List<String> refusEcriture = <String>[];
+
       // 🧠 Memoire IA
       // ★ v10.84 — B1/B3 : les pronostics sont restaurés à part, avec choix
       // d'UN SEUL format (JSON ou gzip). Les autres clés IA continuent de
@@ -2630,9 +2695,11 @@ class BackupService {
         groupeIASansPronostics.remove('ia_pronostics_v2_gz');
       }
 
-      final nbIA = await _restaurerGroupe(prefs, groupeIASansPronostics);
+      final nbIA = await _restaurerGroupe(prefs, groupeIASansPronostics,
+          refus: refusEcriture);
       total += nbIA;
-      final nbPronosticsRestaures = await _restaurerPronostics(prefs, groupeIA);
+      final nbPronosticsRestaures = await _restaurerPronostics(prefs, groupeIA,
+          refus: refusEcriture);
       total += nbPronosticsRestaures;
       if (kDebugMode) {
         debugPrint('[Backup] IA restauree : $nbIA cles '
@@ -2643,13 +2710,15 @@ class BackupService {
       //    aucune ecriture ne les relit, mais une sauvegarde ancienne qui les
       //    contient doit s'appliquer sans erreur.
       final nbCfg = await _restaurerGroupe(
-          prefs, data['configIA'] as Map<String, dynamic>?);
+          prefs, data['configIA'] as Map<String, dynamic>?,
+          refus: refusEcriture);
       total += nbCfg;
       if (kDebugMode) debugPrint('[Backup] Config IA restauree : $nbCfg cles');
 
       // 📋 Paris
-      final nbParisCles =
-          await _restaurerGroupe(prefs, data['paris'] as Map<String, dynamic>?);
+      final nbParisCles = await _restaurerGroupe(
+          prefs, data['paris'] as Map<String, dynamic>?,
+          refus: refusEcriture);
       total += nbParisCles;
       // Compter le nombre reel de paris restaures
       int nbParisCount = 0;
@@ -2663,7 +2732,8 @@ class BackupService {
 
       // 🔔 Alertes
       final nbAlertesCles = await _restaurerGroupe(
-          prefs, data['alertes'] as Map<String, dynamic>?);
+          prefs, data['alertes'] as Map<String, dynamic>?,
+          refus: refusEcriture);
       total += nbAlertesCles;
       // Compter le nombre reel d'alertes
       int nbAlertesCount = 0;
@@ -2678,13 +2748,15 @@ class BackupService {
 
       // 👤 Profil
       final nbProfil = await _restaurerGroupe(
-          prefs, data['profil'] as Map<String, dynamic>?);
+          prefs, data['profil'] as Map<String, dynamic>?,
+          refus: refusEcriture);
       total += nbProfil;
       if (kDebugMode) debugPrint('[Backup] Profil restaure : $nbProfil cles');
 
       // 📱 Widget
       final nbWidget = await _restaurerGroupe(
-          prefs, data['widget'] as Map<String, dynamic>?);
+          prefs, data['widget'] as Map<String, dynamic>?,
+          refus: refusEcriture);
       total += nbWidget;
       if (kDebugMode) debugPrint('[Backup] Widget restaure : $nbWidget cles');
 
@@ -2791,7 +2863,8 @@ class BackupService {
       // Restaurer les mouvements de cote en temps réel
       if (data.containsKey('cote')) {
         final nbCote = await _restaurerGroupe(
-            prefs, data['cote'] as Map<String, dynamic>?);
+            prefs, data['cote'] as Map<String, dynamic>?,
+            refus: refusEcriture);
         total += nbCote;
         if (kDebugMode) {
           debugPrint('[Backup] CoteTracker restaure : $nbCote cles');
@@ -2802,7 +2875,8 @@ class BackupService {
       // Restaurer les pistes de simulation (obligatoire — non recalculable)
       if (data.containsKey('laboIA')) {
         final nbLabo = await _restaurerGroupe(
-            prefs, data['laboIA'] as Map<String, dynamic>?);
+            prefs, data['laboIA'] as Map<String, dynamic>?,
+            refus: refusEcriture);
         total += nbLabo;
         if (kDebugMode) debugPrint('[Backup] LaboIA restaure : $nbLabo cles');
       }
@@ -2811,7 +2885,8 @@ class BackupService {
       // Restaurer le cache Audit (optionnel — recalculable si absent)
       if (data.containsKey('auditCache')) {
         final nbAudit = await _restaurerGroupe(
-            prefs, data['auditCache'] as Map<String, dynamic>?);
+            prefs, data['auditCache'] as Map<String, dynamic>?,
+            refus: refusEcriture);
         total += nbAudit;
         if (kDebugMode) {
           debugPrint('[Backup] AuditCache restaure : $nbAudit cles');
@@ -3133,6 +3208,30 @@ class BackupService {
       );
       if (!bilanRam.reussi && kDebugMode) {
         debugPrint('[Backup] ⛔ §6 resynchronisation RAM INCOMPLÈTE : $bilanRam');
+      }
+
+      // ★★ MANDAT 23/12 — TG68 : LES ÉCRITURES REFUSÉES PAR LE MAGASIN
+      //    INTERDISENT LE FAUX SUCCÈS.
+      //
+      //    AVANT : `_restaurerGroupe()` jetait le booléen de `prefs.setXxx` et
+      //    comptait la clé comme restaurée ; le verdict `succes` ne dépendait
+      //    pas de ces groupes. Une clé REFUSÉE n'était donc pas écrite et la
+      //    restauration annonçait quand même `succes: true`.
+      //    Mesuré avant correction : `succes=true | nbClesRestaurees=1 |
+      //    nbProfil=1 | valeur disque=null`.
+      //
+      //    Ici le refus alimente l'accumulateur EXISTANT, avec la même règle
+      //    qu'ARB-40 §5 : des écritures ont eu lieu, l'état n'est pas établi
+      //    ⇒ `integriteIndeterminee` + `succes: false`. Aucun mécanisme
+      //    nouveau, aucune écriture annulée.
+      if (refusEcriture.isNotEmpty) {
+        echecOperationsInternes ??=
+            '${refusEcriture.length} clé(s) de la sauvegarde n\'ont PAS été '
+            'écrites : le magasin a REFUSÉ l\'écriture (${refusEcriture.join(", ")})';
+        if (kDebugMode) {
+          debugPrint('[Backup] ⛔ refus d\'écriture pendant la restauration : '
+              '${refusEcriture.join(", ")}');
+        }
       }
 
       return ImportResult(

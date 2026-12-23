@@ -1,0 +1,161 @@
+================================================================================
+PROCÈS-VERBAL — DÉFAUT TG68 : `_restaurerGroupe` JETAIT LE BOOLÉEN DES ÉCRITURES
+ET COMPTAIT COMME RESTAURÉE UNE CLÉ REFUSÉE PAR LE MAGASIN
+Date : 2026-12-23
+Jeton d'intervention : c4038227412d
+================================================================================
+
+1. DÉFAUT MESURÉ (AVANT CORRECTION)
+--------------------------------------------------------------------------------
+Témoin : test/mandat2312_tg68_refus_restauration_json_test.dart
+
+  Montage : store en mémoire `_StoreRefuse` qui rend `false` (SANS lever) pour
+  une clé désignée (`tg68_cle_profil`). Contenu JSON « v9.0 » minimal, groupe
+  `profil` portant cette seule clé.
+
+  Mesure AVANT correction :
+    [TG68] succes=true | erreur=null | nbClesRestaurees=1 | nbProfil=1 |
+           valeur disque=null
+
+  Lecture : la clé refusée n'était PAS écrite (`null`), mais :
+    • `nbRestaurees++` l'avait comptée comme restaurée ;
+    • le verdict global annonçait `succes: true` avec `erreur: null`.
+  → FAUX SUCCÈS parfaitement identique à la classe ARB-39 / ARB-43 / ARB-40.
+
+2. CAUSE RACINE — DÉMONTRÉE
+--------------------------------------------------------------------------------
+lib/services/backup_service.dart, `_restaurerGroupe()` (~l.1294-1356)
+
+    await prefs.setStringList(key, list);   // ← booléen JETÉ (idem setString,
+    await prefs.setString(key, raw);        //    setInt, setDouble, setBool,
+    await prefs.setInt(key, raw);           //    les 12 écritures)
+    nbRestaurees++;                        // ← INCONDITIONNEL
+
+  `SharedPreferences.setXxx` RETOURNE un booléen (`false` = refus du magasin,
+  SANS lever). Le résultat n'était jamais consulté, et `nbRestaurees++` était
+  exécuté quelle que soit l'issue.
+
+  Le verdict global du chemin JSON est :
+      succes: echecOperationsInternes == null     (backup_service.dart:3222)
+      issueIntegrite: echecOperationsInternes == null
+          ? IssueIntegrite.applique
+          : IssueIntegrite.integriteIndeterminee
+  Or `echecOperationsInternes` n'était alimenté que par QuasiGros et
+  PronosticResultats (l.2928, 2961, 2984, 3001) — JAMAIS par les groupes
+  restaurés via `_restaurerGroupe`. Un refus d'écriture sur ces groupes était
+  donc INVISIBLE au verdict.
+
+  Même famille que TG67 (`MagasinPrefs.ecrire` → `Future<void>`), corrigé au
+  commit f1a0e7d.
+
+3. CORRECTION APPLIQUÉE
+--------------------------------------------------------------------------------
+lib/services/backup_service.dart
+
+  a) `_restaurerGroupe(..., {List<String>? refus})` — les 12 écritures
+     capturent le booléen ; en cas de `false`, la clé n'est PAS comptée et son
+     nom est ajouté à `refus` :
+
+        bool ecrite;
+        switch (type) {
+          case 'StringList': ... ecrite = await prefs.setStringList(key, list);
+          case 'String':     ecrite = await prefs.setString(key, val as String);
+          ...
+        }
+        if (ecrite) {
+          nbRestaurees++;
+        } else {
+          refus?.add(key);
+          debugPrint('[Backup] ⛔ écriture REFUSÉE par le magasin : $key '
+              '(non comptée comme restaurée)');
+        }
+
+     Même traitement pour les cinq branches legacy (List/String/int/double/bool).
+
+  b) `_restaurerPronostics(..., {List<String>? refus})` transmet `refus`.
+
+  c) Dans `_restaurerDepuisJson` : un accumulateur LOCAL `refusEcriture` est
+     créé à côté de `echecOperationsInternes` et passé aux 10 appels de
+     `_restaurerGroupe` / `_restaurerPronostics` (IA, configIA, paris, alertes,
+     profil, widget, cote, laboIA, auditCache).
+
+  d) Juste avant la construction de l'`ImportResult` (chemin JSON) :
+
+        if (refusEcriture.isNotEmpty) {
+          echecOperationsInternes ??=
+              '${refusEcriture.length} clé(s) de la sauvegarde n\'ont PAS été '
+              'écrites : le magasin a REFUSÉ l\'écriture (${refusEcriture.join(", ")})';
+        }
+
+     → `succes: false`, `issueIntegrite: integriteIndeterminee` (suspension
+     durable posée par le mécanisme ARB-40 §1 DÉJÀ EN PLACE), aucun mécanisme
+     nouveau introduit.
+
+4. TÉMOIN APRÈS CORRECTION
+--------------------------------------------------------------------------------
+    [Backup] ⛔ refus d'écriture pendant la restauration : tg68_cle_profil
+    [Coordination] ⛔ SUSPENSION DURABLE posée : l'état des données n'est pas
+        établi (opération non qualifiée, contrôle impossible)
+        [origine: BackupService.restaurerDepuisContenu]
+    [TG68] succes=false | erreur=1 clé(s) de la sauvegarde n'ont PAS été
+        écrites : le magasin a REFUSÉ l'écriture (tg68_cle_profil) |
+        nbClesRestaurees=0 | nbProfil=0 | valeur disque=null
+    00:03 +1: All tests passed!
+
+  Le témoin asserte désormais 5 points :
+    - la clé refusée n'est pas sur le disque ;
+    - `nbProfil` ≠ 1 ;
+    - `succes == false` ;
+    - `erreur != null` ;
+    - `erreur` contient le nom de la clé refusée.
+
+5. ANALYSE
+--------------------------------------------------------------------------------
+  flutter analyze lib/services/backup_service.dart -> No issues found!
+
+6. NON-RÉGRESSION
+--------------------------------------------------------------------------------
+  a) Restauration JSON / archive (6 fichiers, 106 tests) :
+     test/v5_backup_restore_test.dart
+     test/v14_e3_archive_backup_test.dart
+     test/v13_c1a_archive_test.dart
+     test/v15_e5_premium_conservation_test.dart
+     test/e10_capture_backup_restauration_test.dart
+     test/a4_lot2_restauration_reset_test.dart
+     → 00:37 +106: All tests passed!   (0 échec)
+
+  b) Famille sauvegarde / restauration (13 fichiers, 160 tests) :
+     test/data/connaissances/e4_b4_amorcage_test.dart
+     test/data/connaissances/e4_b4_arb39_chemin_legacy_test.dart
+     test/data/connaissances/e4_b4_arb40_interface_continuite_test.dart
+     test/data/connaissances/e4_b4_arb40_marqueur_validation_test.dart
+     test/data/connaissances/e4_b4_f2_registre_chaines_reelles_test.dart
+     test/data/connaissances/e4_b7_78_multi_supports_test.dart
+     test/data/connaissances/l2_e2_restauration_v5_chemin_complet_test.dart
+     test/data/connaissances/raccordement_backup_test.dart
+     test/data/connaissances/reprise_restauration_test.dart
+     test/data/connaissances/restaurateur_test.dart
+     test/mandat2312_tg67_refus_rollback_test.dart
+     test/services/l2_e5_arb55_restauration_test.dart
+     test/services/e4_b4_arb29_chaine_reelle_test.dart
+     → 00:53 +160: All tests passed!   (0 échec)
+
+7. INVARIANTS VÉRIFIÉS
+--------------------------------------------------------------------------------
+  - Aucune formule de production modifiée (aucun critère, aucun poids, aucun
+    seuil, aucune cascade, aucun moteur financier PMU, aucune formule de gain).
+  - Aucun test affaibli, ignoré ni retiré.
+  - Aucun mécanisme nouveau : réutilisation de l'accumulateur
+    `echecOperationsInternes` et de `IssueIntegrite.integriteIndeterminee`
+    existants.
+  - lib/screens/mes_paris_screen.dart / paris_detail_screen.dart NON MODIFIÉS.
+  - analyseJourneeComplete() NON MODIFIÉE.
+  - Fichiers READ-ONLY intacts (empreintes.tsv, verifier_lot.py, compter.py).
+
+8. STATUT
+--------------------------------------------------------------------------------
+  TG68 : CORRIGÉ ET DÉMONTRÉ
+  Commit LOCAL uniquement — AUCUN PUSH INTERMÉDIAIRE.
+  Aucun BLOC 3.
+
+================================================================================
