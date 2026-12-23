@@ -1974,6 +1974,27 @@ class ProfileBackupSectionState extends State<ProfileBackupSection> {
                 style: const TextStyle(color: Color(0xFF78909C), fontSize: 11),
               ),
             ],
+            // ★ MANDAT 23/12 — les anomalies de lecture d'`obtenirInfos()` sont
+            //   AFFICHÉES : un chiffre à zéro accompagné d'une anomalie ne peut
+            //   plus passer pour une base réellement vide.
+            if (_info!.aAnomalieLecture) ...[
+              const SizedBox(height: 6),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.warning_amber_rounded,
+                      color: Color(0xFFFFB74D), size: 14),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '⚠️ Lecture incomplète : ${_info!.anomaliesLecture.join(' · ')}',
+                      style: const TextStyle(
+                          color: Color(0xFFFFB74D), fontSize: 11),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ]),
       ),

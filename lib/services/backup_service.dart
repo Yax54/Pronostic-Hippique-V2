@@ -3379,6 +3379,20 @@ class BackupService {
       //   pas de zéro quand la valeur n'est pas lisible.
       final int nbStatsTypes = _nbStatsTypesLu(prefs);
 
+      // ★ MANDAT 23/12 — un agrégat connu comme DIVERGENT (réparation et
+      //   retrait impossibles, cf. `_reconcilierAgregatDepuisLaVentilation`)
+      //   ou dont la réparation a échoué ne doit pas être présenté comme une
+      //   information saine : l'anomalie est remontée au consommateur.
+      if (IaMemoryService.instance.paireStatsDivergente) {
+        _anomaliesLectureInfos.add(
+            'ia_stats_types_v1 : paire ventilation/agrégat DIVERGENTE — '
+            'nbStatsTypes peut refléter un état périmé');
+      } else if (IaMemoryService.instance.agregatReconciliationEchouee) {
+        _anomaliesLectureInfos.add(
+            'ia_stats_types_v1 : réparation de l\'agrégat en échec au '
+            'chargement — nbStatsTypes peut être incomplet');
+      }
+
       // ── Alertes ──────────────────────────────────────────────────────────
       final nbAlertes = _nbEntreesListe(prefs, 'alert_history_v1');
       final nbCoursesTrack = _nbEntreesListe(prefs, 'tracked_courses_v1');
@@ -3459,9 +3473,13 @@ class BackupService {
         nomProfil: nomProfil,
         aWidget: aWidget,
         widgetUpdatedAt: widgetUpdatedAt,
+        anomaliesLecture: List<String>.unmodifiable(_anomaliesLectureInfos),
       );
     } catch (e) {
       if (kDebugMode) debugPrint('[Backup] obtenirInfos : $e');
+      // ★ MANDAT 23/12 — même en cas d'échec global, l'anomalie est SIGNALÉE
+      //   dans l'info rendue : les zéros ci-dessous ne peuvent pas être
+      //   confondus avec une base réellement vide.
       return BackupInfo(
         tailleOctets: 0,
         nbParis: 0,
@@ -3469,6 +3487,10 @@ class BackupService {
         nbJournal: 0,
         nbRapports: 0,
         nbAlertes: 0,
+        anomaliesLecture: List<String>.unmodifiable(<String>[
+          ..._anomaliesLectureInfos,
+          'lecture des informations de sauvegarde en échec : $e',
+        ]),
       );
     }
   }
@@ -4581,6 +4603,17 @@ class BackupInfo {
   final bool aWidget;
   final String? widgetUpdatedAt;
 
+  /// ★ MANDAT 23/12 — anomalies de lecture rencontrées par `obtenirInfos()`.
+  ///
+  ///   Vide = toutes les clés ont été lues dans le type attendu. Non vide =
+  ///   une valeur n'était pas du type attendu (elle n'est alors PAS comptée)
+  ///   ou la lecture a échoué : l'information est SIGNALÉE au consommateur au
+  ///   lieu d'être masquée par un zéro. Un zéro accompagné d'une anomalie
+  ///   n'est donc jamais confondu avec une base réellement vide.
+  final List<String> anomaliesLecture;
+
+  bool get aAnomalieLecture => anomaliesLecture.isNotEmpty;
+
   BackupInfo({
     required this.tailleOctets,
     required this.nbParis,
@@ -4601,6 +4634,7 @@ class BackupInfo {
     this.nomProfil,
     this.aWidget = false,
     this.widgetUpdatedAt,
+    this.anomaliesLecture = const <String>[],
   });
 
   String get tailleLisible {
