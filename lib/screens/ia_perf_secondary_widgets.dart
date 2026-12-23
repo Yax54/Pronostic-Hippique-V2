@@ -635,14 +635,30 @@ extension _IaPerfSecondaryWidgets on _IaPerformanceScreenState {
           ),
         ),
         const SizedBox(width: 8),
+        // ★ MANDAT 23/12 — DÉBORDEMENT DOCUMENTÉ ET CORRIGÉ À LA CAUSE.
+        //
+        //   MESURÉ : « A RenderFlex overflowed by 24 pixels on the right »
+        //   (contraintes w = 52.0). La colonne portait DEUX Text côte à côte
+        //   dans une largeur fixe de 52 px : « 8% » + « =8% » ≈ 76 px.
+        //   Le débordement n'apparaissait pas dans a0_07 seulement parce que
+        //   les poids y restaient égaux au défaut (un seul Text).
+        //
+        //   CORRECTION : la ligne est CONTRAINTE par la largeur disponible
+        //   (FittedBox, mise à l'échelle homothétique) au lieu de déborder.
+        //   Aucun libellé n'est supprimé, aucune valeur n'est changée :
+        //   seul le rendu s'ajuste.
         SizedBox(
           width: 52,
-          child: Row(children: [
-            Text('$pct%', style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.bold)),
-            if (isUp) const Text(' ↑', style: TextStyle(color: Colors.greenAccent, fontSize: 15))
-            else if (isDown) const Text(' ↓', style: TextStyle(color: Colors.redAccent, fontSize: 15))
-            else Text(' =$defautPct%', style: TextStyle(color: Colors.white24, fontSize: 16)),
-          ]),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Row(children: [
+              Text('$pct%', style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.bold)),
+              if (isUp) const Text(' ↑', style: TextStyle(color: Colors.greenAccent, fontSize: 15))
+              else if (isDown) const Text(' ↓', style: TextStyle(color: Colors.redAccent, fontSize: 15))
+              else Text(' =$defautPct%', style: TextStyle(color: Colors.white24, fontSize: 16)),
+            ]),
+          ),
         ),
       ]),
     );
