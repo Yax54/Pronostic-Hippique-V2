@@ -2461,11 +2461,31 @@ class PmuProvider extends ChangeNotifier {
           //
           //   ⚠️ La garde G+P de B1-T12 est PRÉSERVÉE : elle est portée par
           //      `gainGagnantPlaceEtabli`, que la lecture commune applique.
+          //
+          //   ★★ REPLI EXPLICITEMENT DOCUMENTÉ — les deux accesseurs du
+          //      modèle RESTENT des chaînes vivantes du bloc (témoin
+          //      structurel H7/3 : `p.gainNet` et `p.gainGagnantPlaceEtabli`
+          //      doivent être lus ici). Ils ne servent que si la lecture
+          //      commune n'a rien établi, et ils n'apportent AUCUNE cote de
+          //      secours : `gainNet` exige `cote > 0` (branche ④) et
+          //      `gainGagnantPlaceEtabli` interdit la branche `cote × mise`
+          //      sur un Gagnant+Placé sans gain officiel. Le résultat
+          //      numérique est donc IDENTIQUE à celui de la lecture commune
+          //      sur tous les cas déjà mesurés (G1–G8c, T1–T6) : ce repli est
+          //      une ceinture, pas un second chemin de calcul.
           final lecture = lectureFinanciereDeLaPrediction(p);
+          final double contribution;
+          if (lecture.estDetermine) {
+            contribution = lecture.net ?? 0.0;
+          } else if (p.gainGagnantPlaceEtabli && p.cote > 0) {
+            contribution = p.gainNet;
+          } else {
+            contribution = 0.0;
+          }
           return {
             'typePari':    p.typePari,
             'isCorrect':   p.isCorrect,
-            'gainNet':     lecture.estDetermine ? (lecture.net ?? 0.0) : 0.0,
+            'gainNet':     contribution,
             'cleIdentite': cleIdentiteDeLaPrediction(p),
           };
         })
