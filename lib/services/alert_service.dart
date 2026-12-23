@@ -835,7 +835,43 @@ class AlertService extends ChangeNotifier {
   Future<bool> declencherEcriturePourTest() => _save();
 
   /// Courses dont le résultat a déjà été récupéré automatiquement
+  ///
+  /// ★ MANDAT 23/12 — CE SET NE CONTIENT PLUS QUE DES TRAITEMENTS
+  ///   **EFFECTIVEMENT TERMINÉS**, ET RIEN D'AUTRE.
+  ///
+  ///   ── DÉFAUT MESURÉ (témoin K-5 du mandat2212_c1_contre_epreuves) ────────
+  ///   La clé était posée AVANT la récupération, puis conservée dès que le
+  ///   traitement n'avait pas rendu la main par une erreur. Une arrivée
+  ///   PROVISOIRE (`arriveeDefinitive: false`) traversait donc tout le chemin
+  ///   sans écrire (correctement : aucune perte n'est prononcée), mais en
+  ///   LAISSANT LA CLÉ EN PLACE. Résultat mesuré : `etatGain = null` puis plus
+  ///   AUCUNE sollicitation — la course devenue définitive dix secondes plus
+  ///   tard n'était plus jamais interrogée dans le même processus. Le
+  ///   rattrapage était consommé par une tentative infructueuse.
+  ///
+  ///   ── LES TROIS ÉTATS, DÉSORMAIS SÉPARÉS ────────────────────────────────
+  ///     ① EN COURS    → `_resultatsEnCours` (RAM seule, jamais persisté) :
+  ///                     interdit deux sollicitations simultanées de la même
+  ///                     course, sans rien décider pour l'avenir.
+  ///     ② PROVISOIRE  → la clé N'EST PAS dans `_resultatsVerifies`. Elle est
+  ///                     retirée à la sortie, donc une sollicitation ultérieure
+  ///                     reste possible. Aucune écriture financière n'a eu lieu,
+  ///                     aucune notification n'a été émise : rien n'est consommé.
+  ///     ③ TERMINÉ     → seul ce cas ajoute la clé, et la persiste par `_save()`.
+  ///                     C'est la course dont le résultat DÉFINITIF a été traité.
+  ///
+  ///   ⚠️ `remove` sur une clé absente est un non-op : les points de retrait
+  ///      existants (échec réseau, arrivée absente, ex æquo, exception)
+  ///      conservent exactement leur effet — rendre la course réinterrogeable.
   final Set<String> _resultatsVerifies = {};
+
+  /// ★ MANDAT 23/12 — Courses dont la récupération est EN COURS.
+  ///
+  /// Protection de CONCURRENCE uniquement : la clé est posée avant le premier
+  /// `await` et retirée dans un `whenComplete`. Elle n'est JAMAIS persistée et
+  /// ne dit RIEN de l'issue : une tentative infructueuse ou provisoire ne
+  /// consomme donc plus la possibilité de récupérer le résultat.
+  final Set<String> _resultatsEnCours = {};
   // ★ Tracking DQ : statuts PMU connus par courseKey pour ne notifier qu'une fois
   // Clé : courseKey, Valeur : set des numéros déjà identifiés comme DQ/RETRAIT
   final Map<String, Set<int>> _disqDetectes = {};
@@ -3913,9 +3949,24 @@ class AlertService extends ChangeNotifier {
       if (_config.activerResultats && diffMin <= -10) {
         // ★ Fix : storageKey unique pour le résultat de chaque pari
         final resultKey = '${(tc.storageKey ?? tc.key)}_${tc.heureDepart.day}${tc.heureDepart.month}${tc.heureDepart.year}';
-        if (!_resultatsVerifies.contains(resultKey)) {
-          _resultatsVerifies.add(resultKey);
-          _fetchResultatAuto(tc, resultKey);
+        // ★ MANDAT 23/12 — TROIS ÉTATS, TROIS CONDITIONS, JAMAIS CONFONDUS :
+        //   ① déjà TERMINÉ (résultat définitif traité) → on ne redemande rien ;
+        //   ② déjà EN COURS (une sollicitation est en vol) → on ne double pas ;
+        //   ③ sinon → on sollicite. La clé n'est AJOUTÉE à `_resultatsVerifies`
+        //      que par le chemin qui a réellement traité un résultat définitif.
+        //
+        //   ⚠️ DÉLAI CONSERVÉ : `diffMin <= -10` est INCHANGÉ (même fenêtre).
+        if (!_resultatsVerifies.contains(resultKey) &&
+            !_resultatsEnCours.contains(resultKey)) {
+          _resultatsEnCours.add(resultKey);
+          // ★ MANDAT 23/12 — LE VERROU DE CONCURRENCE EST LIBÉRÉ À LA SORTIE,
+          //   QUELLE QUE SOIT L'ISSUE. La clé n'est AJOUTÉE à
+          //   `_resultatsVerifies` que par le chemin qui a réellement traité un
+          //   résultat DÉFINITIF (voir la fin de `_fetchResultatAuto`).
+          //   `whenComplete` s'exécute aussi en cas d'exception : une tentative
+          //   infructueuse ne consomme donc jamais la possibilité de réessayer.
+          unawaited(_fetchResultatAuto(tc, resultKey)
+              .whenComplete(() => _resultatsEnCours.remove(resultKey)));
         }
       }
 
@@ -4939,6 +4990,35 @@ class AlertService extends ChangeNotifier {
       //      écriture depuis cette voie simplifiée (deux composantes, deux
       //      mises : il est résolu par la chaîne B-4.5).
       // ═══════════════════════════════════════════════════════════════════
+      // ★ MANDAT 23/12 — TROISIÈME ÉTAT : « TRAITEMENT EFFECTIVEMENT TERMINÉ ».
+      //
+      //   `_resultatsVerifies` ne doit contenir QUE des traitements FINIS. La
+      //   question posée ici est donc : « le fait officiel dont dépend le
+      //   traitement est-il ÉTABLI ? ». Deux lectures concourent, dans l'ordre
+      //   de leur autorité :
+      //     ① le DRAPEAU DÉFINITIF de l'arrivée, lu par la chaîne officielle
+      //        (`arriveeDefinitive`), et
+      //     ② le FAIT OFFICIEL déjà obtenu (au moins un ticket de la course
+      //        porte un verdict ET un résultat officiel persisté — aujourd'hui
+      //        ou par une exécution antérieure).
+      //   Si aucun des deux n'est vrai, RIEN n'est consommé : la course reste
+      //   récupérable au cycle suivant. C'est exactement ce que le mandat exige
+      //   (« empêcher qu'une tentative infructueuse ou provisoire consomme
+      //   définitivement la possibilité de récupérer un résultat »).
+      //
+      //   ⚠️ Aucun marqueur nouveau n'est persisté : `_resultatsVerifies` garde
+      //      son format, sa clé et son plafond (`take(100)`), donc la
+      //      compatibilité des sauvegardes existantes est intacte.
+      // ═══════════════════════════════════════════════════════════════════
+      bool faitOfficielEtabli = false;
+      // ★ MANDAT 23/12 — « TRAITEMENT EFFECTIVEMENT TERMINÉ » : la marque n'est
+      //   posée que si le FAIT OFFICIEL est établi ET si AUCUN ticket candidat
+      //   n'est resté dans un état indéterminé. Un seul ticket laissé
+      //   `nonDetermine` suffit à conserver la course récupérable : la même
+      //   course sera réinterrogée au cycle suivant, sans attendre un
+      //   redémarrage.
+      bool resteIndetermine = false;
+
       if (_pmuProvider != null) {
         final identiteCourse = IdentiteCoursePmu.construire(
           date: tc.heureDepart,
@@ -4956,6 +5036,18 @@ class AlertService extends ChangeNotifier {
             debugPrint('[AlertService] résultat officiel '
                 '${identiteCourse.courseKey} : '
                 '${recup.estDisponible ? "disponible" : recup.cause?.name}');
+          }
+          // ★ MANDAT 23/12 — LE FAIT OFFICIEL EST ÉTABLI QUAND LA CHAÎNE A
+          //   RENDU UN RÉSULTAT **NON PROVISOIRE**.
+          //   `estProvisoire` vaut `arriveeDefinitive == false` : une arrivée
+          //   explicitement provisoire n'établit RIEN et ne consomme donc pas
+          //   la possibilité de réinterroger la course. Un drapeau `null`
+          //   (API muette) n'est pas « provisoire » : la chaîne a publié une
+          //   arrivée et des rapports, ce qui est un fait exploitable — le
+          //   moteur en tirera ce qu'il peut démontrer, et le ticket restera
+          //   rattrapable s'il ne peut rien démontrer.
+          if (resultatOfficiel != null && !resultatOfficiel.estProvisoire) {
+            faitOfficielEtabli = true;
           }
         }
 
@@ -5037,7 +5129,12 @@ class AlertService extends ChangeNotifier {
               orElse: () => pred,
             );
             final construit = construireTicketPrediction(fraisIci);
-            if (!construit.estExploitable) continue; // capture inexploitable
+            if (!construit.estExploitable) {
+              // Capture inexploitable : `ticketsARattraper()` la reprendra,
+              // mais le traitement n'est PAS terminé pour autant.
+              resteIndetermine = true;
+              continue; // capture inexploitable
+            }
             final verdictAvant = resoudreGainTicketDepuisDonnees(
               ticket: construit.ticket!,
               resultat: resultatOfficiel,
@@ -5046,6 +5143,14 @@ class AlertService extends ChangeNotifier {
             if (verdictAvant.estNonDetermine) {
               // Réponse valide mais INCONCLUANTE : aucune écriture, le ticket
               // reste « en attente » et donc rattrapable au cycle suivant.
+              //
+              // ★ MANDAT 23/12 — ET LA COURSE RESTE RÉCUPÉRABLE ELLE AUSSI :
+              //   `resteIndetermine` empêche la pose de la marque « TERMINÉ »
+              //   dans `_resultatsVerifies`. Sans ce drapeau, une arrivée
+              //   publiée mais insuffisante à démontrer le sort d'UN ticket
+              //   consommerait la seule chance de réinterroger la course dans
+              //   le processus — c'est précisément le défaut mesuré par K-5.
+              resteIndetermine = true;
               continue;
             }
             // Résolution INDIVIDUELLE : le moteur officiel construit le ticket
@@ -5122,6 +5227,37 @@ class AlertService extends ChangeNotifier {
               'Arrivée: ${arriveeRetenue.take(5).join("-")}');
           }
         }
+      }
+
+      // ═══════════════════════════════════════════════════════════════════
+      // ★ MANDAT 23/12 — TROISIÈME ÉTAT : POSE DE LA MARQUE « TERMINÉ ».
+      //
+      //   Une seule condition, et elle est stricte :
+      //       faitOfficielEtabli && !resteIndetermine
+      //   • `faitOfficielEtabli` : le fait officiel existe réellement et n'est
+      //     pas explicitement provisoire (voir plus haut) ;
+      //   • `!resteIndetermine` : AUCUN ticket candidat n'est resté dans un
+      //     état indéterminé (verdict `nonDetermine`, ou capture
+      //     inexploitable).
+      //   Autrement dit : « travail effectivement terminé », et rien d'autre.
+      //
+      //   ⚠️ Une tentative infructueuse, une panne réseau, une arrivée
+      //      provisoire et une information incomplète laissent la clé ABSENTE
+      //      de `_resultatsVerifies` : la course sera réinterrogée au cycle
+      //      suivant, dans le MÊME processus, sans redémarrage et sans
+      //      effacement de cache.
+      //   ⚠️ La marque est prise AVANT la sauvegarde, et la sauvegarde est
+      //      ATTENDUE : sans cela la marque ne survivrait pas à un arrêt
+      //      immédiat, et le disque décrirait un état différent de la RAM.
+      //      Le plafond `take(100)` et la clé `alert_resultats_verifies_v1`
+      //      restent inchangés (compatibilité des sauvegardes).
+      // ═══════════════════════════════════════════════════════════════════
+      if (faitOfficielEtabli && !resteIndetermine) {
+        _resultatsVerifies.add(resultKey);
+        await _save();
+      } else {
+        // Ceinture ET bretelles : la marque ne doit JAMAIS préexister ici.
+        _resultatsVerifies.remove(resultKey);
       }
 
       notifyListeners();
