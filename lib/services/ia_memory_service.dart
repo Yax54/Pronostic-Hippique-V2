@@ -2758,6 +2758,7 @@ class IaMemoryService extends ChangeNotifier {
       // génération repart d'un ordre propre.
       _derniereSequenceAppliquee.clear();
       _paireStatsDivergente = false;
+      _agregatReconciliationEchouee = false;
       _precisionParType.clear();
       _statsLabels.clear();
       _premiumCourseKeys = <String>{};
@@ -3178,10 +3179,15 @@ class IaMemoryService extends ChangeNotifier {
       // ★ Chargement des stats par type de pari
       final stRaw = prefs.getStringList(_statsTypesKey) ?? [];
       _statsTypes.clear();
+      // ★ MANDAT 23/12 — l'agrégat TEL QU'IL EST SUR LE DISQUE est conservé à
+      //   part : c'est lui qui sera comparé à la reconstruction depuis la
+      //   ventilation, pour ne réparer que lorsqu'il diverge réellement.
+      final Map<String, StatsTypePari> agregatDisque = <String, StatsTypePari>{};
       for (final s in stRaw) {
         try {
           final st = StatsTypePari.fromJson(json.decode(s) as Map<String, dynamic>);
           _statsTypes[st.typePari] = st;
+          agregatDisque[st.typePari] = st;
         } catch (_) {}
       }
 
@@ -3204,6 +3210,23 @@ class IaMemoryService extends ChangeNotifier {
       }
       if (ventilationRelue) {
         _recalculerStatsTypesDepuisLesSources();
+        // ★ MANDAT 23/12 — RÉCONCILIATION DE L'AGRÉGAT AU CHARGEMENT.
+        //
+        //   MESURÉ : la ventilation valide est autoritaire, `_statsTypes` est
+        //   reconstruit depuis elle — mais l'AGRÉGAT restait tel quel sur le
+        //   disque. Après une coupure entre les deux écritures, un
+        //   consommateur qui lit `ia_stats_types_v1` (`BackupService.
+        //   nbStatsTypes`) exploitait donc durablement l'état PÉRIMÉ pendant
+        //   que l'écran affichait l'état juste.
+        //
+        //   La réparation est CONDITIONNELLE (comparaison champ à champ :
+        //   aucune écriture si la paire est déjà cohérente), IDEMPOTENTE
+        //   (elle écrit exactement ce que la ventilation redonne), passe par
+        //   la CHAÎNE DE SÉRIALISATION de la paire et par la BARRIÈRE
+        //   d'écriture (`_ecrireProtege` : ni pendant un reset, ni après un
+        //   reset), et ne peut pas écraser un état plus récent (garde de
+        //   génération).
+        await _reconcilierAgregatDepuisLaVentilation(agregatDisque);
       } else {
         _statsTypesParSource.clear();
         _reprendreHeritageDepuisAgregat();
@@ -5745,6 +5768,7 @@ class IaMemoryService extends ChangeNotifier {
     _derniereSequenceAppliquee.clear();
     _generationStatsAppliquee = 0;
     _paireStatsDivergente = false;
+    _agregatReconciliationEchouee = false;
     _chainePaireStats = Future<void>.value();
   }
 
@@ -7782,6 +7806,101 @@ class IaMemoryService extends ChangeNotifier {
         }
       }
     }
+  }
+
+  // ── ★ MANDAT 23/12 — RÉCONCILIATION DE L'AGRÉGAT AU CHARGEMENT ───────────
+  //
+  //  DÉFAUT MESURÉ (témoin consolidé, I4) : après une coupure entre les deux
+  //  écritures de la paire, `_load()` relisait la ventilation (autoritaire) et
+  //  reconstruisait `_statsTypes` depuis elle — mais la clé d'AGRÉGAT restait
+  //  sur le disque à sa valeur ANCIENNE. La divergence était donc DURABLE
+  //  jusqu'à la prochaine sauvegarde légitime, et un consommateur de l'agrégat
+  //  (`BackupService.nbStatsTypes`, `backup_service.dart`) lisait l'état périmé
+  //  pendant que l'écran affichait l'état juste.
+  //
+  //  REMÈDE, et rien de plus : comparer l'agrégat du disque à la reconstruction
+  //  et ne le réécrire QUE s'il diverge réellement.
+  //    · CONDITIONNELLE  — aucune écriture si la paire est déjà cohérente ;
+  //    · IDEMPOTENTE     — la valeur écrite est exactement la reconstruction ;
+  //    · SÉRIALISÉE      — passe par `_executerDansPaireStats`, donc jamais au
+  //                        milieu d'une autre écriture de la paire ;
+  //    · PROTÉGÉE        — passe par `_ecrireProtege` (barrière de reset) et
+  //                        par la garde de génération (aucun état plus récent
+  //                        n'est écrasé) ;
+  //    · AUCUNE contribution de producteur n'est touchée : on n'écrit que
+  //      l'agrégat, jamais `_statsTypesParSource` ni la clé de ventilation ;
+  //    · JAMAIS depuis une ventilation invalide : cette méthode n'est appelée
+  //      que dans la branche où `_decoderVentilationStats` a rendu `true`.
+
+  /// Vrai si l'agrégat du disque est EXACTEMENT la reconstruction courante.
+  ///
+  /// Comparaison champ à champ (le texte JSON, lui, peut différer par sa
+  /// ponctuation sans qu'aucune valeur ne change : on ne réécrit pas pour une
+  /// virgule). Types manquants, types en trop, compteurs ou gain net
+  /// différents ⇒ divergence.
+  bool _paireVentilationAgregatCoherente(
+      Map<String, StatsTypePari> agregatDisque) {
+    if (agregatDisque.length != _statsTypes.length) return false;
+    for (final MapEntry<String, StatsTypePari> e in _statsTypes.entries) {
+      final StatsTypePari? d = agregatDisque[e.key];
+      if (d == null) return false;
+      if (d.nbJoues != e.value.nbJoues) return false;
+      if (d.nbGagnes != e.value.nbGagnes) return false;
+      if (d.nbPerdus != e.value.nbPerdus) return false;
+      if ((d.gainNet - e.value.gainNet).abs() > 1e-9) return false;
+    }
+    return true;
+  }
+
+  /// ★ Vrai si la dernière réconciliation de l'agrégat a ÉCHOUÉ. Diagnostic :
+  ///   aucune décision de l'IA n'en dépend.
+  bool _agregatReconciliationEchouee = false;
+  bool get agregatReconciliationEchouee => _agregatReconciliationEchouee;
+
+  Future<void> _reconcilierAgregatDepuisLaVentilation(
+      Map<String, StatsTypePari> agregatDisque) async {
+    if (_resetEnCours) return;
+    if (_paireVentilationAgregatCoherente(agregatDisque)) {
+      // Paire déjà cohérente : AUCUNE écriture (exigence de non-nuisance).
+      return;
+    }
+    final int generationAuDepart = _generationStatsAppliquee;
+    final List<String> agregatRepare = _statsTypes.values
+        .map((s) => json.encode(s.toJson()))
+        .toList();
+    if (kDebugMode) {
+      debugPrint('[IaMemory] 🔧 agrégat divergent au chargement — réparation '
+          'depuis la ventilation (${agregatRepare.length} type(s))');
+    }
+    await _ecrireProtege((p) async {
+      await _executerDansPaireStats(() async {
+        // Garde A — un reset est en cours : rien n'est réécrit.
+        if (_resetEnCours) return;
+        // Garde B — un état PLUS RÉCENT a été appliqué pendant la lecture :
+        //   sa propre sauvegarde écrira la paire ; écrire ici l'écraserait.
+        if (generationAuDepart != _generationStatsAppliquee) return;
+        final bool ecrit = await p.setStringList(_statsTypesKey, agregatRepare);
+        if (!ecrit) {
+          _agregatReconciliationEchouee = true;
+          // La SOURCE VALIDE est conservée (la ventilation reste autoritaire
+          // et n'est jamais touchée). L'agrégat périmé ne doit pas être
+          // exploité comme s'il était valide : on tente de le RETIRER. Il ne
+          // peut pas être regretté — la ventilation, elle, subsiste et
+          // `_load()` la relit en priorité.
+          final bool retire = await p.remove(_statsTypesKey);
+          if (!retire) {
+            _paireStatsDivergente = true;
+            if (kDebugMode) {
+              debugPrint('[IaMemory] ❌ réparation de l\'agrégat IMPOSSIBLE '
+                  'et retrait du périmé IMPOSSIBLE — paire divergente');
+            }
+          } else if (kDebugMode) {
+            debugPrint('[IaMemory] ⚠️ réparation de l\'agrégat impossible — '
+                'agrégat périmé RETIRÉ (ventilation conservée, autoritaire)');
+          }
+        }
+      });
+    });
   }
 
   // ── Précision IA par type de pari + seuils adaptatifs ────────────────────

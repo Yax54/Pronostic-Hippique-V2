@@ -3222,25 +3222,100 @@ class BackupService {
   //  INFOS — Resume du contenu actuel pour affichage dans l'UI
   // ════════════════════════════════════════════════════════════════════════
 
+  /// Octets du texte réellement enregistré sous une clé, QUEL QUE SOIT son type.
+  ///
+  /// ★ MANDAT 23/12 — remplace `prefs.getString(key) ?? getStringList(key)`,
+  ///   qui LÈVE dès que la clé est une `List<String>` (le getter `getString`
+  ///   fait `_cache[key] as String?`). Ne présume donc rien du type : un
+  ///   `String` est mesuré tel quel, une liste est mesurée jointe par `,`
+  ///   (forme historique de cette estimation), une valeur absente ne compte
+  ///   rien. Aucun zéro de repli n'est fabriqué ici : une clé absente vaut
+  ///   bien zéro octet.
+  static int _octetsEnregistres(Object? valeur) {
+    if (valeur == null) return 0;
+    if (valeur is String) return utf8.encode(valeur).length;
+    if (valeur is List) {
+      return utf8.encode(valeur.map((e) => '$e').join(',')).length;
+    }
+    return utf8.encode('$valeur').length;
+  }
+
+  /// Nombre de lignes de l'agrégat `ia_stats_types_v1`.
+  ///
+  /// ★ MANDAT 23/12 — `prefs.getStringList` LÈVE si la clé n'est pas une
+  ///   liste de chaînes. Ici, la lecture ne présume rien : une liste est
+  ///   comptée, un format inattendu est SIGNALÉ et non compté comme zéro
+  ///   silencieux (voir [_anomaliesLectureInfos]).
+  static int _nbStatsTypesLu(SharedPreferences prefs) {
+    final Object? brut = prefs.get('ia_stats_types_v1');
+    if (brut == null) return 0; // clé absente = aucune statistique
+    if (brut is List) return brut.length;
+    _anomaliesLectureInfos.add(
+        'ia_stats_types_v1 : type inattendu ${brut.runtimeType} (liste '
+        'attendue) — nbStatsTypes non compté');
+    return 0;
+  }
+
+  /// Anomalies de LECTURE rencontrées par le dernier [obtenirInfos].
+  ///
+  /// ★ MANDAT 23/12 — un zéro peut être VRAI (clé absente) ou FAUX (valeur
+  ///   illisible). Ce champ rend la différence observable : il est vidé au
+  ///   début de chaque [obtenirInfos] et rempli au fil des lectures. Aucune
+  ///   interface ne le lit encore ; il existe pour qu'aucune erreur de lecture
+  ///   ne soit confondue avec une absence de données.
+  static final List<String> _anomaliesLectureInfos = <String>[];
+
+  /// Copie des anomalies de lecture relevées par le dernier [obtenirInfos].
+  static List<String> get anomaliesLectureInfos =>
+      List<String>.unmodifiable(_anomaliesLectureInfos);
+
+  /// Nombre d'entrées d'une clé enregistrée en LISTE, sans présumer du type.
+  ///
+  /// ★ MANDAT 23/12 — `prefs.getStringList(clé)` lève si la valeur n'est pas
+  ///   une liste de chaînes. Ici : liste → sa longueur ; clé absente → 0
+  ///   (vrai zéro) ; type inattendu → signalé dans [_anomaliesLectureInfos]
+  ///   et non compté, jamais confondu avec une absence de données.
+  static int _nbEntreesListe(SharedPreferences prefs, String cle) {
+    final Object? brut = prefs.get(cle);
+    if (brut == null) return 0;
+    if (brut is List) return brut.length;
+    _anomaliesLectureInfos.add(
+        '$cle : type inattendu ${brut.runtimeType} (liste attendue) — '
+        'comptage non effectué');
+    return 0;
+  }
+
+  /// Texte d'une clé, sans présumer du type : `null` si absente, signalée si
+  /// la valeur n'est pas une chaîne (jamais de cast aveugle).
+  static String? _texteLu(SharedPreferences prefs, String cle) {
+    final Object? brut = prefs.get(cle);
+    if (brut == null) return null;
+    if (brut is String) return brut;
+    _anomaliesLectureInfos.add(
+        '$cle : type inattendu ${brut.runtimeType} (texte attendu) — '
+        'valeur ignorée');
+    return null;
+  }
+
   Future<BackupInfo> obtenirInfos() async {
+    _anomaliesLectureInfos.clear();
     try {
       final prefs = await SharedPreferences.getInstance();
 
       // ── Paris utilisateur ────────────────────────────────────────────────
-      final nbParis = (prefs.getStringList('user_predictions_v2') ?? []).length;
+      final nbParis = _nbEntreesListe(prefs, 'user_predictions_v2');
 
       // ── Memoire IA ───────────────────────────────────────────────────────
-      final nbPronostics =
-          (prefs.getStringList('ia_pronostics_v2') ?? []).length;
-      final nbJournal = (prefs.getStringList('ia_journal_v2') ?? []).length;
-      final nbRapports = (prefs.getStringList('ia_rapports_v1') ?? []).length;
+      final nbPronostics = _nbEntreesListe(prefs, 'ia_pronostics_v2');
+      final nbJournal = _nbEntreesListe(prefs, 'ia_journal_v2');
+      final nbRapports = _nbEntreesListe(prefs, 'ia_rapports_v1');
 
       // Poids IA — nb de mises a jour (indique si l'IA a appris)
       bool iaApprise = false;
       int nbAjustements = 0;
       Map<String, double> poidsActuels = {};
       PoidsIndicesResume? poidsIndices;
-      final poidsStr = prefs.getString('ia_poids_v3');
+      final poidsStr = _texteLu(prefs, 'ia_poids_v3');
       if (poidsStr != null) {
         try {
           final p = json.decode(poidsStr) as Map<String, dynamic>;
@@ -3271,11 +3346,11 @@ class BackupService {
       }
 
       // Seuils adaptatifs
-      final aSeuilsAdaptatifs = prefs.getString('ia_seuils_v1') != null;
+      final aSeuilsAdaptatifs = _texteLu(prefs, 'ia_seuils_v1') != null;
 
       // Precision IA par type de pari
       int nbTypesPrecision = 0;
-      final precStr = prefs.getString('ia_precision_v2');
+      final precStr = _texteLu(prefs, 'ia_precision_v2');
       if (precStr != null) {
         try {
           final pMap = json.decode(precStr) as Map<String, dynamic>;
@@ -3285,7 +3360,7 @@ class BackupService {
 
       // ★ v9.0 : Stats par label IA
       int nbStatsLabels = 0;
-      final labelsStr = prefs.getString('ia_stats_labels_v1');
+      final labelsStr = _texteLu(prefs, 'ia_stats_labels_v1');
       if (labelsStr != null) {
         try {
           final lMap = json.decode(labelsStr) as Map<String, dynamic>;
@@ -3294,17 +3369,23 @@ class BackupService {
       }
 
       // Stats par type de pari
-      final nbStatsTypes =
-          (prefs.getStringList('ia_stats_types_v1') ?? []).length;
+      // ★ MANDAT 23/12 — `nbStatsTypes` est le nombre de LIGNES de l'agrégat
+      //   `ia_stats_types_v1` (une liste de lignes JSON, une par type de pari).
+      //   Jusqu'ici ce nombre était lu APRÈS la boucle de taille qui levait sur
+      //   une clé `List<String>` : le `catch` rendait alors un `BackupInfo`
+      //   nul, et `nbStatsTypes` valait 0 en toutes circonstances. Le calcul
+      //   est conservé TEL QUEL (même clé, même définition), mais il passe par
+      //   un comptage qui ne présume pas du type enregistré et qui n'invente
+      //   pas de zéro quand la valeur n'est pas lisible.
+      final int nbStatsTypes = _nbStatsTypesLu(prefs);
 
       // ── Alertes ──────────────────────────────────────────────────────────
-      final nbAlertes = (prefs.getStringList('alert_history_v1') ?? []).length;
-      final nbCoursesTrack =
-          (prefs.getStringList('tracked_courses_v1') ?? []).length;
+      final nbAlertes = _nbEntreesListe(prefs, 'alert_history_v1');
+      final nbCoursesTrack = _nbEntreesListe(prefs, 'tracked_courses_v1');
 
       // ── Profil ────────────────────────────────────────────────────────────
-      final nomProfil = prefs.getString('profil_nom');
-      final gmail = prefs.getString('profil_gmail');
+      final nomProfil = _texteLu(prefs, 'profil_nom');
+      final gmail = _texteLu(prefs, 'profil_gmail');
 
       // ── Config Fusion — RETIRÉE DE L'ÉTAT AFFICHÉ (BL1-A16) ──────────────
       //
@@ -3322,12 +3403,24 @@ class BackupService {
       //      restent dans les listes de collecte ET de restauration.
 
       // ── Widget ────────────────────────────────────────────────────────────
-      final widgetUpdatedAt = prefs.getString('widget_updated_at');
+      final widgetUpdatedAt = _texteLu(prefs, 'widget_updated_at');
       final aWidget = widgetUpdatedAt != null;
 
       // ── Taille estimee ────────────────────────────────────────────────────
       // ★ fix #6 : estimation rapide sans sérialiser tout le JSON
       // On additionne les tailles brutes des clés SharedPreferences (≈ même ordre de grandeur)
+      // ★ MANDAT 23/12 — DÉFAUT MESURÉ : `prefs.getString(key)` LÈVE sur une clé
+      //   enregistrée en `List<String>` (`getString` fait `_cache[key] as
+      //   String?`, shared_preferences_legacy.dart l.136). Or la moitié de ces
+      //   clés SONT des listes (files de pronostics, de paris, d'alertes…).
+      //   Dès qu'une seule d'entre elles existait, l'exception remontait au
+      //   `catch` de cette méthode, qui rendait un `BackupInfo` ENTIÈREMENT
+      //   nul — donc un `nbStatsTypes` à 0, un `nbParis` à 0, et la taille à
+      //   0 : un zéro TROMPEUR, qui décrivait comme vide un magasin plein.
+      //
+      //   REMÈDE : on lit la valeur BRUTE (`prefs.get`), sans présumer son
+      //   type, et on mesure les octets du texte réellement enregistré.
+      //   Aucun cast aveugle, aucun zéro de repli.
       int taille = 0;
       for (final key in [
         'user_predictions_v2',
@@ -3343,9 +3436,7 @@ class BackupService {
         'ia_stats_types_v1',
         'ia_stats_types_sources_v1'
       ]) {
-        final s =
-            prefs.getString(key) ?? (prefs.getStringList(key) ?? []).join(',');
-        taille += utf8.encode(s).length;
+        taille += _octetsEnregistres(prefs.get(key));
       }
 
       return BackupInfo(
