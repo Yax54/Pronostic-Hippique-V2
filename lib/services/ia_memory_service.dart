@@ -357,6 +357,81 @@ class IaMemoryService extends ChangeNotifier {
   ///    toujours AUCUNE ligne, comme avant.
   final Map<String, List<_EntreeStatType>> _statsTypesParSource = {};
 
+  /// ★ MANDAT 23/12 — GARDE D'ORDRE PAR PRODUCTEUR (écriture périmée).
+  ///
+  ///   ── LE DÉFAUT MESURÉ ─────────────────────────────────────────────────
+  ///   `mettreAJourStatsTypes` n'est pas sérialisée : elle commence par un
+  ///   `await _load()`. Deux appels du MÊME producteur peuvent donc
+  ///   s'entrelacer : l'appel A (données ANCIENNES) entre le premier, reste
+  ///   suspendu, l'appel B (données PLUS RÉCENTES) s'exécute et s'applique,
+  ///   puis A reprend et ÉCRASE B. Résultat mesuré : la contribution périmée
+  ///   gagne sur la contribution valide.
+  ///
+  ///   ── POURQUOI LE TÉMOIN G5 NE SUFFISAIT PAS ───────────────────────────
+  ///   G5 démontrait seulement l'ABSENCE DE CUMUL (le producteur remplace sa
+  ///   part, il n'empile pas). Il ne démontrait PAS la protection demandée :
+  ///   son assertion `isNot(closeTo(16.0))` tolérait que la valeur PÉRIMÉE
+  ///   (4,0 €) finisse par écraser la valeur PLUS RÉCENTE (12,0 €).
+  ///   « L'absence de cumul ne suffit pas à démontrer cette protection. »
+  ///
+  ///   ── LE MOYEN RETENU : UN NUMÉRO DE SÉQUENCE PAR PRODUCTEUR ───────────
+  ///   Chaque appel reçoit son numéro SYNCHRONE, avant le premier `await`.
+  ///   Au moment d'appliquer, un appel dont le numéro est INFÉRIEUR au
+  ///   dernier numéro appliqué pour CE producteur est une écriture périmée :
+  ///   elle est ignorée, la contribution plus récente reste en place.
+  ///
+  ///   ⚠️ ÉTAT EN RAM SEULEMENT : il repart à zéro à chaque démarrage, ce qui
+  ///      est le comportement voulu — un appel en vol ne survit pas à un
+  ///      redémarrage, il n'y a donc rien à protéger contre lui.
+  int _compteurSequenceStats = 0;
+  final Map<String, int> _derniereSequenceAppliquee = <String, int>{};
+
+  /// ★ MANDAT 23/12 — GÉNÉRATION DE L'ÉTAT APPLIQUÉ (cohérence de la PAIRE de
+  ///   clés `ia_stats_types_sources_v1` / `ia_stats_types_v1`).
+  ///
+  ///   ── LE DÉFAUT MESURÉ ─────────────────────────────────────────────────
+  ///   Entre l'écriture de la ventilation et celle de l'agrégat il y a un
+  ///   `await`. Un autre appel peut donc s'appliquer PENDANT cette fenêtre :
+  ///   son propre `_save()` écrit la paire neuve, puis le premier reprend et
+  ///   écrit SON agrégat périmé — les deux clés se contredisent alors
+  ///   durablement, et la ventilation (autoritaire à la lecture) fait gagner
+  ///   la contribution ANCIENNE.
+  ///
+  ///   ── LE REMÈDE ─────────────────────────────────────────────────────────
+  ///   Chaque application incrémente ce compteur. Le bloc d'écriture prend la
+  ///   génération ET les deux contenus au même instant ; si la génération a
+  ///   changé avant l'écriture de l'agrégat, celui-ci n'est PAS écrit — la
+  ///   paire reste celle, cohérente, du dernier appel appliqué.
+  int _generationStatsAppliquee = 0;
+
+  /// ★ MANDAT 23/12 — CHAÎNE DE SÉRIALISATION DE L'ÉCRITURE DE LA PAIRE
+  ///   `ia_stats_types_sources_v1` + `ia_stats_types_v1`.
+  ///
+  ///   Sans elle, deux `_save()` concurrentes entrelacent leur deux `await`
+  ///   d'écriture : une paire neuve peut être suivie de l'agrégat périmé de
+  ///   l'autre. La chaîne donne un ORDRE EFFECTIF : chaque paire s'écrit
+  ///   après la précédente, jamais au milieu.
+  Future<void> _chainePaireStats = Future<void>.value();
+
+  /// Exécute [action] dans la chaîne de sérialisation de la paire.
+  ///
+  /// Le `catch` est indispensable : une écriture en échec ne doit pas couper
+  /// la chaîne pour toutes les suivantes. L'erreur reste mémorisée par
+  /// `_executerEcriture` (aucune perte silencieuse).
+  Future<void> _executerDansPaireStats(Future<void> Function() action) {
+    final Future<void> suivante = _chainePaireStats.then((_) => action());
+    // La chaîne ne doit jamais rejeter : on l'absorbe ici, l'erreur réelle est
+    // déjà tracée par l'appelant.
+    _chainePaireStats = suivante.catchError((Object _) {});
+    return suivante;
+  }
+
+  /// ★ Vrai si la dernière tentative a laissé la paire ventilation/agrégat
+  ///   DIVERGENTE sur le disque (échec de la restauration). Diagnostic seul :
+  ///   ne conditionne aucune décision de l'IA.
+  bool _paireStatsDivergente = false;
+  bool get paireStatsDivergente => _paireStatsDivergente;
+
   /// Producteur « historique » : la contribution déjà présente avant
   /// l'introduction de la ventilation par source. Il n'est jamais écrasé par
   /// une source nommée, seulement remplacé par un appel sans source (qui
@@ -2668,6 +2743,21 @@ class IaMemoryService extends ChangeNotifier {
       //   effacement que celui de l'agrégat, sur le détail dont il est la
       //   somme. Aucune valeur n'est recalculée ni inventée.
       _statsTypesParSource.clear();
+      // ★ MANDAT 23/12 — UNE SAUVEGARDE COMMENCÉE AVANT LE RESET NE DOIT PAS
+      //   RESSUSCITER LES DONNÉES SUPPRIMÉES.
+      //
+      //   L'incrément invalide toute écriture de paire déjà capturée : sa
+      //   génération ne sera plus la génération courante et elle sera
+      //   abandonnée dans la section sérialisée. `_resetEnCours` (barrière) et
+      //   `_generationCache` (drain) couvrent déjà la fenêtre du reset
+      //   lui-même ; cet incrément couvre la fenêtre SUIVANTE, où la barrière
+      //   est retombée mais où une écriture d'avant le reset n'a pas encore
+      //   atteint son point d'écriture.
+      _generationStatsAppliquee++;
+      // Les numéros de séquence ne survivent pas au reset : la nouvelle
+      // génération repart d'un ordre propre.
+      _derniereSequenceAppliquee.clear();
+      _paireStatsDivergente = false;
       _precisionParType.clear();
       _statsLabels.clear();
       _premiumCourseKeys = <String>{};
@@ -3685,23 +3775,150 @@ class IaMemoryService extends ChangeNotifier {
         //   G6, RAM à 89 € alors que le disque relu donnait 89 € d'agrégat
         //   contre −6 € de ventilation).
         //
+        //   ★★ MANDAT 23/12 — PAIRE ATOMIQUE : CAPTURE COMMUNE + SÉRIALISATION.
+        //
+        //   ── CE QUE LA CAPTURE COMMUNE NE SUFFIT PAS À GARANTIR ───────────
+        //   Figer ensemble la génération et les DEUX contenus ne règle que
+        //   l'ordre d'APPEL : entre l'écriture de la ventilation et celle de
+        //   l'agrégat il reste un `await`, donc un point de suspension. Une
+        //   autre `_save()` peut s'y intercaler, écrire SA paire neuve, puis
+        //   cette écriture-ci reprend et publie SON agrégat périmé — les deux
+        //   clés se contredisent durablement. C'est un ENTRRELACEMENT RÉEL, déjà
+        //   mesuré : la ventilation étant autoritaire à la lecture, la
+        //   contribution ANCIENNE gagnait après redémarrage.
+        //
+        //   ── LES TROIS MOYENS, ET RIEN DE PLUS ────────────────────────────
+        //   1) CAPTURE : la génération appliquée et les deux contenus encodés
+        //      sont prélevés au MÊME instant, avant le premier `await`.
+        //   2) SÉRIALISATION : l'écriture de la paire passe par
+        //      `_executerDansPaireStats`, une chaîne de futures qui donne un
+        //      ordre EFFECTIF aux écritures concurrentes (deux paires ne
+        //      peuvent plus s'entrelacer).
+        //   3) GÉNÉRATION : dans la section sérialisée, une écriture dont la
+        //      génération n'est plus la génération courante est abandonnée —
+        //      un état plus récent existe déjà, il sera écrit par SA propre
+        //      sauvegarde. Aucune sauvegarde périmée n'écrase donc une plus
+        //      récente, et le retour arrière (voir plus bas) n'écrase pas non
+        //      plus un état plus récent.
+        //
         //   Aucune ventilation n'est écrite si la carte est vide : un ancien
         //   état sans ventilation n'en fabrique pas.
-        bool ventilationEcrite = true;
-        if (_statsTypesParSource.isNotEmpty) {
-          ventilationEcrite = await prefs.setString(_statsTypesSourcesKey,
-              json.encode(_encoderVentilationStats()));
-          if (!ventilationEcrite && kDebugMode) {
-            debugPrint('[IaMemory] ⚠️ ventilation NON écrite — agrégat gelé '
-                'pour ne pas désynchroniser le disque');
+        final int generationPaire = _generationStatsAppliquee;
+        final bool aVentilation = _statsTypesParSource.isNotEmpty;
+        final String? ventilationAecrire =
+            aVentilation ? json.encode(_encoderVentilationStats()) : null;
+        final List<String> agregatAecrire = _statsTypes.values
+            .map((s) => json.encode(s.toJson()))
+            .toList();
+        // Valeur de la ventilation AVANT cette écriture (`null` = clé absente).
+        // Lue ici, avant toute écriture : le cache du plugin garde la nouvelle
+        // valeur même quand le disque la refuse, une lecture après coup ne
+        // permettrait donc pas de revenir en arrière.
+        final String? ventilationAvant =
+            aVentilation ? prefs.getString(_statsTypesSourcesKey) : null;
+
+        await _executerDansPaireStats(() async {
+          // Garde A — un reset est en cours : rien ne doit être réécrit.
+          if (_resetEnCours) return;
+          // Garde B — un état plus récent a déjà été appliqué : cette
+          //   sauvegarde est PÉRIMÉE, elle n'écrit rien (SA sauvegarde écrira
+          //   l'état courant).
+          if (generationPaire != _generationStatsAppliquee) {
+            if (kDebugMode) {
+              debugPrint('[IaMemory] ⏭️ paire stats PÉRIMÉE ignorée '
+                  '(génération $generationPaire < $_generationStatsAppliquee)');
+            }
+            return;
           }
-        }
-        // ★ Sauvegarde des stats par type de pari
-        //   (gelée si la ventilation n'a pas pu être écrite : voir ci-dessus)
-        if (ventilationEcrite) {
-          await prefs.setStringList(_statsTypesKey,
-              _statsTypes.values.map((s) => json.encode(s.toJson())).toList());
-        }
+          bool ventilationEcrite = true;
+          if (aVentilation) {
+            ventilationEcrite = await prefs.setString(
+                _statsTypesSourcesKey, ventilationAecrire!);
+            if (!ventilationEcrite && kDebugMode) {
+              debugPrint('[IaMemory] ⚠️ ventilation NON écrite — agrégat gelé '
+                  'pour ne pas désynchroniser le disque');
+            }
+          }
+          if (!ventilationEcrite) return; // agrégat gelé (témoin G6)
+          // ★ RE-CONTRÔLE APRÈS LE `await` DE LA VENTILATION.
+          //
+          //   C'EST ICI, ET NULLE PART AILLEURS, QUE SE PRODUISAIT
+          //   L'ENTRELACEMENT MESURÉ : pendant l'attente de l'écriture de la
+          //   ventilation, une contribution plus récente peut s'appliquer
+          //   (elle incrémente la génération). Écrire alors l'agrégat CAPTURÉ
+          //   publierait une paire ventilation-neuve / agrégat-périmé.
+          //
+          //   Remède : on annule l'écriture de la ventilation (retour à la
+          //   valeur d'avant) et on ne touche pas à l'agrégat — le disque
+          //   revient à la DERNIÈRE PAIRE COHÉRENTE. La sauvegarde de l'état
+          //   plus récent, déjà en attente dans la chaîne, publiera la paire
+          //   neuve complète.
+          if (generationPaire != _generationStatsAppliquee) {
+            if (kDebugMode) {
+              debugPrint('[IaMemory] ⏭️ génération dépassée pendant '
+                  'l\'écriture de la ventilation — agrégat NON écrit, '
+                  'ventilation remise à l\'état précédent');
+            }
+            if (ventilationAvant == null) {
+              await prefs.remove(_statsTypesSourcesKey);
+            } else {
+              await prefs.setString(_statsTypesSourcesKey, ventilationAvant);
+            }
+            return;
+          }
+          final bool agregatEcrit =
+              await prefs.setStringList(_statsTypesKey, agregatAecrire);
+          // ★ MANDAT 23/12 (suite) — CAS INVERSE DE G6 : LA VENTILATION RÉUSSIT,
+          //   L'AGRÉGAT ÉCHOUE.
+          //
+          //   DÉFAUT MESURÉ : aucun des deux booléens n'était vérifié ici. Un
+          //   refus de la seule clé d'agrégat laissait donc sur le disque une
+          //   ventilation NOUVELLE face à un agrégat ANCIEN. Deux clés qui
+          //   doivent être la même information divergeaient durablement, et un
+          //   consommateur qui lit l'agrégat (`BackupService.nbStatsTypes`,
+          //   `backup_service.dart` l.3298) affichait l'état PÉRIMÉ pendant
+          //   que l'écran IA affichait le neuf.
+          //
+          //   REMÈDE, symétrique de celui de G6 : la ventilation est remise à
+          //   sa valeur d'AVANT, ce qui ramène les deux clés à la dernière
+          //   paire cohérente. La RAM, elle, conserve le calcul (le refus
+          //   d'écriture n'annule pas un résultat) : même contrat que G6.
+          //   Aucune formule, aucune valeur, aucune règle IA n'est touchée —
+          //   on ne fait que refuser de laisser deux clés se contredire.
+          if (!agregatEcrit) {
+            // ★ GARDE DE GÉNÉRATION SUR LE RETOUR ARRIÈRE : si un état plus
+            //   récent a été appliqué pendant cette écriture, revenir en
+            //   arrière écraserait un état valide. Dans ce cas on ne restaure
+            //   rien — la sauvegarde de l'état courant rétablira la paire.
+            if (generationPaire != _generationStatsAppliquee) {
+              if (kDebugMode) {
+                debugPrint('[IaMemory] ℹ️ agrégat NON écrit sur un état déjà '
+                    'dépassé — aucun retour arrière (état plus récent présent)');
+              }
+              return;
+            }
+            if (kDebugMode) {
+              debugPrint('[IaMemory] ⚠️ agrégat NON écrit — ventilation '
+                  'remise à sa valeur précédente (disque cohérent)');
+            }
+            final bool restauree = ventilationAvant == null
+                ? await prefs.remove(_statsTypesSourcesKey)
+                : await prefs
+                    .setString(_statsTypesSourcesKey, ventilationAvant);
+            // ★ UN ÉCHEC DE RESTAURATION NE DOIT PAS ÊTRE SILENCIEUX : la
+            //   paire reste alors divergente sur le disque, ce qui est
+            //   exactement l'état que ce bloc existe pour empêcher. On le
+            //   trace et on le rend observable (aucune perte silencieuse).
+            if (!restauree) {
+              _paireStatsDivergente = true;
+              if (kDebugMode) {
+                debugPrint('[IaMemory] ❌ RESTAURATION DE LA VENTILATION '
+                    'ÉCHOUÉE — paire ventilation/agrégat divergente sur le '
+                    'disque (détectée, signalée)');
+              }
+            }
+          }
+        });
         // ★ Sauvegarde de la précision IA par type de pari
         await prefs.setString(_precisionIAKey, json.encode(
             _precisionParType.map((k, v) => MapEntry(k, v.toJson()))));
@@ -5519,6 +5736,16 @@ class IaMemoryService extends ChangeNotifier {
     //   perd aussi.
     _statsTypes.clear();
     _statsTypesParSource.clear();
+    // ★ MANDAT 23/12 — COMME UN VRAI REDÉMARRAGE : les compteurs d'ordre de la
+    //   paire ventilation/agrégat sont un état de PROCESSUS, pas de disque.
+    //   Un redémarrage les perd ; la simulation doit les perdre aussi, sinon
+    //   un numéro de séquence d'avant « survivrait » à la relance et
+    //   bloquerait des écritures légitimes.
+    _compteurSequenceStats = 0;
+    _derniereSequenceAppliquee.clear();
+    _generationStatsAppliquee = 0;
+    _paireStatsDivergente = false;
+    _chainePaireStats = Future<void>.value();
   }
 
   /// Clé d'identité d'une observation V6. Deux pronostics de même course ET
@@ -7240,7 +7467,37 @@ class IaMemoryService extends ChangeNotifier {
     List<Map<String, dynamic>> predictions, {
     String? source,
   }) async {
+    // ★ MANDAT 23/12 — LE NUMÉRO DE SÉQUENCE EST PRIS ICI, AVANT TOUT `await`.
+    //
+    //   C'est la TOTALITÉ de la garde d'ordre : prélever le numéro avant
+    //   `await _load()` garantit que l'ordre des numéros est celui de l'ORDRE
+    //   D'APPEL de l'appelant — pas celui de la reprise après suspension.
+    //   Sans cela, un appel ancien qui reprend après un appel récent
+    //   écraserait la contribution valide (défaut mesuré, voir la
+    //   déclaration de `_compteurSequenceStats`).
+    final int maSequence = ++_compteurSequenceStats;
+
+    // ★ MANDAT 23/12 — GÉNÉRATION DE CACHE : UNE ÉCRITURE ANTÉRIEURE À UN
+    //   RESET NE RESSUSCITE PAS LES DONNÉES SUPPRIMÉES.
+    //
+    //   `executerResetComplet()` incrémente `_generationCache` : tout appel
+    //   parti AVANT le reset et qui reprend APRÈS ne doit plus rien appliquer
+    //   en RAM (sinon les statistiques effacées réapparaissent à l'écran, et
+    //   la sauvegarde suivante les réécrit sur le disque). Le mécanisme
+    //   existait déjà (`_ecrireProtege` s'en sert) : on le réutilise ici
+    //   plutôt que d'en inventer un second.
+    final int generationCacheAuDepart = _generationCache;
+
     await _load();
+
+    if (_resetEnCours || generationCacheAuDepart != _generationCache) {
+      if (kDebugMode) {
+        debugPrint('[IaMemory] ⏭️ mise à jour des stats par type abandonnée : '
+            'un reset est intervenu (génération $generationCacheAuDepart→'
+            '$_generationCache)');
+      }
+      return;
+    }
 
     // ── Construction de la contribution de CE producteur ────────────────────
     // Chaque entrée retenue garde son IDENTITÉ (`cleIdentite`), pour que le
@@ -7263,6 +7520,31 @@ class IaMemoryService extends ChangeNotifier {
         cleIdentite: pred['cleIdentite'] as String?,
       ));
     }
+
+    // ★ MANDAT 23/12 — GARDE D'ORDRE : UNE ÉCRITURE PÉRIMÉE N'ÉCRASE PAS UNE
+    //   CONTRIBUTION PLUS RÉCENTE DU MÊME PRODUCTEUR.
+    //
+    //   Ici, et pas plus tôt : entre `await _load()` et ce point il n'y a
+    //   AUCUN `await`, donc la vérification et l'application sont
+    //   indissociables — aucun autre appel ne peut s'intercaler.
+    //
+    //   Ce qui est comparé est le numéro d'appel, prélevé AVANT tout `await` :
+    //   si un appel plus récent (numéro supérieur) a déjà été appliqué pour ce
+    //   producteur, celui-ci est périmé et n'écrit rien.
+    final String cleProducteur = source ?? kSourceHeritage;
+    final int? dernierApplique = _derniereSequenceAppliquee[cleProducteur];
+    if (dernierApplique != null && maSequence < dernierApplique) {
+      if (kDebugMode) {
+        debugPrint('[IaMemory] ⏭️ contribution PÉRIMÉE ignorée pour « '
+            '$cleProducteur » (séquence $maSequence < $dernierApplique) — '
+            'la contribution plus récente reste en place');
+      }
+      return;
+    }
+    _derniereSequenceAppliquee[cleProducteur] = maSequence;
+    // ★ L'état vient de changer : toute écriture partie AVANT ce point ne doit
+    //   plus publier sa paire ventilation/agrégat (voir `_generationStatsAppliquee`).
+    _generationStatsAppliquee++;
 
     // ── Cas SANS source : comportement HISTORIQUE, au caractère près ────────
     //
