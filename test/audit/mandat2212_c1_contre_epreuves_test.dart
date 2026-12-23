@@ -124,8 +124,8 @@ MockClient _client({
   bool sansParticipants = false,
   bool? definitif = true,
   bool reponsesInversees = false,
-}) =>
-    MockClient((http.Request r) async {
+}) {
+  return MockClient((http.Request r) async {
       final String p = r.url.path;
       const Map<String, String> entetes = {
         'content-type': 'application/json'
@@ -156,6 +156,7 @@ MockClient _client({
       }
       return http.Response('{}', 200, headers: entetes);
     });
+}
 
 // ───────────────────────────── État simulé ─────────────────────────────────
 
@@ -486,10 +487,18 @@ Future<PmuProvider> _monterLot({
 }
 
 /// Exécute UN passage de la voie automatique, avec le client fourni.
+///
+/// `nettoyer` : quand il est `false`, le suivi de course est CONSERVÉ après le
+/// passage. Un scénario en DEUX PHASES (provisoire puis définitif) doit garder
+/// exactement le même ticket et le même suivi : nettoyer entre les deux
+/// supprimait la course suivie (`retirerSuivi` → `_trackedCourses.remove` puis
+/// `_save()` qui persiste une liste vide) et la seconde phase n'avait plus rien
+/// à parcourir. Le nettoyage est donc déplacé APRÈS l'intégralité du scénario.
 Future<void> _passer({
   required PmuProvider pmu,
   required MockClient client,
   required bool Function() fini,
+  bool nettoyer = true,
 }) async {
   try {
     await http.runWithClient(
@@ -501,7 +510,7 @@ Future<void> _passer({
       () => client,
     );
   } finally {
-    await _fermerAlertes();
+    if (nettoyer) await _fermerAlertes();
   }
 }
 
@@ -730,10 +739,14 @@ void main() {
         await _monterLot(lots: unTrait, dep: dep, suffixeCle: 'k5', numR: 32);
 
     // ① PHASE PROVISOIRE — le PMU publie `arriveeDefinitive: false`.
+    //    ⚠️ LE SUIVI EST CONSERVÉ (`nettoyer: false`) : la phase ② doit porter
+    //       sur EXACTEMENT le même ticket et le même suivi. Aucune course n'est
+    //       recréée, aucun cache n'est vidé, aucun délai n'est modifié.
     await _passer(
       pmu: pmu,
       client: _client(definitif: false),
       fini: () => false,
+      nettoyer: false,
     );
     final UserPrediction provisoire = _pred(pmu, 'k5');
     // ignore: avoid_print
@@ -747,10 +760,16 @@ void main() {
         reason: 'arrivée provisoire ⇒ AUCUNE perte prononcée');
     expect(provisoire.gainRealise, isNull);
 
+    // La course suivie est TOUJOURS là entre les deux phases : c'est la
+    // condition du scénario, et elle est vérifiée plutôt que supposée.
+    expect(AlertService.instance.trackedCourses.length, 1,
+        reason: 'le suivi de la course survit à la phase provisoire');
+
     // ② PHASE DÉFINITIVE — la même course devient définitive.
-    //    Le DRAPEAU DÉFINITIF est mémorisé par `ZoneTurfService` ; il faut
-    //    donc vider ce cache pour simuler un état nouvellement publié.
-    ZoneTurfService.viderCachePourResetComplet();
+    //    Le PMU simulé publie désormais `arriveeDefinitive: true`. Aucun
+    //    `viderCachePourResetComplet()` : le drapeau `false` n'est JAMAIS mis en
+    //    cache par la production (seul `true` l'est, 2 min), donc la relecture
+    //    se fait d'elle-même. C'est cette relecture réelle qu'on exerce ici.
     await _passer(
       pmu: pmu,
       client: _client(definitif: true),
@@ -767,6 +786,16 @@ void main() {
     expect(definitive.etatGain, EtatGain.perdu,
         reason: 'le rattrapage ultérieur aboutit : la perte est enfin établie');
     expect(definitive.gainRetenuNet, closeTo(-kMise, 1e-9));
+
+    // Le verdict définitif est enregistré UNE SEULE FOIS : un passage
+    // supplémentaire, sur une course désormais TERMINÉE, ne réécrit rien.
+    await _passer(
+      pmu: pmu,
+      client: _client(definitif: true),
+      fini: () => true,
+    );
+    expect(_pred(pmu, 'k5').gainRetenuNet, closeTo(-kMise, 1e-9),
+        reason: 'aucune double écriture après la clôture du traitement');
   });
 
   // ═════════════════════════════════════════════════════════════════════════
