@@ -1,0 +1,64 @@
+╔══════════════════════════════════════════════════════════════════════════╗
+║  MANDAT 23/12 — §4.2 : ÉCHEC DE RESTAURATION DE LA VENTILATION            ║
+║  PROCÈS-VERBAL DE CORRECTION — 23/12/2026                                 ║
+╚══════════════════════════════════════════════════════════════════════════╝
+
+1. DÉFAUT
+─────────
+La paire `ia_stats_types_sources_v1` (ventilation) / `ia_stats_types_v1`
+(agrégat) possède DEUX points de compensation :
+  C1  (~l.4079) agrégat refusé       → ventilation remise à `ventilationAvant`,
+                                      booléen `restauree` VÉRIFIÉ, indicateur POSÉ.
+  C2  (~l.4031) génération dépassée  → même retour arrière, MAIS le booléen
+                                      des deux `await` était IGNORÉ.
+
+Conséquence mesurée : un refus du retour arrière de C2 laissait sur le disque
+une ventilation NOUVELLE (55.0) face à un agrégat ANCIEN (4.0) sans aucun
+signalement → divergence DURABLE et SILENCIEUSE.
+
+2. REPRODUCTION DÉTERMINISTE (témoin S2)
+────────────────────────────────────────
+`test/mandat2312_s42_echec_restauration_test.dart`, test S2.
+Suspension à DEUX ÉTAGES :
+  - porte d'entrée (portesEntree) : on attend que p1 soit RÉELLEMENT retenu
+    dans son écriture de ventilation (aucune temporisation aléatoire) ;
+  - refus compté (refuseApres) : la ventilation de p1 est acceptée, le retour
+    arrière ET la publication de p2 sont refusés.
+Mesure AVANT correctif : vent=55.0, agr=4.0, RAM=7.0, indicateur=false.
+→ divergence disque réelle, indicateur faux.
+
+3. REMÈDE APPLIQUÉ
+──────────────────
+`lib/services/ia_memory_service.dart`, bloc `if (generationPaire !=
+_generationStatsAppliquee)` de `_save()`, STRICTEMENT symétrique de C1 :
+
+    final bool remise = ventilationAvant == null
+        ? await prefs.remove(_statsTypesSourcesKey)
+        : await prefs
+            .setString(_statsTypesSourcesKey, ventilationAvant);
+    if (!remise) {
+      _paireStatsDivergente = true;
+      if (kDebugMode) { debugPrint(... 'ÉCHOUÉE (chemin C2)' ...); }
+    }
+
+Aucune formule, aucune valeur, aucune règle IA modifiée. Le calcul en RAM n'est
+ni annulé ni altéré : contrat G6 inchangé. L'indicateur reste un état COURANT
+(remis à zéro par une cohérence établie : publication réussie ou réparation
+réussie — cf. G6-D).
+
+4. MESURE APRÈS CORRECTIF
+─────────────────────────
+S2 : vent=55.0, agr=4.0, RAM=7.0, indicateur=TRUE.
+S1, S3, S4 : inchangés (S1/S3/S4 = PASS).
+
+5. SUITES D'EXÉCUTION
+─────────────────────
+  flutter analyze lib/services/ia_memory_service.dart  → No issues found!
+  test/mandat2312_s42_echec_restauration_test.dart     → 4/4 PASS
+  non-régression ciblée (g6_contre_epreuves, serialisation_interzones,
+  chaine_paire_cycle_de_vie, paire_atomique, reconciliation_garanties,
+  ventilation_garanties, ventilation_persistante)      → 51/51 PASS
+
+6. ÉTAT
+───────
+Commit local uniquement (aucun push intermédiaire). §4.2 CLOS.

@@ -4029,15 +4029,37 @@ class IaMemoryService extends ChangeNotifier {
           //   plus récent, déjà en attente dans la chaîne, publiera la paire
           //   neuve complète.
           if (generationPaire != _generationStatsAppliquee) {
+            // ★★ MANDAT 23/12 (suite) — §4.2 : LE RETOUR ARRIÈRE DE C2 DOIT
+            //    ÊTRE VÉRIFIÉ COMME CELUI DE C1.
+            //
+            //    DÉFAUT MESURÉ (témoin S2, suspension déterministe à deux
+            //    étages) : les deux `await` ci-dessous IGNORAIENT leur booléen.
+            //    Un refus du retour arrière laissait sur le disque la
+            //    ventilation NOUVELLE (55.0) face à un agrégat ANCIEN (4.0),
+            //    sans que rien ne le signale : divergence DURABLE et
+            //    SILENCIEUSE, alors que le jumeau C1 pose l'indicateur.
+            //
+            //    REMÈDE : identique à C1 — on capture le booléen et, s'il est
+            //    faux, on pose `_paireStatsDivergente` (état COURANT, remis à
+            //    zéro par une cohérence établie : publication réussie _save()
+            //    ou réparation réussie). Le calcul en RAM n'est ni annulé ni
+            //    modifié : même contrat que G6. Aucune formule touchée.
             if (kDebugMode) {
               debugPrint('[IaMemory] ⏭️ génération dépassée pendant '
                   'l\'écriture de la ventilation — agrégat NON écrit, '
                   'ventilation remise à l\'état précédent');
             }
-            if (ventilationAvant == null) {
-              await prefs.remove(_statsTypesSourcesKey);
-            } else {
-              await prefs.setString(_statsTypesSourcesKey, ventilationAvant);
+            final bool remise = ventilationAvant == null
+                ? await prefs.remove(_statsTypesSourcesKey)
+                : await prefs
+                    .setString(_statsTypesSourcesKey, ventilationAvant);
+            if (!remise) {
+              _paireStatsDivergente = true;
+              if (kDebugMode) {
+                debugPrint('[IaMemory] ❌ RESTAURATION DE LA VENTILATION '
+                    'ÉCHOUÉE (chemin C2) — paire ventilation/agrégat '
+                    'divergente sur le disque (détectée, signalée)');
+              }
             }
             return;
           }
