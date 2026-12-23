@@ -16,6 +16,7 @@ import 'package:provider/provider.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/alert_service.dart';
+import '../services/lecture_financiere_ticket.dart'; // ★ MANDAT 23/12 — lecture financière commune (aucune cote de secours)
 import '../services/ia_memory_service.dart';
 import '../services/ia_memory_models.dart';
 import '../services/data_refresh_service.dart';
@@ -348,9 +349,6 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
     if (trackedCourses.isEmpty) return;
 
     final predictions = trackedCourses.map((tc) {
-      // Calculer le gain net : si gagné, on estime le retour selon la cote
-      final mise = tc.miseEngagee ?? 0.0;
-      final cote = tc.cote > 0 ? tc.cote : 2.0;
       // ★ LOT A-0 (protection P6) — SOLUTION S2 : l'entrée Gagnant+Placé est
       //   CONSERVÉE (la cardinalité de la liste ne change pas, donc la garde
       //   `if (statsFusionnees.isNotEmpty)` d'analyseJourneeComplete l.5124
@@ -369,19 +367,40 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
           'gainNet':   0.0,  // aucun gain fictif
         };
       }
-      final gainNet = tc.isGagne == true
-          ? (mise * cote - mise) // gain = mise * cote - mise
-          : -mise;              // perte = mise engagée
+      // ★ MANDAT 23/12 — PLUS DE COTE DE SECOURS.
+      //
+      //   AVANT : `final cote = tc.cote > 0 ? tc.cote : 2.0;` puis
+      //   `tc.isGagne == true ? (mise * cote - mise) : -mise`. Quand la cote
+      //   du ticket était inconnue (`0.0`), l'application INVENTAIT une cote
+      //   de 2,00 et en déduisait un montant qui n'a jamais été établi.
+      //
+      //   DÉSORMAIS : la lecture financière commune
+      //   (`lectureFinanciereDuSuivi`) lit les montants DÉJÀ établis
+      //   (verdict officiel PMU, gain manuel, ou lecture historique qui
+      //   n'emploie QUE la cote réellement connue). Cote inconnue + pari
+      //   gagnant ⇒ INDÉTERMINÉ ⇒ la contribution est nulle (`0.0`) mais le
+      //   pari reste COMPTÉ (isCorrect conservé). Une PERTE démontrée reste
+      //   une perte (−mise) : filtrer les nets nuls ne l'efface pas.
+      final lecture = lectureFinanciereDuSuivi(tc);
+      final contribution = lecture.estDetermine
+          ? (lecture.net ?? 0.0)
+          : 0.0;
       return {
-        'typePari':  tc.typePari,
-        'isCorrect': tc.isGagne == true,
-        'gainNet':   gainNet,
+        'typePari':    tc.typePari,
+        'isCorrect':   tc.isGagne == true,
+        'gainNet':     contribution,
+        'cleIdentite': cleIdentiteDeSuivi(tc),
       };
     }).toList();
 
     // Mise à jour asynchrone — ★ v10.89 : attendue par l'appelant, afin que
     // le verrou de `_loadStats` couvre bien la notification qui en découle.
-    await IaMemoryService.instance.mettreAJourStatsTypes(predictions);
+    //
+    // ★ MANDAT 23/12 — la contribution est désormais VENTILÉE PAR SOURCE :
+    //   ce producteur remplace SA seule part, celle du profil et celle de
+    //   l'analyse journée sont conservées (aucun effacement partiel).
+    await IaMemoryService.instance.mettreAJourStatsTypes(predictions,
+        source: 'suivi_ia');
   }
 
   /// ★ v10.89 — D2/H8 finalisation : recalage au retour au premier plan.
@@ -690,17 +709,23 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
     // ── Prédictions utilisateur (communes à toutes les analyses) ─────────────
     final pmuProvider = context.read<PmuProvider>();
     final predictionsFromPmu = pmuProvider.predictions
-        .map((p) => {
-              'typePari':  p.typePari,
-              'isCorrect': p.isCorrect,
-              'gainNet':   p.gainNet,
-            })
+        .map((p) {
+          // ★ MANDAT 23/12 — la contribution du PROFIL passe aussi par la
+          //   lecture commune : plus aucune cote de secours, et l'identité
+          //   du ticket est transmise pour que le dédoublonnage « profil et
+          //   suivi liés comptent une fois » soit possible.
+          final lecture = lectureFinanciereDeLaPrediction(p);
+          return {
+            'typePari':    p.typePari,
+            'isCorrect':   p.isCorrect,
+            'gainNet':     lecture.estDetermine ? (lecture.net ?? 0.0) : 0.0,
+            'cleIdentite': cleIdentiteDeLaPrediction(p),
+          };
+        })
         .toList();
     final predictionsFromTracked = widget.alertService.trackedCourses.values
         .where((tc) => tc.isGagne != null && (tc.miseEngagee ?? 0.0) > 0)
         .map((tc) {
-          final mise    = tc.miseEngagee ?? 0.0;
-          final cote    = tc.cote > 0 ? tc.cote : 2.0;
           // ★ LOT A-0 (protection P7) — SOLUTION S2 : entrée Gagnant+Placé
           //   CONSERVÉE, valeurs financières neutralisées. Cette liste devient
           //   `predictionsJson` → `analyseJourneeComplete(predictionsUtilisateur:)`
@@ -718,11 +743,13 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
               'gainNet':   0.0,  // aucun gain fictif
             };
           }
-          final gainNet = tc.isGagne == true ? (mise * cote - mise) : -mise;
+          // ★ MANDAT 23/12 — PLUS DE COTE DE SECOURS (voir P6, même règle).
+          final lecture = lectureFinanciereDuSuivi(tc);
           return {
-            'typePari':  tc.typePari,
-            'isCorrect': tc.isGagne == true,
-            'gainNet':   gainNet,
+            'typePari':    tc.typePari,
+            'isCorrect':   tc.isGagne == true,
+            'gainNet':     lecture.estDetermine ? (lecture.net ?? 0.0) : 0.0,
+            'cleIdentite': cleIdentiteDeSuivi(tc),
           };
         })
         .toList();
@@ -866,9 +893,13 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
       final nbGagnes = preds.where((tc) => tc.isGagne == true).length;
       final gainsNets = preds.fold<double>(0.0, (sum, tc) {
         if (tc.isGagne == null) return sum;
-        final mise = tc.miseEngagee ?? 0.0;
-        final cote = tc.cote > 0 ? tc.cote : 2.0;
-        return sum + (tc.isGagne == true ? (mise * cote - mise) : -mise);
+        // ★ MANDAT 23/12 — PLUS DE COTE DE SECOURS pour les badges non plus.
+        //   La lecture commune distingue le zéro DÉMONTRÉ (perte) du montant
+        //   INDÉTERMINÉ (cote inconnue sur un pari gagnant) : ce dernier ne
+        //   fabrique plus un « gain » de (mise × 2,00 − mise).
+        final lecture = lectureFinanciereDuSuivi(tc);
+        if (!lecture.estDetermine) return sum;
+        return sum + (lecture.net ?? 0.0);
       });
 
       await IaBadgesService.instance.verifierTout(

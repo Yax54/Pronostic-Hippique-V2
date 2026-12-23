@@ -6,6 +6,7 @@ import '../models/pmu_models.dart';
 import '../models/decision_gain_pmu.dart';
 import '../utils/comparaison_monetaire.dart' show memeMontantOuTousDeuxNuls;
 import '../services/pmu_api_service.dart';
+import '../services/lecture_financiere_ticket.dart'; // ★ MANDAT 23/12 — lecture financière commune (aucune cote de secours)
 import '../data/connaissances/_services/depot_pronostics_externes.dart';
 import '../services/branchement_verdict_course.dart'
     show construireTicketPrediction, appliquerVerdictPrediction;
@@ -2447,14 +2448,35 @@ class PmuProvider extends ChangeNotifier {
     //   liste reçue à chaque appel — la correction prend donc effet au
     //   prochain recalcul NORMAL, sans intervention.
     final allPreds = _predictions
-        .map((p) => {
-              'typePari': p.typePari,
-              'isCorrect': p.isCorrect,
-              'gainNet': p.gainGagnantPlaceEtabli ? p.gainNet : 0.0,
-            })
+        .map((p) {
+          // ★ MANDAT 23/12 — la valeur transmise sort de la LECTURE COMMUNE.
+          //
+          //   `p.gainNet` portait la branche ④ `cote × mise − mise`, sans
+          //   garde sur la cote : un ticket gagnant dont la cote fut inconnue
+          //   n'y produisait rien (cote 0 → `gainNet` = 0.0, soit un zéro
+          //   ACCIDENTEL indiscernable d'une perte établie). La lecture
+          //   commune rend « indéterminé » dans ce cas, et la contribution
+          //   transmise est alors 0,0 € SANS que le pari cesse d'être compté
+          //   (isCorrect est conservé) — exactement le contrat B1-T12.
+          //
+          //   ⚠️ La garde G+P de B1-T12 est PRÉSERVÉE : elle est portée par
+          //      `gainGagnantPlaceEtabli`, que la lecture commune applique.
+          final lecture = lectureFinanciereDeLaPrediction(p);
+          return {
+            'typePari':    p.typePari,
+            'isCorrect':   p.isCorrect,
+            'gainNet':     lecture.estDetermine ? (lecture.net ?? 0.0) : 0.0,
+            'cleIdentite': cleIdentiteDeLaPrediction(p),
+          };
+        })
         .toList();
     // Appel async non bloquant — on ignore le Future
-    IaMemoryService.instance.mettreAJourStatsTypes(allPreds);
+    //
+    // ★ MANDAT 23/12 — VENTILATION PAR SOURCE : ce producteur remplace sa
+    //   seule part ; celle du suivi (`suivi_ia`) et celle de l'analyse
+    //   journée sont conservées. Aucun effacement partiel.
+    IaMemoryService.instance
+        .mettreAJourStatsTypes(allPreds, source: 'profil');
   }
 
   /// Met à jour seulement la mise d'un pronostic (avant la course)

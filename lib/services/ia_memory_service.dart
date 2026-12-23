@@ -303,6 +303,35 @@ class IaMemoryService extends ChangeNotifier {
   BilanSemaine? _pendingBilanHebdo; // ★ v9.93 : bilan semaine en attente pour bulle
   final List<BilanMois>            _bilansMois    = [];
   final Map<String, StatsTypePari>    _statsTypes    = {}; // ★ clé = typePari
+
+  /// ★ MANDAT 23/12 — STATISTIQUES PAR TYPE, VENTILÉES PAR PRODUCTEUR.
+  ///
+  /// ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────────
+  /// `mettreAJourStatsTypes()` faisait `_statsTypes.clear()` puis recalculait
+  /// UNIQUEMENT depuis la liste reçue. Or TROIS producteurs nourrissent ces
+  /// statistiques (le profil `PmuProvider._syncStatsTypesIA`, P6 et P7 dans
+  /// `ia_performance_screen.dart`, plus la fusion interne d'`analyseJourneeComplete`).
+  /// Le dernier appel EFFAÇAIT donc la contribution des autres : une passe
+  /// « profil » effaçait les paris suivis, et réciproquement.
+  ///
+  /// ── LA CORRECTION, SANS AFFAIBLIR LE CONTRAT EXISTANT ───────────────────
+  /// Chaque appel PEUT nommer son producteur (`source`). Sa contribution est
+  /// alors mémorisée à part et `_statsTypes` est recalculé comme la SOMME de
+  /// toutes les sources connues — aucune n'efface l'autre. Un appel SANS
+  /// `source` conserve STRICTEMENT le comportement historique (clear global
+  /// puis recalcul), ce que les tests existants épinglent (R7, T6a/T6b/T6c,
+  /// V12/L1) : ils restent valides au caractère près.
+  ///
+  /// ⚠️ Clé de type : `typePari`. Un type absent de toutes les sources
+  ///    disparaît — un état « en attente » (isCorrect null) ne crée donc
+  ///    toujours AUCUNE ligne, comme avant.
+  final Map<String, List<_EntreeStatType>> _statsTypesParSource = {};
+
+  /// Producteur « historique » : la contribution déjà présente avant
+  /// l'introduction de la ventilation par source. Il n'est jamais écrasé par
+  /// une source nommée, seulement remplacé par un appel sans source (qui
+  /// conserve son sens d'autrefois : « recalcul complet depuis cette liste »).
+  static const String kSourceHeritage = '__heritage__';
   // ★ Précision IA par type de pari (clé = typePari, ex: 'Quinté+', 'Simple Gagnant'...)
   final Map<String, StatsPrecisionParType> _precisionParType = {};
   // ★ v9.0 : Stats par label IA (⚡ Coup préparé, 🥇 FAVORI IA, etc.)
@@ -7096,13 +7125,25 @@ class IaMemoryService extends ChangeNotifier {
 
   // ── Stats par type de pari (alias pour la compatibilité) ──────────────────
 
-  Future<void> mettreAJourStatsTypes(List<Map<String, dynamic>> predictions) async {
+  /// Recalcule les statistiques par type de pari.
+  ///
+  /// [source] — nom du PRODUCTEUR de cette contribution. Quand il est fourni,
+  /// la contribution de ce producteur est remplacée par celle-ci, celle des
+  /// AUTRES producteurs est conservée, et `_statsTypes` est la somme de
+  /// toutes. Sans [source], le comportement historique est strictement
+  /// conservé : `clear` global puis recalcul depuis [predictions] seule.
+  Future<void> mettreAJourStatsTypes(
+    List<Map<String, dynamic>> predictions, {
+    String? source,
+  }) async {
     await _load();
-    // ── RECALCUL DEPUIS ZÉRO ─────────────────────────────────────────────────
-    // On reçoit la liste COMPLÈTE des paris à chaque appel (source de vérité).
-    // On réinitialise _statsTypes avant de tout recalculer pour éviter le
-    // double-comptage qui survenait quand la méthode était appelée plusieurs fois.
-    _statsTypes.clear();
+
+    // ── Construction de la contribution de CE producteur ────────────────────
+    // Chaque entrée retenue garde son IDENTITÉ (`cleIdentite`), pour que le
+    // même pari transmis par DEUX producteurs (profil + suivi lié) ne compte
+    // qu'une fois. Sans identité (appels de test historiques), chaque entrée
+    // est distincte — comportement d'origine.
+    final List<_EntreeStatType> contribution = <_EntreeStatType>[];
     for (final pred in predictions) {
       final type      = pred['typePari'] as String? ?? 'Inconnu';
       final isCorrect = pred['isCorrect'] as bool?;   // null = en attente
@@ -7111,27 +7152,88 @@ class IaMemoryService extends ChangeNotifier {
       // On ne compte que les paris avec un résultat connu (pas les "en attente")
       if (isCorrect == null) continue;
 
-      if (_statsTypes.containsKey(type)) {
-        final s = _statsTypes[type]!;
-        s.nbJoues++;
-        if (isCorrect) {
-          s.nbGagnes++;
-        } else {
-          s.nbPerdus++;
-        }
-        s.gainNet += gainNet;
-      } else {
-        _statsTypes[type] = StatsTypePari(
-          typePari: type,
-          nbJoues:  1,
-          nbGagnes: isCorrect ? 1 : 0,
-          nbPerdus: isCorrect ? 0 : 1,
-          gainNet:  gainNet,
-        );
-      }
+      contribution.add(_EntreeStatType(
+        typePari: type,
+        isCorrect: isCorrect,
+        gainNet: gainNet,
+        cleIdentite: pred['cleIdentite'] as String?,
+      ));
     }
+
+    // ── Cas SANS source : comportement HISTORIQUE, au caractère près ────────
+    //
+    //   Le contrat épinglé par R7 / T6a / T6b / T6c / V12-L1 est :
+    //   « clear() puis recalcul depuis la liste complète reçue ». On le garde
+    //   exactement. La ventilation par source est remise à cet état unique.
+    if (source == null) {
+      _statsTypesParSource
+        ..clear()
+        ..[kSourceHeritage] = contribution;
+      _statsTypes.clear();
+      _recalculerStatsTypesDepuisLesSources();
+      await _save();
+      notifyListeners();
+      return;
+    }
+
+    // ── Cas AVEC source : remplacement de SA seule contribution ─────────────
+    //
+    //   ⚠️ La contribution « héritage » (celle d'un appel sans source
+    //      antérieur) est CONSERVÉE : elle n'est pas réécrite par un
+    //      producteur nommé. On n'efface donc rien.
+    _statsTypesParSource[source] = contribution;
+    _statsTypes.clear();
+    _recalculerStatsTypesDepuisLesSources();
     await _save();
     notifyListeners();
+  }
+
+  /// Recalcule `_statsTypes` comme la SOMME des contributions, DÉDOUBLONNÉE
+  /// par identité de ticket.
+  ///
+  /// Un même pari (même `cleIdentite`) transmis par le profil ET par le suivi
+  /// lié n'est compté qu'UNE fois : c'est la règle « profil et suivi liés
+  /// comptent une fois ». Deux tickets réellement distincts (clés distinctes)
+  /// comptent deux fois. Une entrée SANS identité est toujours comptée : on
+  /// ne peut pas prouver qu'elle est un doublon, et l'écarter fausserait le
+  /// dénombrement des appels historiques.
+  ///
+  /// Aucun type n'est créé s'il n'apparaît dans aucune source : un état « en
+  /// attente » ne produit toujours aucune ligne.
+  void _recalculerStatsTypesDepuisLesSources() {
+    _statsTypes.clear();
+    final Set<String> identitesVues = <String>{};
+    // Parcours dans un ordre DÉTERMINÉ (nom de source trié) : la première
+    // occurrence d'une identité gagne, toujours la même quel que soit l'ordre
+    // d'écriture des producteurs.
+    final List<String> noms = _statsTypesParSource.keys.toList()..sort();
+    for (final String nom in noms) {
+      for (final _EntreeStatType e in _statsTypesParSource[nom]!) {
+        final String? cle = e.cleIdentite;
+        if (cle != null) {
+          if (identitesVues.contains(cle)) continue; // déjà compté ailleurs
+          identitesVues.add(cle);
+        }
+        final StatsTypePari? existant = _statsTypes[e.typePari];
+        if (existant == null) {
+          _statsTypes[e.typePari] = StatsTypePari(
+            typePari: e.typePari,
+            nbJoues:  1,
+            nbGagnes: e.isCorrect ? 1 : 0,
+            nbPerdus: e.isCorrect ? 0 : 1,
+            gainNet:  e.gainNet,
+          );
+        } else {
+          existant.nbJoues++;
+          if (e.isCorrect) {
+            existant.nbGagnes++;
+          } else {
+            existant.nbPerdus++;
+          }
+          existant.gainNet += e.gainNet;
+        }
+      }
+    }
   }
 
   // ── Précision IA par type de pari + seuils adaptatifs ────────────────────
@@ -9959,4 +10061,31 @@ class _AgregJourCal {
   int                nbOrdre    = 0;
   int                nbDesordre = 0;
   List<IaPronostic>  pronostics = [];
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★ MANDAT 23/12 — ENTRÉE DE STATISTIQUE PAR TYPE, AVEC IDENTITÉ DE TICKET
+//
+//  Une entrée = UN pari retenu (isCorrect non nul) pour un type de pari donné.
+//  `cleIdentite` est la clé STABLE qui désigne le ticket dans le stockage
+//  (identifiant de prédiction, ou clé de suivi). Elle sert UNIQUEMENT à
+//  empêcher qu'un même pari, transmis par deux producteurs (profil et suivi
+//  lié), soit compté deux fois.
+//
+//  `null` = aucune identité connue ⇒ l'entrée est toujours comptée. On ne
+//  peut pas prouver qu'elle est un doublon, et l'écarter fausserait le
+//  dénombrement des appels historiques (contrat R7 / T6a / T6b / T6c).
+// ═══════════════════════════════════════════════════════════════════════════
+class _EntreeStatType {
+  final String typePari;
+  final bool isCorrect;
+  final double gainNet;
+  final String? cleIdentite;
+
+  const _EntreeStatType({
+    required this.typePari,
+    required this.isCorrect,
+    required this.gainNet,
+    this.cleIdentite,
+  });
 }
