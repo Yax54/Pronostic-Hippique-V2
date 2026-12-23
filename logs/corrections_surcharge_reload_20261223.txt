@@ -1,0 +1,43 @@
+╔══════════════════════════════════════════════════════════════════════════╗
+║  VÉRIFICATION GLOBALE INTERMÉDIAIRE — 23/12/2026                          ║
+║  RÉSULTAT : +7825 ~1 -2  →  LES 2 ÉCHECS ÉTAIENT UNE SURCHARGE DU FIX G6-E║
+╚══════════════════════════════════════════════════════════════════════════╝
+
+1. RELEVÉ DE LA SUITE GLOBALE (avant correction de surcharge)
+──────────────────────────────────────────────────────────────
+  +7825 passés, ~1 ignoré, -2 échecs, 12:49
+  Les DEUX échecs, dans test/v26_b5c_reset_ia_memory_test.dart :
+    · V26-3  « le garde _load() interdit tout accès disque pendant le reset »
+             attendu delta getAll = 1 → obtenu 2
+    · V26-9  « remove() == false : le reset CHOUE et ne s'annonce pas »
+             attendu delta getAll = 1 → obtenu 2
+
+2. CAUSE
+────────
+  `prefs.reload()` (fix G6-E, §4.1) fait un `getAll()` supplémentaire à CHAQUE
+  chargement, même quand aucun refus d'écriture n'a eu lieu. Le cache du
+  greffon ne peut être désynchronisé que par un refus (`_setValue` écrit le
+  cache AVANT le magasin et ignore le booléen) : sans refus, le cache est
+  identique au stockage par construction — la resynchronisation est alors
+  INUTILE et constitue une surcharge (un accès disque de plus par chargement).
+
+3. CORRECTIF (conforme à « aucun correctif sans défaut, aucune surcharge inutile »)
+──────────────────────────────────────────────────────────────────────────────
+  ia_memory_service.dart
+    · nouveau champ de SESSION `_refusEcritureObserve` (false par défaut) ;
+    · posé à true sur CHAQUE refus d'écriture de la paire :
+        - ventilation non écrite (setString → false),
+        - agrégat non écrit (setStringList → false),
+        - retour arrière refusé (C1 et C2),
+        - réparation refusée (setStringList → false) et retrait refusé (remove → false) ;
+    · `_load()` ne resynchronise QUE si `_refusEcritureObserve` est vrai ;
+    · après un `reload()` réussi, le drapeau retombe (cache = stockage).
+
+  → Cas normal : un seul `getAll()` par chargement, exactement comme avant.
+  → Cas refusé : resynchronisation AVANT la décision de cohérence (G6-E intact).
+
+4. SUITES D'EXÉCUTION APRÈS CORRECTIF
+─────────────────────────────────────
+  flutter analyze lib/services/ia_memory_service.dart   → No issues found!
+  test/v26_b5c_reset_ia_memory_test.dart                → 12/12 PASS
+  suite mandat2312 complète (16 fichiers)               → 122/122 PASS

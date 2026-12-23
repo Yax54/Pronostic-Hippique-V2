@@ -3095,6 +3095,8 @@ class IaMemoryService extends ChangeNotifier {
   Future<void> _resynchroniserCachePrefs(SharedPreferences prefs) async {
     try {
       await prefs.reload();
+      // Cache = stockage : plus rien à resynchroniser jusqu'au prochain refus.
+      _refusEcritureObserve = false;
     } catch (e) {
       // Un magasin sans `getAll` exploitable ne doit pas empêcher le
       // chargement : l'échec est tracé, le comportement reste celui d'avant.
@@ -3103,6 +3105,20 @@ class IaMemoryService extends ChangeNotifier {
       }
     }
   }
+
+  /// ★★ MANDAT 23/12 (suite) — §4.3/§4.1 : UN REFUS D'ÉCRITURE A-T-IL ÉTÉ
+  ///    OBSERVÉ DANS CETTE SESSION ?
+  ///
+  ///    Le cache du greffon ne peut être désynchronisé que par un refus
+  ///    (`_setValue` écrit le cache AVANT le magasin et ignore le booléen).
+  ///    Sans aucun refus, le cache est, par construction, identique au stockage :
+  ///    resynchroniser serait une lecture `getAll()` INUTILE à chaque
+  ///    chargement (surcharge mesurée : un `getAll` de plus, qui faisait
+  ///    échouer les témoins V26-3 et V26-9 qui comptent les accès disque).
+  ///
+  ///    On ne resynchronise donc QUE si un refus a été observé. Dans le cas
+  ///    normal, le chargement reste strictement un seul `getAll(`, comme avant.
+  bool _refusEcritureObserve = false;
 
   Future<void> _load() async {
     // ★ B5c-P3 : pendant un reset complet, AUCUN chargement ne démarre.
@@ -3334,10 +3350,12 @@ class IaMemoryService extends ChangeNotifier {
 
       // ★★ MANDAT 23/12 (suite) — §4.1/G6-E : le cache du greffon est
       //   resynchronisé sur le STOCKAGE RÉEL avant la lecture de l'agrégat et
-      //   de la ventilation. Sans cela, une écriture refusée puis compensée
-      //   laisse le cache inversé et l'agrégat PÉRIMÉ reprend la priorité sur
-      //   une ventilation valide (défaut mesuré, témoin G6-E).
-      await _resynchroniserCachePrefs(prefs);
+      //   de la ventilation — MAIS SEULEMENT si un refus d'écriture a été
+      //   observé dans cette session (sinon le cache est identique au stockage
+      //   par construction, et un `getAll()` de plus serait une surcharge).
+      if (_refusEcritureObserve) {
+        await _resynchroniserCachePrefs(prefs);
+      }
 
       // ★ Chargement des stats par type de pari
       final stRaw = prefs.getStringList(_statsTypesKey) ?? [];
@@ -4045,6 +4063,9 @@ class IaMemoryService extends ChangeNotifier {
               debugPrint('[IaMemory] ⚠️ ventilation NON écrite — agrégat gelé '
                   'pour ne pas désynchroniser le disque');
             }
+            // ★ Le cache du greffon porte désormais la valeur REFUSÉE : il
+            //   faudra le resynchroniser avant toute relecture.
+            if (!ventilationEcrite) _refusEcritureObserve = true;
           }
           if (!ventilationEcrite) return; // agrégat gelé (témoin G6)
           // ★ RE-CONTRÔLE APRÈS LE `await` DE LA VENTILATION.
@@ -4086,6 +4107,7 @@ class IaMemoryService extends ChangeNotifier {
                 : await prefs
                     .setString(_statsTypesSourcesKey, ventilationAvant);
             if (!remise) {
+              _refusEcritureObserve = true;
               _paireStatsDivergente = true;
               if (kDebugMode) {
                 debugPrint('[IaMemory] ❌ RESTAURATION DE LA VENTILATION '
@@ -4097,6 +4119,8 @@ class IaMemoryService extends ChangeNotifier {
           }
           final bool agregatEcrit =
               await prefs.setStringList(_statsTypesKey, agregatAecrire);
+          // ★ Refus de l'agrégat ⇒ le cache porte la valeur REFUSÉE.
+          if (!agregatEcrit) _refusEcritureObserve = true;
           // ★ MANDAT 23/12 (suite) — CAS INVERSE DE G6 : LA VENTILATION RÉUSSIT,
           //   L'AGRÉGAT ÉCHOUE.
           //
@@ -4139,6 +4163,7 @@ class IaMemoryService extends ChangeNotifier {
             //   exactement l'état que ce bloc existe pour empêcher. On le
             //   trace et on le rend observable (aucune perte silencieuse).
             if (!restauree) {
+              _refusEcritureObserve = true;
               _paireStatsDivergente = true;
               if (kDebugMode) {
                 debugPrint('[IaMemory] ❌ RESTAURATION DE LA VENTILATION '
@@ -8121,6 +8146,7 @@ class IaMemoryService extends ChangeNotifier {
         //   sa propre sauvegarde écrira la paire ; écrire ici l'écraserait.
         if (generationAuDepart != _generationStatsAppliquee) return;
         final bool ecrit = await p.setStringList(_statsTypesKey, agregatRepare);
+        if (!ecrit) _refusEcritureObserve = true;
         if (ecrit) {
           // ★★ MANDAT 23/12 (suite) — G6-D : la réparation a RÉUSSI ; l'agrégat
           //    disque est désormais exactement la reconstruction depuis la
@@ -8144,6 +8170,7 @@ class IaMemoryService extends ChangeNotifier {
           // peut pas être regretté — la ventilation, elle, subsiste et
           // `_load()` la relit en priorité.
           final bool retire = await p.remove(_statsTypesKey);
+          if (!retire) _refusEcritureObserve = true;
           if (!retire) {
             _paireStatsDivergente = true;
             if (kDebugMode) {

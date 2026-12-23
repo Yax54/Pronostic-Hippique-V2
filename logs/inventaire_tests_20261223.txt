@@ -1,0 +1,45 @@
+╔══════════════════════════════════════════════════════════════════════════╗
+║  RÉCONCILIATION DE L'INVENTAIRE DES TESTS — 563 vs 529 — 23/12/2026       ║
+╚══════════════════════════════════════════════════════════════════════════╝
+
+MÉTHODE (reproductible)
+───────────────────────
+  git ls-tree -r --name-only <commit> -- test/ | grep -c "_test\.dart$"
+
+MESURES
+───────
+  5a699ee  19/12/2026  →  529 fichiers *_test.dart
+  b00d8d7  22/12/2026  →  563 fichiers *_test.dart   (jalon de référence)
+  ac909ed  23/12/2026  →  567 fichiers *_test.dart   (HEAD de travail)
+
+  Points de travail actuels : 567 fichiers *_test.dart
+  (+ 12 fichiers de support non-test : 579 fichiers .dart au total)
+
+ÉCARTS
+──────
+  529 → 563   :  +34 fichiers, 0 supprimé (dépôts des 19→22/12)
+  563 → 567   :  +4 fichiers, 0 supprimé, 1 MODIFIÉ
+      A  test/mandat2312_g6_contre_epreuves_test.dart
+      A  test/mandat2312_s42_echec_restauration_test.dart
+      A  test/mandat2312_s43_agregat_perime_test.dart
+      A  test/mandat2312_serialisation_interzones_test.dart
+      M  test/mandat2312_reconciliation_garanties_test.dart  (R4 mise en
+         conformité §4.3 : l'assertion `nbStatsTypes == 0` remplacée par
+         trois assertions PLUS FORTES — aucun affaiblissement)
+  529 → 567   :  +38 fichiers, 0 supprimé
+
+  AUCUN test supprimé, désactivé, exclu ou ignoré pour motif de commodité.
+  Le chiffre « 529 » provenait d'un état antérieur au dépôt du mandat du 23/12 ;
+  il ne marque aucune perte : le compte réel après ce dépôt est 567.
+
+RÉPARTITION (567 fichiers)
+──────────────────────────
+  test/services/   105
+  test/audit/      103
+  test/data/        47
+  test/recherche/   13
+  racine test/     299 (fichiers plats)
+
+SUITE GLOBALE (dernier relevé intégral, logs/cloture_suite_complete.txt)
+─────────────────────────────────────────────────────────────────────────
+  +7614 tests passés, ~1 ignoré, EXIT=0.
