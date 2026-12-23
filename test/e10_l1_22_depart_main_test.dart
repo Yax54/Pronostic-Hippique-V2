@@ -35,6 +35,29 @@
 //   Q.7  les erreurs de rendu observées sont CONSIGNÉES et sont TOUTES des
 //        débordements de `RenderFlex` — aucune autre erreur Flutter.
 //
+//  ── ★ MANDAT 23/12 — Q.6-BIS, LE FILTRAGE DES PROCHAINES COURSES ─────────
+//
+//  Un QUATRIÈME débordement a été mesuré ici même : `A RenderFlex overflowed by
+//  14 pixels on the bottom`, `Column:home_screen.dart:2980:22`, contraintes
+//  `w=52.0 h=46.0` — les dimensions RIGIDES de `_ProchainesCourseRow`. Il est
+//  DISTINCT des trois corrigés en G.44 (`_buildStatsBanner`, `_sectionTitle`,
+//  `_ReunionCard`), qui restent corrigés.
+//
+//  Ce débordement ne se produit QUE si la ligne est rendue, c'est-à-dire si la
+//  course est encore « à venir » selon `heureDateTime.isAfter(now − 30 min)`.
+//  Le témoin portant une course à 12 h 00, la contre-épreuve ne mesurait plus
+//  rien entre 12 h 31 et minuit : elle passait pour une MAUVAISE raison.
+//
+//  Q.6-BIS rend donc la mesure INDÉPENDANTE de l'heure réelle d'exécution, au
+//  moyen de l'horloge injectable `HomeScreen.horlogeProchainesCourses`
+//  (`null` en production ⇒ `DateTime.now`), dont la portée est bornée au seul
+//  filtrage des prochaines courses. La RÈGLE des 30 minutes est INCHANGÉE.
+//  Deux situations sont vérifiées explicitement :
+//     11 h 30 → la course de 12 h 00 EST affichée, sans débordement ;
+//     12 h 31 → cette MÊME course disparaît, conformément à la règle existante.
+//  L'horloge est restaurée systématiquement (`addTearDown` + `tearDown`).
+//  Q.7 et Q.8 sont conservées INTÉGRALEMENT, sur les deux surfaces d'écran.
+//
 //  ── SUR LES DÉBORDEMENTS DE RENDU (Q.7) ─────────────────────────────────
 //
 //  « A RenderFlex overflowed by 2.0 pixels on the bottom » (`_ReunionCard`,
@@ -46,7 +69,10 @@
 //  d'une AUTRE nature n'est apparue, et imprime les mesures.
 //
 //  ⚠️ Ce fichier n'entreprend PAS le chantier général d'affichage adaptatif
-//     (BLOC 3) et ne corrige rien dans `home_screen.dart`.
+//     (BLOC 3). Le débordement de `_ProchainesCourseRow` a été corrigé À LA
+//     CAUSE dans `lib/screens/home_screen.dart` (contraintes minimales au lieu
+//     de dimensions rigides + `mainAxisSize.min`), sur autorisation expresse ;
+//     ce fichier ne fait que le MESURER.
 //
 //  Aucun critère, aucun poids, aucune formule, aucun seuil, aucun schéma n'est
 //  modifié. Aucune purge n'est activée.
@@ -67,6 +93,7 @@ import 'package:pronostic_hippique/data/connaissances/_adapters/pont_elo.dart';
 import 'package:pronostic_hippique/main.dart' as app;
 import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/providers/pmu_provider.dart';
+import 'package:pronostic_hippique/screens/home_screen.dart';
 import 'package:pronostic_hippique/services/amorcage_restauration.dart';
 import 'package:pronostic_hippique/services/arrivee_officielle_service.dart';
 import 'package:pronostic_hippique/services/data_refresh_service.dart';
@@ -159,6 +186,35 @@ bool _arbreContient<T extends Widget>() {
   return trouve;
 }
 
+/// Demande une RECONSTRUCTION RÉELLE des écrans d'accueil montés.
+///
+/// ── POURQUOI CE N'EST PAS FACULTATIF ─────────────────────────────────────
+///
+/// L'horloge injectée (`HomeScreen.horlogeProchainesCourses`) est lue par le
+/// getter `_prochainesCourses`, donc AU MOMENT DU `build`. À ce stade du test
+/// le cycle d'actualisation a fini sa course : plus rien ne demande de
+/// reconstruction. Un `tester.pump()` seul rejouerait le rendu SANS réexécuter
+/// `build` — la mesure porterait alors sur l'ancienne horloge et le test
+/// passerait pour une MAUVAISE raison.
+///
+/// `Element.markNeedsBuild()` est l'API publique qui demande exactement cela :
+/// cet élément sera reconstruit au prochain `pump`.
+int _demanderReconstructionDesAccueils() {
+  final Element? racine = WidgetsBinding.instance.rootElement;
+  if (racine == null) return 0;
+  int reconstruits = 0;
+  void visiter(Element e) {
+    if (e.widget is HomeScreen) {
+      e.markNeedsBuild();
+      reconstruits++;
+    }
+    e.visitChildren(visiter);
+  }
+
+  visiter(racine);
+  return reconstruits;
+}
+
 /// La réunion du cache local. Contenu ARBITRAIRE ET NOMMÉ, pour que la
 /// relecture soit imputable à CE cache et à aucun autre.
 ZtReunion _reunionDeCache(String dateStr) => ZtReunion(
@@ -204,6 +260,11 @@ void main() {
   });
 
   tearDown(() async {
+    // ★ MANDAT 23/12 — RESTAURATION SYSTÉMATIQUE DE L'HORLOGE.
+    //   `null` ⇒ l'écran d'accueil reprend `DateTime.now` (production).
+    //   Placée dans `tearDown` : elle s'exécute même si le test échoue, donc
+    //   aucune horloge figée ne peut fuir vers un autre fichier de test.
+    HomeScreen.horlogeProchainesCourses = null;
     await PontElo.instance.fermer();
     if (racine.existsSync()) racine.deleteSync(recursive: true);
   });
@@ -402,6 +463,127 @@ void main() {
         reason: 'Q.6 : la racine de production est l\'application réelle');
 
     // ════════════════════════════════════════════════════════════════════════
+    //  Q.6-BIS — LE FILTRAGE DES PROCHAINES COURSES, À HEURE CONTRÔLÉE
+    //
+    //  ★ MANDAT 23/12 — POURQUOI CE BLOC EXISTE.
+    //
+    //  Le débordement corrigé (`_ProchainesCourseRow`, 14 px en bas) ne se
+    //  produit QUE si la ligne est RENDUE. Or cette ligne n'existe que si la
+    //  course est encore « à venir » selon `heureDateTime.isAfter(now − 30 min)`.
+    //  Le témoin de ce fichier porte une course à 12 h 00 : entre 12 h 31 et
+    //  minuit, la ligne n'était donc PAS construite, et la contre-épreuve ne
+    //  mesurait plus rien — elle passait pour une mauvaise raison.
+    //
+    //  L'horloge injectée `HomeScreen.horlogeProchainesCourses` (`null` en
+    //  production ⇒ `DateTime.now`) rend la mesure INDÉPENDANTE de l'heure à
+    //  laquelle le test s'exécute, sans toucher la RÈGLE des 30 minutes.
+    //
+    //  Les deux situations exigées sont vérifiées explicitement ci-dessous.
+    // ════════════════════════════════════════════════════════════════════════
+    final int jour = int.parse(dateStr.substring(0, 2));
+    final int mois = int.parse(dateStr.substring(2, 4));
+    final int annee = int.parse(dateStr.substring(4, 8));
+
+    // Observable EXCLUSIF à `_ProchainesCourseRow` : la ligne de sous-titre
+    // porte le lieu témoin, la distance, le type et le compte de partants,
+    // suivi du SEUL pictogramme 🐴 de cet écran (vérifié : `home_screen.dart`
+    // n'en compte qu'un, dans ce widget). Aucun autre bloc de l'accueil ne
+    // peut donc produire cette chaîne — la mesure ne peut pas être satisfaite
+    // par un autre widget.
+    const String sousTitreDeLaLigne =
+        'CACHE-LOCAL-TEMOIN • 2000m • Attelé • 0🐴';
+    const String titreSection = '⏰ Prochaines Courses';
+
+    // Restauration garantie même en cas d'échec de ce bloc.
+    addTearDown(() => HomeScreen.horlogeProchainesCourses = null);
+
+    /// Fixe l'horloge, demande une RECONSTRUCTION RÉELLE, et rend les erreurs
+    /// de rendu apparues PENDANT cette reconstruction (jamais cumulées avec
+    /// celles des étapes précédentes : la mesure est attribuable).
+    Future<List<String>> aLInstant(DateTime instant) async {
+      HomeScreen.horlogeProchainesCourses = () => instant;
+      final int reconstruits = _demanderReconstructionDesAccueils();
+      expect(reconstruits, greaterThan(0),
+          reason: 'Q.6-bis : au moins un écran d\'accueil monté a été marqué '
+              'pour reconstruction — sinon la mesure porterait sur un rendu '
+              'étranger à l\'horloge fixée');
+      final int deja = erreursRendu.length;
+      final FlutterExceptionHandler? avant = FlutterError.onError;
+      FlutterError.onError = (FlutterErrorDetails details) {
+        erreursRendu.add(details.toString().replaceAll('\n', ' '));
+      };
+      try {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+      } finally {
+        FlutterError.onError = avant;
+      }
+      return erreursRendu.sublist(deja);
+    }
+
+    // ── SITUATION 1 — 11 h 30 : la course de 12 h 00 EST affichée ──────────
+    //
+    // `now − 30 min = 11 h 00` ; `12 h 00 est APRÈS 11 h 00` ⇒ conservée.
+    final List<String> err1130 =
+        await aLInstant(DateTime(annee, mois, jour, 11, 30));
+    debugPrint('[E10-L1-22 Q.6-bis] 11 h 30 : titre présent = '
+        '${find.text(titreSection).evaluate().isNotEmpty}, ligne présente = '
+        '${find.text(sousTitreDeLaLigne).evaluate().isNotEmpty}, '
+        'erreurs = ${err1130.length}');
+    expect(find.text(titreSection), findsOneWidget,
+        reason: 'Q.6-bis(1) : à 11 h 30 la section « Prochaines Courses » est '
+            'rendue — la course de 12 h 00 est retenue par la règle des 30 min');
+    expect(find.text(sousTitreDeLaLigne), findsOneWidget,
+        reason: 'Q.6-bis(1) : à 11 h 30 la LIGNE de la course de 12 h 00 est '
+            'rendue — c\'est elle qui portait le débordement de 14 px');
+    expect(err1130, isEmpty,
+        reason: 'Q.6-bis(1) : AUCUN débordement à 11 h 30, instant où la ligne '
+            'est construite. Observé : $err1130');
+
+    // ── SITUATION 2 — 12 h 31 : cette MÊME course disparaît ────────────────
+    //
+    // `now − 30 min = 12 h 01` ; `12 h 00 n'est PLUS après 12 h 01` ⇒ écartée.
+    // C'est la règle EXISTANTE, inchangée ; rien d'autre n'est modifié.
+    final List<String> err1231 =
+        await aLInstant(DateTime(annee, mois, jour, 12, 31));
+    debugPrint('[E10-L1-22 Q.6-bis] 12 h 31 : titre présent = '
+        '${find.text(titreSection).evaluate().isNotEmpty}, ligne présente = '
+        '${find.text(sousTitreDeLaLigne).evaluate().isNotEmpty}, '
+        'erreurs = ${err1231.length}');
+    expect(find.text(sousTitreDeLaLigne), findsNothing,
+        reason: 'Q.6-bis(2) : à 12 h 31 la ligne de la course de 12 h 00 a '
+            'DISPARU — `12 h 00` n\'est plus postérieure à `12 h 31 − 30 min`');
+    expect(find.text(titreSection), findsNothing,
+        reason: 'Q.6-bis(2) : la section entière s\'efface quand plus aucune '
+            'course n\'est à venir (`if (courses.isEmpty) return '
+            'const SizedBox();` — comportement existant)');
+    expect(err1231, isEmpty,
+        reason: 'Q.6-bis(2) : aucun débordement à 12 h 31. Observé : $err1231');
+
+    // ── TÉMOIN : la disparition est un FILTRE D'AFFICHAGE, pas une perte ──
+    // La donnée est intacte : seule la sélection d'affichage a changé.
+    expect(DataRefreshService.instance.reunions.length, 1,
+        reason: 'Q.6-bis : la course écartée de l\'affichage est TOUJOURS '
+            'dans les données — le filtre n\'a rien effacé');
+    expect(DataRefreshService.instance.reunions.first.courses.first.nom,
+        'PRIX DU CACHE LOCAL',
+        reason: 'Q.6-bis : le contenu de la course est intact après filtrage');
+
+    // ── RETOUR À L'ÉTAT AFFICHANT POUR Q.7 ET Q.8 ─────────────────────────
+    //
+    // Les deux contrôles de rendu qui suivent doivent porter sur l'état où la
+    // ligne EST construite : c'est celui qui porte le défaut. On y revient
+    // donc (11 h 30), de façon DÉTERMINISTE, au lieu de dépendre de l'heure
+    // réelle de la machine de test.
+    final List<String> errRetour =
+        await aLInstant(DateTime(annee, mois, jour, 11, 30));
+    expect(errRetour, isEmpty,
+        reason: 'Q.6-bis : aucun débordement au retour à l\'état affichant. '
+            'Observé : $errRetour');
+    expect(find.text(sousTitreDeLaLigne), findsOneWidget,
+        reason: 'Q.6-bis : la ligne est bien de nouveau rendue avant Q.7/Q.8');
+
+    // ════════════════════════════════════════════════════════════════════════
     //  Q.7 — ERREURS DE RENDU : CONSIGNÉES, JAMAIS MASQUÉES
     //
     //  L'assertion n'est PAS « aucune erreur » : elle est « aucune erreur
@@ -479,5 +661,16 @@ void main() {
     //   montée, aucune exception de construction n'est survenue.
     expect(find.byType(app.MainNavigation), findsOneWidget,
         reason: 'Q.8 : après changement de surface, l\'arbre reste monté');
+
+    // ★ MANDAT 23/12 — TÉMOIN D'IMPUTABILITÉ DE LA MESURE PORTRAIT.
+    //
+    //   Une absence d'erreur ne prouve rien si le widget en cause n'a pas été
+    //   construit. On établit donc que la LIGNE qui portait le débordement est
+    //   bien rendue ici, à la surface portrait réelle (360×780 dp) et à
+    //   l'horloge fixée (11 h 30, état affichant). Sans ce témoin, Q.8 pourrait
+    //   être vide de sens hors des heures d'ouverture.
+    expect(find.text(sousTitreDeLaLigne), findsOneWidget,
+        reason: 'Q.8 : la ligne de la course de 12 h 00 est bien rendue en '
+            'portrait — la mesure de rendu porte donc sur le widget corrigé');
   });
 }

@@ -40,6 +40,29 @@ import '../widgets/ia/ligne_double_compacte.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  /// ★ MANDAT 23/12 — HORLOGE DU FILTRAGE DES PROCHAINES COURSES.
+  ///
+  /// `null` en production ⇒ `DateTime.now`. Un test peut la fixer pour PROUVER,
+  /// sur le parcours réel, qu'une course de 12 h est retenue à 11 h 30 et
+  /// écartée à 12 h 31 — sans dépendre de l'heure à laquelle le test s'exécute.
+  ///
+  /// Même idiome que `IaPerformanceScreen.horlogeAnalyseJournee` (horloge
+  /// injectée, `null` ⇒ horloge réelle) et que
+  /// `DataRefreshService.injecterHorlogeCloturePourTest`.
+  ///
+  /// Portée STRICTEMENT bornée : cette horloge ne sert QU'À la comparaison
+  /// `heureDateTime.isAfter(now − 30 min)` de `_prochainesCourses`. Elle ne
+  /// touche ni la règle des 30 minutes elle-même, ni les heures de départ, ni
+  /// le T−10, ni les dates PMU, ni l'IA, ni les alertes.
+  @visibleForTesting
+  static DateTime Function()? horlogeProchainesCourses;
+
+  /// Référence d'instant effective pour le filtrage : injectée en test, réelle
+  /// sinon.
+  static DateTime maintenantProchainesCourses() =>
+      (horlogeProchainesCourses ?? DateTime.now)();
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -131,7 +154,10 @@ class _HomeScreenState extends State<HomeScreen> {
       _reunions.expand((r) => r.courses).toList();
 
   List<ZtCourse> get _prochainesCourses {
-    final now = DateTime.now();
+    // ★ MANDAT 23/12 — l'instant de référence vient de l'horloge INJECTABLE
+    //   (`DateTime.now` en production). La RÈGLE des 30 minutes est inchangée,
+    //   au caractère près : `isAfter(now − 30 min)`.
+    final now = HomeScreen.maintenantProchainesCourses();
     final courses = _toutesLesCourses.where((c) {
       final h = c.heureDateTime;
       return h.isAfter(now.subtract(const Duration(minutes: 30)));
@@ -2971,14 +2997,44 @@ class _ProchainesCourseRow extends StatelessWidget {
         child: Row(
           children: [
             // Heure
+            // ★ MANDAT 23/12 — DÉBORDEMENT MESURÉ : `A RenderFlex overflowed by
+            //   14 pixels on the bottom`, `Column:home_screen.dart:2980:22`,
+            //   contraintes `w=52.0 h=46.0`, taille 52×46.
+            //
+            //   CAUSE : les dimensions étaient RIGIDES (`width: 52, height: 46`)
+            //   alors que deux `Text` de `fontSize: 14` empilés demandent ≈ 68 px
+            //   de hauteur naturelle. La boîte ne pouvait pas s'agrandir et le
+            //   contenu était rogné de 14 px — une information cachée à
+            //   l'utilisateur.
+            //
+            //   CORRECTIF : des MINIMA, pas des tailles fixes. La boîte garde au
+            //   moins 52 de large et 46 de haut (donc l'alignement de la colonne
+            //   et l'aspect d'origine sont préservés quand le contenu tient),
+            //   mais peut grandir si le contenu l'exige — ce qui n'arrive déjà
+            //   plus avec `mainAxisSize.min` ci-dessous.
+            //
+            //   AUCUNE information retirée : l'heure, le numéro de course et les
+            //   tailles de police (14, gras/ normal) sont INCHANGÉS. Aucun texte
+            //   tronqué, aucune ellipse, aucune erreur Flutter masquée.
+            //
+            //   ⚠️ Ce débordement est DISTINCT des trois corrigés en G.44
+            //      (`51eb158` : `_buildStatsBanner`, `_sectionTitle`,
+            //      `_ReunionCard`). Ces trois corrections sont préservées.
             Container(
-              width: 52, height: 46,
+              constraints: const BoxConstraints(
+                minWidth: 52,
+                minHeight: 46,
+              ),
               decoration: BoxDecoration(
                 color: const Color(0xFF0D1B2A),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
+                // ★ MANDAT 23/12 — la colonne prend la hauteur NATURELLE de son
+                //   contenu au lieu de la hauteur maximale imposée par la
+                //   contrainte parente (`mainAxisSize: max` par défaut).
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(course.heure,
                       style: const TextStyle(color: Color(0xFF4CAF7D), fontSize: 14, fontWeight: FontWeight.bold)),
