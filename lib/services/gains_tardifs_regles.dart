@@ -295,3 +295,90 @@ ResteAFaire resteAFaire({
     decision: decision,
   );
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  4. ★ MANDAT 23/12 — CONDITION COMMUNE ET TYPÉE DE REPRISE D'UN ANCIEN
+//     « nonDetermine » (lecture seule, sans I/O)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Un ancien `nonDetermine` RÉCUPÉRABLE est-il éligible à une nouvelle
+/// tentative officielle ?
+///
+/// ── LE BLOCAGE QUE CETTE CONDITION LÈVE ───────────────────────────────────
+/// Un ticket marqué `nonDetermine` (verdict rendu faute de preuve : arrivée
+/// provisoire, rapport absent, bloc juste absent…) était exclu de toute
+/// nouvelle tentative, pour DEUX raisons qui se cumulaient :
+///   ① `ticketsARattraper()` écarte tout ticket dont `etatGain != null` ;
+///   ② `resteAFaire()` calcule `ecriture = !resultatOfficielPersiste
+///      && !ecritureDejaConfirmee`, et le marqueur `ge1:` posé lors de la
+///      première écriture bloquait la seconde condition.
+/// Un ticket dont le rapport officiel est PUBLIÉ DEPUIS ne pouvait donc jamais
+/// être repris — alors que `deciderEcritureVerdict` (B-4.3) AUTORISE
+/// explicitement la transition `nonDetermine → définitif` sous quatre
+/// conditions. La reprise était déclarée possible et restait inatteignable.
+///
+/// ── LA RÈGLE ──────────────────────────────────────────────────────────────
+/// Un ticket n'est « récupérable » que si TOUTES ces conditions tiennent :
+///   • son état est EXACTEMENT `nonDetermine` — un `attribue`, `perdu` ou
+///     `rembourse` est définitif et n'est JAMAIS rouvert ;
+///   • AUCUN résultat financier n'est établi (`montantOfficielPmu` et
+///     `remboursementPmu` tous deux nuls) — un remboursement établi ou une
+///     perte établie à 0 € reste un fait acquis ;
+///   • aucune décision Accepter/Refuser n'a été prise — une décision tranchée
+///     n'est jamais rouverte ;
+///   • son motif n'est pas un motif DÉFINITIVEMENT inexploitable.
+///
+/// ── POURQUOI SEULEMENT ICI, ET PAS DANS `resteAFaire` ─────────────────────
+/// La règle générale de `resteAFaire` est INCHANGÉE : elle continue de dire
+/// qu'un `ge1:` présent ferme l'écriture. Cette condition est une EXCEPTION
+/// CIBLÉE, évaluée par l'appelant seulement pour un ancien `nonDetermine`, et
+/// qui ne touche ni les marqueurs, ni les remboursements, ni les pertes
+/// réelles, ni les décisions. Aucun autre ticket n'en bénéficie.
+///
+/// ⚠️ VALEURS PASSÉES EN BOOLÉENS : ce fichier n'importe PAS le socle des gains
+///    PMU (garde B-0, liste fermée de neuf, comparée par égalité). La distinction
+///    typée est fournie par `UserPrediction.etatGainEstIndetermine` /
+///    `resultatOfficielPmuPersiste` — l'appelant lit le TYPE, ne compare aucune
+///    chaîne, et ne transmet ici qu'un fait constaté.
+bool repriseIndetermineEligible({
+  required bool etatEstIndetermine,
+  required bool resultatOfficielPersiste,
+  required bool decisionEnregistree,
+  required String? nomMotifNonDetermination,
+}) {
+  if (!etatEstIndetermine) return false;
+  if (resultatOfficielPersiste) return false;
+  if (decisionEnregistree) return false;
+  return !motifNonDeterminationInexploitable(nomMotifNonDetermination);
+}
+
+/// Motifs de non-détermination qu'AUCUNE publication ultérieure ne peut lever.
+///
+/// ── POURQUOI CETTE LISTE, ET PAS « TOUS LES MOTIFS » ──────────────────────
+/// Un motif comme `arriveeNonDefinitive`, `blocJusteAbsent`, `montantAbsent`,
+/// `rapportAmbigu` ou `typeNonRepertorie`… décrit une DONNÉE absente ou
+/// incomplète qui PEUT être publiée ensuite. L'ancien verdict doit alors
+/// pouvoir être confronté au nouveau.
+///
+/// Deux motifs décrivent en revanche une INAPPLICABILITÉ STRUCTURELLE du
+/// ticket, qui ne dépend d'AUCUNE donnée à venir :
+///   • `captureIncomplete`   — le pari n'a pas été capturé (code PMU, type,
+///     taille de combinaison, ordre) : aucune publication ne le complétera ;
+///   • `tailleCombinaisonAnormale` — le nombre de numéros joués ne correspond
+///     pas à la TAILLE RÉGLEMENTAIRE : le ticket ne sera jamais calculable.
+/// Les solliciter à chaque cycle serait « une requête perpétuelle pour une
+/// capture inutilisable », que la consigne interdit explicitement.
+///
+/// ⚠️ LA LISTE EST ÉCRITE EN NOMS STABLES (`MotifNonDetermination.name`), et
+///    une valeur absente ou inconnue n'est PAS déclarée inexploitable : on ne
+///    ferme la porte que sur ce qui est PROUVÉ définitif.
+const Set<String> motifsNonDeterminationInexploitables = <String>{
+  'captureIncomplete',
+  'tailleCombinaisonAnormale',
+};
+
+/// Le motif nommé rend-il la reprise définitivement inutile ?
+bool motifNonDeterminationInexploitable(String? nomMotif) {
+  if (nomMotif == null) return false;
+  return motifsNonDeterminationInexploitables.contains(nomMotif);
+}

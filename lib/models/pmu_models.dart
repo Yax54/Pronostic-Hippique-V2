@@ -1380,6 +1380,34 @@ class UserPrediction {
     return reverse - mise;
   }
 
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ MANDAT 23/12 — DISTINCTION TYPÉE « INDÉTERMINÉ » / « DÉFINITIF »
+  //
+  //  Un `nonDetermine` n'est PAS un verdict définitif. Il dit seulement que le
+  //  moteur n'a PAS pu conclure, avec un motif fermé (`motifNonDetermination`).
+  //  Un `attribue`, `perdu` ou `rembourse` est au contraire établi : il n'est
+  //  JAMAIS réécrit (`_verdictEstDefinitif`, B-4.3).
+  //
+  //  Ces deux accesseurs existent pour que les appelants qui ne peuvent pas
+  //  importer le socle des gains PMU (garde B-0 : liste FERMÉE de neuf
+  //  importateurs, comparée par égalité) puissent néanmoins distinguer les deux
+  //  situations SANS nommer aucun type du socle. La distinction reste donc
+  //  typée par l'état lui-même, jamais devinée par comparaison de chaînes.
+  //
+  //  ⚠️ GETTERS DÉRIVÉS : jamais persistés, aucune clé JSON nouvelle.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// L'état officiel est-il un `nonDetermine` (verdict rendu faute de preuve) ?
+  bool get etatGainEstIndetermine => etatGain == EtatGain.nonDetermine;
+
+  /// Un résultat financier officiel est-il DÉJÀ persisté sur ce ticket ?
+  ///
+  /// Deux formes, toutes deux légitimes : un gain officiel (`montantOfficielPmu`,
+  /// y compris `0.0` qui est une PERTE ÉTABLIE) ou un remboursement
+  /// (`remboursementPmu`), qui n'est pas un gain mais prouve l'écriture.
+  bool get resultatOfficielPmuPersiste =>
+      montantOfficielPmu != null || remboursementPmu != null;
+
   /// Le ticket porte-t-il un remboursement officiellement établi et positif ?
   bool get aUnRemboursementEtabli {
     final r = remboursementPmu;

@@ -64,7 +64,11 @@ import '../services/detection_gains_tardifs.dart';
 import '../services/gains_tardifs_notifies_store.dart';
 import '../services/gains_tardifs_regles.dart';
 import 'branchement_verdict_course.dart';
-import 'resolution_gain_ticket_pmu.dart' show ResultatOfficielCourse;
+// ★ MANDAT 23/12 — RÉSOLUTION AVANT ÉCRITURE : le moteur B-3 officiel est
+//   réutilisé ici pour CONNAÎTRE le verdict avant de décider d'écrire. Aucun
+//   second moteur : c'est la MÊME fonction que celle de la voie sécurisée.
+import 'resolution_gain_ticket_pmu.dart'
+    show ResultatOfficielCourse, resoudreGainTicketDepuisDonnees;
 // ── CHANTIER 56 / É1-B — conservation des pronostics SQLite ────────────────
 //    Ces deux symboles sont les SEULS points d'entrée utilisés par ce fichier
 //    pour la conservation. Aucun autre symbole de la chaîne officielle n'est
@@ -263,12 +267,36 @@ class ServiceGainsTardifs {
   List<UserPrediction> ticketsARattraper() {
     final out = <UserPrediction>[];
     for (final p in provider.predictions) {
-      if (p.etatGain != null) continue; // écriture faite : pas de réseau
+      // ★ MANDAT 23/12 — UN ANCIEN `nonDetermine` RÉCUPÉRABLE EST DE NOUVEAU
+      //   CANDIDAT. Sans cette exception, un ticket dont le rapport officiel
+      //   est publié APRÈS COUP ne pouvait plus jamais être repris, alors que
+      //   `deciderEcritureVerdict` (B-4.3) autorise explicitement la
+      //   transition `nonDetermine → définitif`.
+      //
+      //   ⚠️ L'EXCEPTION EST CELLE DE LA CONDITION COMMUNE ET TYPÉE, et elle
+      //      ne couvre QUE `nonDetermine` : un `attribue`, `perdu` ou
+      //      `rembourse` reste DÉFINITIVEMENT hors périmètre réseau. Un
+      //      remboursement établi, une perte réelle à 0 €, une décision prise
+      //      ou un motif inexploitable sont également exclus — aucune boucle
+      //      infinie n'est rouverte.
+      if (p.etatGain != null && !_repriseEligible(p)) continue;
       out.add(p);
     }
     out.sort((a, b) => a.createdAt.compareTo(b.createdAt));
     return List<UserPrediction>.unmodifiable(out);
   }
+
+  /// ★ MANDAT 23/12 — LA CONDITION COMMUNE, APPLIQUÉE AU MODÈLE.
+  ///
+  /// Un seul endroit lit les champs du ticket ; la RÈGLE elle-même vit dans
+  /// `gains_tardifs_regles.dart` (`repriseIndetermineEligible`), partagée avec
+  /// `AlertService` et `PmuProvider`. Aucune règle n'est recopiée ici.
+  bool _repriseEligible(UserPrediction p) => repriseIndetermineEligible(
+        etatEstIndetermine: p.etatGainEstIndetermine,
+        resultatOfficielPersiste: p.resultatOfficielPmuPersiste,
+        decisionEnregistree: p.decisionGainPmu != null,
+        nomMotifNonDetermination: p.motifNonDetermination?.name,
+      );
 
   /// Les COURSES à interroger, déduites des tickets ci-dessus.
   ///
@@ -550,13 +578,31 @@ class ServiceGainsTardifs {
     ResultatOfficielCourse resultat,
   ) async {
     // ① ── ÉTAPES ──────────────────────────────────────────────────────────
+    //
+    // ★ MANDAT 23/12 — ANCIEN `nonDetermine` RÉCUPÉRABLE.
+    //   Le marqueur `ge1:` posé lors de la PREMIÈRE écriture (celle du verdict
+    //   indéterminé) bloquait la seconde : `resteAFaire` calculait
+    //   `ecriture = !resultatOfficielPersiste && !ecritureDejaConfirmee`, donc
+    //   l'écriture était déclarée inutile et le ticket tombait en `dejaTraite`
+    //   POUR TOUJOURS — alors que le rapport officiel est publié depuis.
+    //
+    //   ⚠️ LA RÈGLE GÉNÉRALE DE `resteAFaire` N'EST PAS MODIFIÉE : elle
+    //      continue de dire qu'un `ge1:` présent ferme l'écriture pour TOUS
+    //      les autres tickets. Ici, et ici seulement, l'effet bloquant de CE
+    //      SEUL marqueur est ignoré pour un ancien `nonDetermine` récupérable.
+    //      Les autres marqueurs (`gt1:` notification, `gd1:` décision), les
+    //      remboursements établis, les pertes réelles à 0 € et les décisions
+    //      prises ne sont PAS touchés.
+    final bool repriseIndetermine = _repriseEligible(ticket);
     final avant = deciderGainTardif(
       gainManuel: ticket.montantGainManuel,
       gainOfficiel: ticket.montantOfficielPmu,
     );
     final etapesAvant = resteAFaire(
       resultatOfficielPersiste: _resultatOfficielPersiste(ticket),
-      ecritureDejaConfirmee: memoire.dejaMarque(cleIdempotenceEcriture(ticket.id)),
+      ecritureDejaConfirmee:
+          memoire.dejaMarque(cleIdempotenceEcriture(ticket.id)) &&
+              !repriseIndetermine,
       notificationDejaEmise:
           memoire.dejaMarque(cleIdempotenceNotification(ticket.id)),
       decisionEnregistree: ticket.decisionGainPmu != null,
@@ -573,10 +619,42 @@ class ServiceGainsTardifs {
 
     // ② ── ÉCRITURE, SEULEMENT SI NÉCESSAIRE ──────────────────────────────
     if (etapesAvant.ecriture) {
+      // ★ MANDAT 23/12 — RÉSOLUTION AVANT ÉCRITURE, SUR L'ÉTAT FRAIS.
+      //   Un verdict `nonDetermine` est une réponse VALIDE du moteur, mais il
+      //   ne justifie AUCUNE écriture de règlement. L'écrire graverait le
+      //   ticket (`etatGain != null` l'écarte ensuite du rattrapage) et la
+      //   reprise deviendrait impossible quand le rapport sortira.
+      //
+      //   ⚠️ « EN ATTENTE » N'EST PAS « ÉCHEC DE STOCKAGE ». On rend ici
+      //      `rienAAppliquer` — aucun montant officiel, aucun marqueur — et
+      //      NON `echecEcriture`, qui est réservé au refus réel de persistance.
+      //      Le ticket reste candidat au cycle suivant, sous le backoff du
+      //      détecteur.
+      final fraisAvant = provider.predictions.firstWhere(
+        (p) => p.id == ticket.id,
+        orElse: () => ticket,
+      );
+      final construitAvant = construireTicketPrediction(fraisAvant);
+      if (construitAvant.estExploitable) {
+        final verdictAvant = resoudreGainTicketDepuisDonnees(
+          ticket: construitAvant.ticket!,
+          resultat: resultat,
+        );
+        if (verdictAvant.estNonDetermine) {
+          return ResultatRattrapageTicket(
+            idTicket: ticket.id,
+            issue: IssueRattrapage.rienAAppliquer,
+            gainManuel: ticket.montantGainManuel,
+            gainOfficiel: ticket.montantOfficielPmu,
+          );
+        }
+      }
+
       final issue = await provider.appliquerVerdictGainPredictionSecurise(
         ticket.id,
         resultat,
         enregistrerMontantOfficiel: true,
+        intent: IntentEcritureVerdict.actualisationOfficielle,
       );
       if (issue != IssueEcritureGain.confirme) {
         return ResultatRattrapageTicket(

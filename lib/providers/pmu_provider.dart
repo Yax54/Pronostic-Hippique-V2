@@ -33,6 +33,12 @@ import '../services/enregistreur_verdict_gain_pmu.dart'
 // dans le moteur, qui n'est PAS le socle fermé surveillé par B-0 — importer le
 // moteur ne change donc pas la liste des neuf.
 import '../services/moteur_gain_pmu.dart' show VerdictGain;
+// ★ MANDAT 23/12 — CONDITION COMMUNE ET TYPÉE de reprise d'un ancien
+//   `nonDetermine`. Module PUR, sans I/O, sans import du socle des gains PMU
+//   (garde B-0 intacte) : la distinction « indéterminé / définitif » lui est
+//   transmise par les accesseurs en LECTURE SEULE de `UserPrediction`.
+import '../services/gains_tardifs_regles.dart'
+    show repriseIndetermineEligible;
 // ★ ARB-57.2 / RACCORDEMENT — canal de régularisation financière manuelle.
 //   Import ADDITIF : le provider ne fait que FOURNIR ses accès au service.
 //   Le service, lui, n'importe AUCUN service d'apprentissage (voir son
@@ -65,6 +71,40 @@ enum IssueEcritureGain {
   /// La sauvegarde ET la réconciliation ont échoué : la cohérence n'est PAS
   /// prouvée. Le ticket est bloqué jusqu'à récupération contrôlée.
   echecNonReconcilie,
+}
+
+/// ★ MANDAT 23/12 — INTENTION D'ÉCRITURE D'UN VERDICT OFFICIEL.
+///
+/// ── POURQUOI CE TYPE EXISTE ────────────────────────────────────────────────
+/// La voix sécurisée refusait TOUT ticket portant déjà un verdict
+/// (`etatGain != null`), y compris `nonDetermine`. Or `deciderEcritureVerdict`
+/// (B-4.3) AUTORISE explicitement la transition `nonDetermine → définitif`
+/// quand une actualisation officielle publie enfin le rapport. Le refus
+/// d'entrée rendait donc cette transition inatteignable, et un ticket
+/// `nonDetermine` restait figé pour toujours.
+///
+/// Le drapeau `enregistrerMontantOfficiel` NE POUVAIT PAS porter cette
+/// distinction : il dit « écris le montant officiel », pas « cette écriture est
+/// une actualisation officielle ». Deux usages différents exigeaient donc deux
+/// notions distinctes.
+///
+/// ── LA RÈGLE ──────────────────────────────────────────────────────────────
+///   • [historique] — COMPORTEMENT PAR DÉFAUT, INCHANGÉ. C'est celui des
+///     écrans et de tous les appels existants : un ticket qui porte déjà un
+///     verdict est refusé. Ouvrir un écran ne déclenche donc JAMAIS un nouveau
+///     règlement, et les témoins E8 / F3 de la voie sécurisée restent vrais à
+///     l'identique.
+///   • [actualisationOfficielle] — RÉSERVÉ AUX PARCOURS AUTOMATIQUES qui
+///     viennent d'obtenir un résultat officiel. Seule cette intention accepte
+///     de réexaminer un ancien `nonDetermine` RÉCUPÉRABLE (condition commune
+///     `repriseIndetermineEligible`). Aucun verdict définitif, aucun
+///     remboursement établi, aucune décision n'est jamais rouvert.
+enum IntentEcritureVerdict {
+  /// Comportement historique — par défaut, jamais modifié.
+  historique,
+
+  /// Actualisation officielle issue d'un parcours automatique.
+  actualisationOfficielle,
 }
 
 class PmuProvider extends ChangeNotifier {
@@ -1897,9 +1937,19 @@ class PmuProvider extends ChangeNotifier {
   /// Rend `false` — sans rien écrire — dans tous les autres cas : ticket
   /// absent, état financier divergent, verdict déjà posé, capture
   /// inexploitable, ou refus de la politique B-4.3.
+  ///
+  /// ★ MANDAT 23/12 — [intent] PORTE L'INTENTION DE L'ÉCRITURE.
+  ///   Le DÉFAUT est [IntentEcritureVerdict.historique] : TOUS les appels
+  ///   existants (écrans, tests E8 / F3 / O2, régularisation) gardent
+  ///   EXACTEMENT le comportement validé — un ticket portant déjà un verdict
+  ///   est refusé, et ouvrir un écran ne déclenche jamais un nouveau règlement.
+  ///   Seul [IntentEcritureVerdict.actualisationOfficielle], réservé aux
+  ///   parcours automatiques venant d'obtenir un résultat officiel, accepte de
+  ///   réexaminer un ancien `nonDetermine` RÉCUPÉRABLE.
   Future<IssueEcritureGain> appliquerVerdictGainPredictionSecurise(
       String id, ResultatOfficielCourse resultat,
-      {bool enregistrerMontantOfficiel = false}) async {
+      {bool enregistrerMontantOfficiel = false,
+      IntentEcritureVerdict intent = IntentEcritureVerdict.historique}) async {
     // ⚠️ GARDE BLOQUANTE — jamais d'écriture sur un ticket dont la cohérence
     //    mémoire/disque n'est pas prouvée (même règle que le gain manuel).
     if (_etatFinancierDivergent.contains(id)) {
@@ -1919,7 +1969,26 @@ class PmuProvider extends ChangeNotifier {
 
     // ② Verdict déjà posé : la politique B-4.3 le refuserait de toute façon
     //    (`refuseVerdictDefinitifExistant`) ; on évite un calcul inutile.
-    if (etatFrais.etatGain != null) return IssueEcritureGain.echec;
+    //
+    // ★ MANDAT 23/12 — UNE SEULE EXCEPTION, ET ELLE EST ENCADRÉE :
+    //   un ancien `nonDetermine` RÉCUPÉRABLE, réexaminé sur l'INTENTION
+    //   `actualisationOfficielle` (parcours automatiques seulement). La
+    //   transition est alors laissée à B-4.3, qui l'autorise explicitement.
+    //   Tout autre état reste refusé : verdict définitif, remboursement établi,
+    //   perte établie, décision déjà prise, motif inexploitable, ou intention
+    //   historique (le défaut).
+    if (etatFrais.etatGain != null) {
+      final bool reprenable =
+          intent == IntentEcritureVerdict.actualisationOfficielle &&
+              repriseIndetermineEligible(
+                etatEstIndetermine: etatFrais.etatGainEstIndetermine,
+                resultatOfficielPersiste: etatFrais.resultatOfficielPmuPersiste,
+                decisionEnregistree: etatFrais.decisionGainPmu != null,
+                nomMotifNonDetermination:
+                    etatFrais.motifNonDetermination?.name,
+              );
+      if (!reprenable) return IssueEcritureGain.echec;
+    }
 
     // ③ Construction du ticket : refuse explicitement toute capture
     //    incomplète. On ne complète NI numéro, NI ordre, NI mise.
@@ -1931,6 +2000,30 @@ class PmuProvider extends ChangeNotifier {
       ticket: construit.ticket!,
       resultat: resultat,
     );
+
+    // ④-bis ★ MANDAT 23/12 — FILTRE DES VERDICTS INCONCLUANTS, PARCOURS
+    //      AUTOMATIQUE UNIQUEMENT.
+    //
+    //      Un `VerdictGain.nonDetermine` est une réponse VALIDE du moteur : elle
+    //      porte un motif fermé et ne démontre AUCUN gain ni AUCUNE perte. Sur
+    //      un ticket VIERGE traité automatiquement, l'écrire le GRAVERAIT :
+    //      `ticketsARattraper()` écarte tout `etatGain != null`, et le ticket
+    //      ne serait plus jamais rattrapé quand le rapport sortira. On refuse
+    //      donc l'écriture ICI, AVANT `appliquerVerdictPrediction` — même
+    //      endroit que la garde d'entrée, même corps SYNCHRONE, aucune
+    //      suspension entre la lecture, la décision et l'affectation.
+    //
+    //      ⚠️ POURQUOI SEULEMENT `actualisationOfficielle` : c'est le seul
+    //         parcours qui repasse après coup sur un ticket déjà marqué. Le
+    //         parcours HISTORIQUE garde son contrat validé (témoins F3 de la
+    //         voie sécurisée : un ticket sans bloc publié reçoit bien
+    //         `nonDetermine / blocJusteAbsent`). Élargir le filtre au défaut
+    //         aurait changé le comportement des écrans, ce que le mandat
+    //         interdit.
+    if (intent == IntentEcritureVerdict.actualisationOfficielle &&
+        verdict.estNonDetermine) {
+      return IssueEcritureGain.echec;
+    }
 
     // ⑤ Politique d'écriture — B-4.3, appelée telle quelle. INCHANGÉE.
     final enregistrement = appliquerVerdictPrediction(

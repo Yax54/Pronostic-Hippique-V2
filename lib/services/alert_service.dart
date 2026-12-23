@@ -63,10 +63,24 @@ import 'surveillance_elo_service.dart';
 //   (`IdentiteCoursePmu`) et l'écriture sécurisée du fournisseur
 //   (`appliquerVerdictGainPredictionSecurise`). Aucune formule recopiée ici.
 import 'branchement_verdict_course.dart'
-    show construireResultatOfficiel, dateCourseDepuisDateStr;
+    show
+        construireResultatOfficiel,
+        construireTicketPrediction,
+        dateCourseDepuisDateStr;
 import 'chaine_financiere_officielle.dart'
     show obtenirResultatOfficiel, RecuperationOfficielle;
-import 'resolution_gain_ticket_pmu.dart' show ResultatOfficielCourse;
+// ★ MANDAT 23/12 — RÉSOLUTION AVANT ÉCRITURE. `resoudreGainTicketDepuisDonnees`
+//   est le moteur B-3 officiel, déjà employé par la voie sécurisée du
+//   fournisseur. On le réutilise ici pour CONNAÎTRE le verdict avant de décider
+//   d'écrire : un verdict `nonDetermine` ne justifie AUCUNE écriture sur un
+//   ticket vierge, sans quoi le ticket serait gravé et le rattrapage bloqué.
+//   Le type du verdict reste INFÉRÉ : aucun nom du socle fermé n'est écrit ici.
+import 'resolution_gain_ticket_pmu.dart'
+    show ResultatOfficielCourse, resoudreGainTicketDepuisDonnees;
+// ★ MANDAT 23/12 — CONDITION COMMUNE ET TYPÉE de reprise d'un ancien
+//   `nonDetermine` (module PUR, sans I/O). Elle est la MÊME que celle du
+//   parcours tardif : une seule règle, deux appelants.
+import 'gains_tardifs_regles.dart' show repriseIndetermineEligible;
 import 'pmu_api_service.dart' show PmuApiService;
 import 'resultat_officiel_repository.dart' show IdentiteCoursePmu;
 
@@ -4984,8 +4998,19 @@ class AlertService extends ChangeNotifier {
             final jour = _jourCivilDeDateStr(p.dateStr);
             if (jour == null) return false; // date inexploitable : aucune écriture
             if (jour != jourCourse) return false;
-            // Un ticket déjà arbitré n'est jamais réécrit par cette voie.
-            if (p.etatGain != null) return false;
+            // Un ticket déjà arbitré n'est jamais réécrit par cette voie —
+            // ★ MANDAT 23/12 : SAUF un ancien `nonDetermine` RÉCUPÉRABLE, que
+            //   la condition COMMUNE et TYPÉE autorise à réexaminer. Un verdict
+            //   définitif, un remboursement établi, une perte établie, une
+            //   décision prise ou un motif inexploitable restent exclus.
+            if (p.etatGain != null) {
+              return repriseIndetermineEligible(
+                etatEstIndetermine: p.etatGainEstIndetermine,
+                resultatOfficielPersiste: p.resultatOfficielPmuPersiste,
+                decisionEnregistree: p.decisionGainPmu != null,
+                nomMotifNonDetermination: p.motifNonDetermination?.name,
+              );
+            }
             return true;
           }).toList();
 
@@ -4993,12 +5018,43 @@ class AlertService extends ChangeNotifier {
             // ★ LOT A-0 (protection P3) — Gagnant+Placé : deux composantes,
             //   deux mises. Aucune écriture depuis la voie simplifiée.
             if (estTypeGagnantPlace(pred.typePari)) continue; // A-0
+            // ★ MANDAT 23/12 — RÉSOLUTION AVANT ÉCRITURE, SUR L'ÉTAT FRAIS.
+            //   Un `VerdictGain.nonDetermine` est une réponse valide du moteur,
+            //   mais il ne justifie AUCUNE écriture de règlement : sur un
+            //   ticket vierge, l'écrire le graverait (`etatGain != null` écarte
+            //   ensuite le ticket du rattrapage) et la reprise deviendrait
+            //   impossible quand le rapport sortira. On résout donc ici, avec
+            //   le MÊME moteur B-3 que la voie sécurisée, et on ne va plus loin
+            //   que si le verdict est concluant.
+            //
+            //   ⚠️ Le verdict est calculé sur le ticket TEL QU'IL EST
+            //      MAINTENANT. `appliquerVerdictGainPredictionSecurise` le
+            //      recalcule ensuite sur son propre état frais : ce contrôle est
+            //      un FILTRE D'ENTRÉE, il ne remplace pas la résolution de la
+            //      voie sécurisée et ne transmet aucun montant.
+            final fraisIci = _pmuProvider!.predictions.firstWhere(
+              (p) => p.id == pred.id,
+              orElse: () => pred,
+            );
+            final construit = construireTicketPrediction(fraisIci);
+            if (!construit.estExploitable) continue; // capture inexploitable
+            final verdictAvant = resoudreGainTicketDepuisDonnees(
+              ticket: construit.ticket!,
+              resultat: resultatOfficiel,
+            );
+            // ⚠️ `estNonDetermine` : accesseur du verdict, LU, jamais recopié.
+            if (verdictAvant.estNonDetermine) {
+              // Réponse valide mais INCONCLUANTE : aucune écriture, le ticket
+              // reste « en attente » et donc rattrapable au cycle suivant.
+              continue;
+            }
             // Résolution INDIVIDUELLE : le moteur officiel construit le ticket
             // du destinataire avec ses propres données, puis écrit.
             await _pmuProvider!.appliquerVerdictGainPredictionSecurise(
               pred.id,
               resultatOfficiel,
               enregistrerMontantOfficiel: true,
+              intent: IntentEcritureVerdict.actualisationOfficielle,
             );
 
             // ── FAIT SPORTIF, dérivé du SEUL verdict officiel ────────────
