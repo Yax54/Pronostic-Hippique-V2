@@ -2658,6 +2658,16 @@ class IaMemoryService extends ChangeNotifier {
       _bilansSemaine.clear();
       _bilansMois.clear();
       _statsTypes.clear();
+      // ★ MANDAT 23/12 — DÉFAUT MESURÉ (témoin G1) : le reset complet vidait
+      //   l'AGRÉGAT `_statsTypes` mais PAS la ventilation par producteur
+      //   `_statsTypesParSource`. La ventilation survivait donc au reset en
+      //   RAM, et le PREMIER `_save()` de la nouvelle génération la réécrivait
+      //   sur le disque — faisant RÉAPPARAÎTRE les statistiques effacées.
+      //   C'est une résurrection de données : le reset n'en était pas un.
+      //   Vider la ventilation ici ne touche AUCUNE formule : c'est le même
+      //   effacement que celui de l'agrégat, sur le détail dont il est la
+      //   somme. Aucune valeur n'est recalculée ni inventée.
+      _statsTypesParSource.clear();
       _precisionParType.clear();
       _statsLabels.clear();
       _premiumCourseKeys = <String>{};
@@ -3664,17 +3674,33 @@ class IaMemoryService extends ChangeNotifier {
             _bilansSemaine.map((s) => json.encode(s.toJson())).toList());
         await prefs.setStringList(_bilansMoisKey,
             _bilansMois.map((m) => json.encode(m.toJson())).toList());
-        // ★ Sauvegarde des stats par type de pari
-        await prefs.setStringList(_statsTypesKey,
-            _statsTypes.values.map((s) => json.encode(s.toJson())).toList());
         // ★ MANDAT 23/12 (suite) — VENTILATION PAR PRODUCTEUR, PERSISTÉE.
-        //   Écrite dans la MÊME unité protégée que l'agrégat ci-dessus : les
-        //   deux ne peuvent donc pas se désynchroniser sur le disque.
+        //
+        //   ORDRE : la ventilation est écrite AVANT l'agrégat, et l'écriture de
+        //   l'agrégat est CONDITIONNÉE à sa réussite. Sans cela, un refus
+        //   disque de la seule clé de ventilation laissait sur le disque une
+        //   ANCIENNE ventilation face à un NOUVEL agrégat — état contradictoire
+        //   où, à la relance, la ventilation (autoritaire) faisait foi et la
+        //   mise à jour était silencieusement perdue (défaut mesuré : témoin
+        //   G6, RAM à 89 € alors que le disque relu donnait 89 € d'agrégat
+        //   contre −6 € de ventilation).
+        //
         //   Aucune ventilation n'est écrite si la carte est vide : un ancien
         //   état sans ventilation n'en fabrique pas.
+        bool ventilationEcrite = true;
         if (_statsTypesParSource.isNotEmpty) {
-          await prefs.setString(_statsTypesSourcesKey,
+          ventilationEcrite = await prefs.setString(_statsTypesSourcesKey,
               json.encode(_encoderVentilationStats()));
+          if (!ventilationEcrite && kDebugMode) {
+            debugPrint('[IaMemory] ⚠️ ventilation NON écrite — agrégat gelé '
+                'pour ne pas désynchroniser le disque');
+          }
+        }
+        // ★ Sauvegarde des stats par type de pari
+        //   (gelée si la ventilation n'a pas pu être écrite : voir ci-dessus)
+        if (ventilationEcrite) {
+          await prefs.setStringList(_statsTypesKey,
+              _statsTypes.values.map((s) => json.encode(s.toJson())).toList());
         }
         // ★ Sauvegarde de la précision IA par type de pari
         await prefs.setString(_precisionIAKey, json.encode(
