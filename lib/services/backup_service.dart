@@ -443,6 +443,16 @@ class BackupService {
     'ia_bilans_mois_v1', // ★ v9.91 : Bilans de mois archivés
     'ia_derniere_analyse_v1', // ★ v9.6 : Date dernière analyse (pour rappel Worker Kotlin)
     'ia_stats_types_v1', // Stats cumulatives par type de pari
+    // ★ MANDAT 23/12 (suite) — VENTILATION PAR PRODUCTEUR (profil / suivi_ia /
+    //   analyse_journee / héritage). Le service la persiste désormais SOUS
+    //   CETTE CLÉ DÉDIÉE, à côté de l'agrégat ci-dessus.
+    //
+    //   Sans cette ligne, la ventilation ne serait ni sauvegardée, ni
+    //   restaurée, ni effacée par une réinitialisation — et une restauration
+    //   de sauvegarde laisserait un résidu d'une génération précédente
+    //   ressusciter alors que l'agrégat, lui, aurait été remplacé. Elle
+    //   entre donc dans `_keysIA` exactement comme l'agrégat.
+    'ia_stats_types_sources_v1', // Ventilation par producteur des stats par type
     'ia_precision_v2', // Précision IA par type de pari
     'ia_stats_labels_v1', // ★ v9.0 : Stats par label IA
     'ia_seuils_v1', // Seuils de confiance adaptatifs
@@ -3330,7 +3340,8 @@ class BackupService {
         'ia_seuils_v1',
         'ia_precision_v2',
         'ia_stats_labels_v1',
-        'ia_stats_types_v1'
+        'ia_stats_types_v1',
+        'ia_stats_types_sources_v1'
       ]) {
         final s =
             prefs.getString(key) ?? (prefs.getStringList(key) ?? []).join(',');

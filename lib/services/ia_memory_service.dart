@@ -244,6 +244,36 @@ class IaMemoryService extends ChangeNotifier {
   static const _journalKey      = 'ia_journal_v2';
   static const _rapportsKey     = 'ia_rapports_v1';    // ★ Rapports journaliers
   static const _statsTypesKey   = 'ia_stats_types_v1'; // ★ Stats cumulatives par type de pari
+  // ★ MANDAT 23/12 (suite) — VENTILATION PAR PRODUCTEUR, PERSISTÉE.
+  //
+  //   ── LE DÉFAUT MESURÉ QU'ELLE SUPPRIME ────────────────────────────────
+  //   `_statsTypesParSource` (profil / suivi_ia / analyse_journee) vivait
+  //   UNIQUEMENT en RAM ; `_save()` n'écrivait que l'AGRÉGAT
+  //   `ia_stats_types_v1`. Conséquence MESURÉE (sonde du 23/12, puis témoin
+  //   `mandat2312_ventilation_persistante_test`, V1) :
+  //     [session 1]   Simple Gagnant : nj=2, gn=-6,0   (profil +4, suivi −10)
+  //     [relance]     Simple Gagnant : nj=2, gn=-6,0   (agrégat relu)
+  //     [profil seul] Simple Gagnant : nj=1, gn=+4,0   ← LA PERTE A DISPARU
+  //   Après relance, la première source nommée écrasait l'agrégat relu du
+  //   disque : −10 € s'évaporaient silencieusement des statistiques.
+  //
+  //   ── POURQUOI UNE CLÉ DÉDIÉE, ET NON UNE EXTENSION DU FORMAT ───────────
+  //   Le format de `ia_stats_types_v1` est une LISTE de lignes agrégées
+  //   (`tp/nj/ng/np/gn`). L'étendre aurait imposé un second format dans la
+  //   même clé, donc un parseur à deux vitesses sur une donnée déjà lue par
+  //   des consommateurs anciens (affichage, sauvegarde, restauration).
+  //   Une clé DISTINCTE laisse `ia_stats_types_v1` STRICTEMENT inchangé —
+  //   compatibilité totale des anciennes données ET des anciennes
+  //   sauvegardes — et rend la ventilation additive : un ancien agrégat
+  //   sans ventilation reste parfaitement lisible.
+  //
+  //   ── AUCUNE VENTILATION HISTORIQUE N'EST FABRIQUÉE ────────────────────
+  //   Un ancien agrégat ne permet PAS de retrouver la part de chaque
+  //   producteur. Quand la clé est absente, on ne crée AUCUNE ventilation :
+  //   la reprise passe par la source « héritage » (voir `_reprendreHeritage`),
+  //   qui porte l'agrégat TEL QUEL et se fait remplacer par le premier
+  //   appel sans source — comportement historique intact.
+  static const _statsTypesSourcesKey = 'ia_stats_types_sources_v1';
   static const _precisionIAKey  = 'ia_precision_v2';   // ★ Précision IA par type de pari (v2)
   static const _seuilsKey       = 'ia_seuils_v1';      // ★ Seuils de confiance adaptatifs
   static const _statsLabelsKey  = 'ia_stats_labels_v1'; // ★ v9.0 Stats par label IA
@@ -3055,6 +3085,30 @@ class IaMemoryService extends ChangeNotifier {
         } catch (_) {}
       }
 
+      // ★ MANDAT 23/12 (suite) — CHARGEMENT DE LA VENTILATION PAR PRODUCTEUR.
+      //
+      //   ── ORDRE DE PRIORITÉ, ET POURQUOI ─────────────────────────────────
+      //   1. Ventilation présente et exploitable → c'est elle qui est
+      //      AUTORITAIRE (c'est le détail, l'agrégat n'en est que la somme) et
+      //      `_statsTypes` est reconstruit depuis elle. Si un désaccord existait
+      //      sur le disque entre les deux, il est donc corrigé à la lecture :
+      //      l'agrégat affiché redevient la somme exacte des contributions.
+      //   2. Ventilation absente ou illisible → AUCUNE ventilation n'est
+      //      fabriquée. L'ancien agrégat est repris TEL QUEL sous la source
+      //      `kSourceHeritage` (voir `_reprendreHeritageDepuisAgregat`) : rien
+      //      n'est inventé, rien n'est perdu.
+      final String? venBrut = prefs.getString(_statsTypesSourcesKey);
+      bool ventilationRelue = false;
+      if (venBrut != null) {
+        ventilationRelue = _decoderVentilationStats(venBrut);
+      }
+      if (ventilationRelue) {
+        _recalculerStatsTypesDepuisLesSources();
+      } else {
+        _statsTypesParSource.clear();
+        _reprendreHeritageDepuisAgregat();
+      }
+
       // ★ Chargement de la précision IA par type de pari
       final prStr = prefs.getString(_precisionIAKey);
       if (prStr != null) {
@@ -3613,6 +3667,15 @@ class IaMemoryService extends ChangeNotifier {
         // ★ Sauvegarde des stats par type de pari
         await prefs.setStringList(_statsTypesKey,
             _statsTypes.values.map((s) => json.encode(s.toJson())).toList());
+        // ★ MANDAT 23/12 (suite) — VENTILATION PAR PRODUCTEUR, PERSISTÉE.
+        //   Écrite dans la MÊME unité protégée que l'agrégat ci-dessus : les
+        //   deux ne peuvent donc pas se désynchroniser sur le disque.
+        //   Aucune ventilation n'est écrite si la carte est vide : un ancien
+        //   état sans ventilation n'en fabrique pas.
+        if (_statsTypesParSource.isNotEmpty) {
+          await prefs.setString(_statsTypesSourcesKey,
+              json.encode(_encoderVentilationStats()));
+        }
         // ★ Sauvegarde de la précision IA par type de pari
         await prefs.setString(_precisionIAKey, json.encode(
             _precisionParType.map((k, v) => MapEntry(k, v.toJson()))));
@@ -5415,6 +5478,21 @@ class IaMemoryService extends ChangeNotifier {
     _archiveDejaAlimentee = false;
     _derniereLectureArchiveV6 = null;
     _v6EnCours = false;
+    // ★ MANDAT 23/12 (suite) — UNE RELANCE PERD AUSSI LES STATISTIQUES EN RAM.
+    //
+    //   DÉFAUT MESURÉ : ces deux champs survivaient à `resetPourTest()`, qui
+    //   est censé simuler un redémarrage. Conséquence mesurée : le témoin de
+    //   persistance V1 du fichier `mandat2312_ventilation_persistante_test`
+    //   PASSAIT alors que le défaut existait — parce que la ventilation par
+    //   producteur (`_statsTypesParSource`) restait en RAM et ne venait
+    //   jamais du disque. La simulation masquait précisément le défaut à
+    //   prouver.
+    //
+    //   Aucune règle métier n'est touchée : on ne fait ici que rendre la
+    //   simulation FIDÈLE. Ce que le vrai redémarrage perd, la simulation le
+    //   perd aussi.
+    _statsTypes.clear();
+    _statsTypesParSource.clear();
   }
 
   /// Clé d'identité d'une observation V6. Deux pronostics de même course ET
@@ -7181,11 +7259,173 @@ class IaMemoryService extends ChangeNotifier {
     //   ⚠️ La contribution « héritage » (celle d'un appel sans source
     //      antérieur) est CONSERVÉE : elle n'est pas réécrite par un
     //      producteur nommé. On n'efface donc rien.
+    //
+    //   ★ MANDAT 23/12 (suite) — DÉCAISSEMENT CIBLÉ DE L'HÉRITAGE.
+    //
+    //   L'héritage porte des types dont on ignore le producteur d'origine
+    //   (reliquat d'une version antérieure). Pour un type que CE producteur
+    //   nommé fournit désormais lui-même, conserver AUSSI l'héritage
+    //   compterait ce type deux fois : on retire donc de l'héritage
+    //   UNIQUEMENT les entrées des types présents dans la contribution
+    //   reçue. Les autres types hérités restent intacts (témoin V5 : un type
+    //   tiers Non concerné garde exactement sa valeur).
+    final Set<String> typesFournis =
+        contribution.map((e) => e.typePari).toSet();
+    final List<_EntreeStatType>? herite = _statsTypesParSource[kSourceHeritage];
+    if (herite != null && typesFournis.isNotEmpty) {
+      final List<_EntreeStatType> restantes = herite
+          .where((e) => !typesFournis.contains(e.typePari))
+          .toList();
+      if (restantes.isEmpty) {
+        _statsTypesParSource.remove(kSourceHeritage);
+      } else {
+        _statsTypesParSource[kSourceHeritage] = restantes;
+      }
+    }
     _statsTypesParSource[source] = contribution;
     _statsTypes.clear();
     _recalculerStatsTypesDepuisLesSources();
     await _save();
     notifyListeners();
+  }
+
+  // ── Sérialisation de la ventilation par producteur ───────────────────────
+  //
+  //  Format écrit sous `ia_stats_types_sources_v1` :
+  //
+  //    {"v":1,"sources":{"<producteur>":[{"tp":"…","ok":1,"gn":-10.0,
+  //                                       "ci":"identité"} , …], …}}
+  //
+  //  · `tp` = type de pari, `ok` = 1 si le pari est gagné (0 sinon),
+  //    `gn` = gain net de CE ticket, `ci` = clé d'identité (absente si nulle).
+  //  · Les producteurs sont écrits dans un ordre TRIÉ : le contenu sur le
+  //    disque est donc déterministe, ce qui rend la migration idempotente
+  //    vérifiable au caractère près (témoin V6).
+  //  · AUCUNE ligne d'agrégat n'est écrite ici : la ventilation ne contient
+  //    que des contributions de tickets. L'agrégat reste, lui, dans
+  //    `ia_stats_types_v1`, au format historique INCHANGÉ.
+  Map<String, dynamic> _encoderVentilationStats() {
+    final List<String> noms = _statsTypesParSource.keys.toList()..sort();
+    final Map<String, dynamic> sources = <String, dynamic>{};
+    for (final String nom in noms) {
+      sources[nom] = _statsTypesParSource[nom]!
+          .map((e) => <String, dynamic>{
+                'tp': e.typePari,
+                'ok': e.isCorrect ? 1 : 0,
+                'gn': e.gainNet,
+                if (e.cleIdentite != null) 'ci': e.cleIdentite,
+              })
+          .toList();
+    }
+    return <String, dynamic>{'v': 1, 'sources': sources};
+  }
+
+  /// Décode la ventilation persistée et remplit `_statsTypesParSource`.
+  ///
+  /// Retourne `true` si au moins une source non vide a été relue — c'est ce
+  /// booléen qui décide de l'état : ventilation présente (elle est
+  /// l'information détaillée, donc autoritaire) ou absente (reprise de
+  /// l'ancien agrégat, voir `_reprendreHeritageDepuisAgregat`).
+  ///
+  /// Une entrée illisible est ignorée SANS FABRICATION : on ne complète jamais
+  /// par une valeur devinée.
+  bool _decoderVentilationStats(String brut) {
+    _statsTypesParSource.clear();
+    bool auMoinsUneSource = false;
+    try {
+      final dynamic racine = json.decode(brut);
+      if (racine is! Map<String, dynamic>) return false;
+      final dynamic src = racine['sources'];
+      if (src is! Map<String, dynamic>) return false;
+      for (final MapEntry<String, dynamic> entree in src.entries) {
+        final dynamic liste = entree.value;
+        if (liste is! List) continue;
+        final List<_EntreeStatType> contributions = <_EntreeStatType>[];
+        for (final dynamic e in liste) {
+          if (e is! Map<String, dynamic>) continue;
+          final dynamic tp = e['tp'];
+          if (tp is! String || tp.isEmpty) continue;
+          final dynamic gn = e['gn'];
+          if (gn is! num) continue;
+          final dynamic ci = e['ci'];
+          contributions.add(_EntreeStatType(
+            typePari: tp,
+            isCorrect: (e['ok'] as num?)?.toInt() != 0,
+            gainNet: gn.toDouble(),
+            cleIdentite: ci is String ? ci : null,
+          ));
+        }
+        if (contributions.isNotEmpty) {
+          _statsTypesParSource[entree.key] = contributions;
+          auMoinsUneSource = true;
+        }
+      }
+    } catch (_) {
+      _statsTypesParSource.clear();
+      return false;
+    }
+    return auMoinsUneSource;
+  }
+
+  /// Reprise d'un ANCIEN agrégat : la ventilation par producteur n'existe pas.
+  ///
+  /// ⚠️ AUCUNE ventilation historique n'est fabriquée. On ne saurait pas dire
+  ///    quelle part revient à `profil`, à `suivi_ia` ou à l'analyse — l'inventer
+  ///    serait une donnée fausse. L'agrégat est donc reporté TEL QUEL dans la
+  ///    seule source qui ne prétend rien : `kSourceHeritage`
+  ///    (« contribution antérieure, producteur inconnu »).
+  ///
+  /// La resynthèse est EXACTE : `ng` entrées gagnées, `np` entrées perdues,
+  /// complétées à `nj`, et le gain net total porté par la première entrée.
+  /// La somme redonne donc, au centime près, la ligne d'agrégat d'origine —
+  /// ni perte, ni duplication.
+  ///
+  /// Durée de vie de cet héritage (voir `mettreAJourStatsTypes`) : il est
+  /// conservé pour tout type qu'aucun producteur nommé ne mentionne, et il est
+  /// remplacé, POUR CE TYPE seulement, dès qu'un producteur nommé fournit sa
+  /// propre liste — ce qui empêche le double comptage sans jamais effacer un
+  /// type tiers.
+  void _reprendreHeritageDepuisAgregat() {
+    if (_statsTypes.isEmpty) return;
+    final List<_EntreeStatType> heritees = <_EntreeStatType>[];
+    final List<String> types = _statsTypes.keys.toList()..sort();
+    for (final String type in types) {
+      final StatsTypePari s = _statsTypes[type]!;
+      final int gagnes = s.nbGagnes < 0 ? 0 : s.nbGagnes;
+      final int perdus = s.nbPerdus < 0 ? 0 : s.nbPerdus;
+      final int jouesBrut = s.nbJoues < 0 ? 0 : s.nbJoues;
+      // Le nombre d'entrées reconstituées couvre TOUJOURS gagnés + perdus :
+      // un agrégat dont `nj` serait inférieur à `ng + np` (écrit par une
+      // version ancienne) ne doit pas perdre de tickets à la reprise.
+      final int sommeNgNp = gagnes + perdus;
+      final int joues = sommeNgNp > jouesBrut ? sommeNgNp : jouesBrut;
+      int reste = joues;
+      int restantGagnes = gagnes;
+      final int indexPremiere = heritees.length;
+      while (reste > 0) {
+        final bool ok = restantGagnes > 0;
+        if (ok) restantGagnes--;
+        heritees.add(_EntreeStatType(
+          typePari: type,
+          isCorrect: ok,
+          gainNet: 0.0,
+        ));
+        reste--;
+      }
+      // Tout le gain net est porté par la PREMIÈRE entrée du type : la somme
+      // des contributions reste exactement égale à l'agrégat lu.
+      if (heritees.length > indexPremiere && s.gainNet != 0.0) {
+        final _EntreeStatType premiere = heritees[indexPremiere];
+        heritees[indexPremiere] = _EntreeStatType(
+          typePari: type,
+          isCorrect: premiere.isCorrect,
+          gainNet: s.gainNet,
+        );
+      }
+    }
+    if (heritees.isNotEmpty) {
+      _statsTypesParSource[kSourceHeritage] = heritees;
+    }
   }
 
   /// Recalcule `_statsTypes` comme la SOMME des contributions, DÉDOUBLONNÉE
