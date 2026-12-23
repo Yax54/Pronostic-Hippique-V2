@@ -14,13 +14,13 @@
 //  ── T7 — RÉINITIALISATION ───────────────────────────────────────────────
 //  Le périmètre est identifié AVANT d'être testé, en lisant le code :
 //    • `BackupService.reinitialiserComplet()`  (backup_service.dart:1496)
-//        efface les 108 clés fixes + les `cache_reunions_*` dynamiques,
+//        efface les 127 clés fixes + les `cache_reunions_*` dynamiques,
 //        vide la RAM des services et remet poids/seuils/calibration
-//        aux valeurs d'usine. Les 15 clés `_keysIA` disparaissent.
+//        aux valeurs d'usine. Les 25 clés `_keysIA` disparaissent.
 //        L'ARCHIVE HISTORIQUE et les ARRIVÉES OFFICIELLES ne figurent dans
 //        aucune des listes effacées : elles survivent (décision E4 / L0).
 //    • `BackupService.reinitialiserIA()`       (backup_service.dart:1482)
-//        efface UNIQUEMENT les 15 clés `_keysIA` sur le disque.
+//        efface UNIQUEMENT les 25 clés `_keysIA` sur le disque.
 //        Il ne vide PAS la RAM et ne touche à AUCUNE autre famille de clés.
 //        Ce périmètre restreint est MESURÉ ici, pas supposé.
 //
@@ -182,7 +182,7 @@ void _installerStore() {
   //
   //   ⚠️ Ce dispositif ne modifie AUCUNE garantie testée ici : le reset efface
   //      réellement la file (le double répond `ok: true` pour `effacer`), et
-  //      les 108 clés fixes, la RAM d'usine, l'archive et les arrivées sont
+  //      les 127 clés fixes, la RAM d'usine, l'archive et les arrivées sont
   //      vérifiées à l'identique par les assertions d'origine, inchangées.
   installerDoubleCanalFileNotifs(null);
   AlertService.instance.reinitialiserChaineFilePourTest();
@@ -210,10 +210,11 @@ String _cleElo(String nom, String discipline) {
 }
 
 // ───────────────────────────────────────────────────────────────────────────
-//  Les 15 clés `_keysIA` — recopiées à l'identique de backup_service.dart:154.
+//  Les 25 clés `_keysIA` — recopiées à l'identique de backup_service.dart:154.
 //  Elles servent de périmètre MESURÉ, jamais supposé.
 // ───────────────────────────────────────────────────────────────────────────
 const List<String> _clesIA = <String>[
+  // ★ 25 clés (mesuré le 23/12 ; l'ancienne copie en portait 15, périmée).
   'ia_pronostics_v2',
   'ia_pronostics_v2_gz',
   'ia_poids_v3',
@@ -223,9 +224,23 @@ const List<String> _clesIA = <String>[
   'ia_bilans_mois_v1',
   'ia_derniere_analyse_v1',
   'ia_stats_types_v1',
+  // ★ MANDAT 23/12 — VENTILATION PAR PRODUCTEUR : écrite par `_save()`
+  //   sous cette clé dédiée ; un reset doit l'effacer comme l'agrégat.
+  'ia_stats_types_sources_v1',
   'ia_precision_v2',
   'ia_stats_labels_v1',
   'ia_seuils_v1',
+  // ★ R21 §3 (D18) — témoins de corruption ANTÉRIEURE au reset.
+  'ia_poids_fautif_v1',
+  'ia_seuils_fautif_v1',
+  'ia_apprentissage_sante_v1',
+  // ★ V6 / E10 — état APPRIS et jetons de recalibration.
+  'ia_v6_theta_v1',
+  'ia_calibration_v1',
+  'ia_calibration_journal_v1',
+  'ia_v6_derniere_reestimation_v1',
+  'ia_recalibration_declencheur_v1',
+  'ia_rapport_hebdo_v1',
   'ia_premium_historique_v1',
   'ia_premium_du_jour_v1',
   'premium_widgets_selection_jour_v1',
@@ -244,18 +259,32 @@ const List<String> _clesELO = <String>[
   'elo_registre_v3',
 ];
 
-/// Les 108 clés de `_toutesLesCles` (backup_service.dart:402), recopiées
-/// groupe par groupe à l'identique : IA 15 + ELO 6 + configIA 34 + paris 1
-/// + alertes 11 + profil 5 + widget 23 + laboIA 1 + auditCache 1
-/// + grosParis 9 + notifications 2 = 108.
+/// ⚠️ ★ MANDAT 23/12 — GARDE ANTI-DÉRIVE.
+///
+///  Cette copie locale avait DÉRIVÉ : elle portait 108 clés alors que le
+///  périmètre réel en comptait 127 (19 clés absentes, dont
+///  `ia_stats_types_sources_v1`). Le test « passait » donc par VACUITÉ sur ces
+///  19 clés — il vérifiait sa propre copie.
+///
+///  La garde A4-T7-0 ci-dessous rend cette dérive IMPOSSIBLE : la copie est
+///  comparée ENSEMBLE PAR ENSEMBLE au périmètre réel, dans les DEUX SENS.
+///
+/// Les 127 clés de `_toutesLesCles`, recopiées groupe par groupe à l'identique.
+/// Taille MESURÉE de chaque groupe le 23/12 :
+///   IA 25 + ELO 7 + configIA 39 + paris 1 + alertes 13 + profil 5
+///   + widget 23 + laboIA 2 + auditCache 1 + grosParis 9 + notifications 2
+///   = 127, sans doublon.
+///
+/// ★ MANDAT 23/12 : cette copie est désormais CONTRÔLÉE par la garde
+///   `A4-T7-0` (égalité ensembliste dans les deux sens avec
+///   `BackupService.clesSauvegardeesPourTest()`). Une dérive redevient donc
+///   immédiatement visible au lieu de rendre les assertions vacues.
 ///
 /// ★ R21 §1 : alertes 12 → 11 (retrait de `alert_cote_chute_notifies_v1`).
 /// ★ R21 §6 : notifications 1 → 2 (ajout de la clé LOGIQUE courante
 ///   `hippique_pending_notifs` à côté de la clé LOGIQUE historique).
-/// Le TOTAL reste donc 108 : le retrait d'une clé et l'ajout d'une autre
-/// s'annulent, ce qui explique que les comptages ne bougent pas.
 const List<String> _clesToutes = <String>[
-  // _keysIA (15)
+  // _keysIA (25)
   'ia_pronostics_v2',
   'ia_pronostics_v2_gz',
   'ia_poids_v3',
@@ -265,9 +294,19 @@ const List<String> _clesToutes = <String>[
   'ia_bilans_mois_v1',
   'ia_derniere_analyse_v1',
   'ia_stats_types_v1',
+  'ia_stats_types_sources_v1',
   'ia_precision_v2',
   'ia_stats_labels_v1',
   'ia_seuils_v1',
+  'ia_poids_fautif_v1',
+  'ia_seuils_fautif_v1',
+  'ia_apprentissage_sante_v1',
+  'ia_v6_theta_v1',
+  'ia_calibration_v1',
+  'ia_calibration_journal_v1',
+  'ia_v6_derniere_reestimation_v1',
+  'ia_recalibration_declencheur_v1',
+  'ia_rapport_hebdo_v1',
   'ia_premium_historique_v1',
   'ia_premium_du_jour_v1',
   'premium_widgets_selection_jour_v1',
@@ -278,6 +317,8 @@ const List<String> _clesToutes = <String>[
   'cote_tracker_mouvements_v1',
   'cote_mouvements_live_v1',
   'elo_registre_v3',
+  // ★ 23/12 — chevaux surveillés (projection des ratings ELO).
+  'surveillance_elo_v1',
   // _keysConfigIA (34)
   'fusion_poids_confiance',
   'fusion_poids_gain',
@@ -313,6 +354,12 @@ const List<String> _clesToutes = <String>[
   'ia_stats_filtre_actif_v1',
   'ia_stats_date_debut_v1',
   'ia_stats_date_fin_v1',
+  // ★ 23/12 — filtres ROI persistés.
+  'roi_filtre_discipline_v1',
+  'roi_filtre_periode_v1',
+  'roi_filtre_type_pari_v1',
+  'roi_filtre_debut_perso_v1',
+  'roi_filtre_fin_perso_v1',
   // _keysParis (1)
   'user_predictions_v2',
   // _keysAlertes (11)
@@ -329,6 +376,9 @@ const List<String> _clesToutes = <String>[
   //   (clé anti-doublon de la famille « cote qui chute », supprimée §3).
   'data_refresh_resume_hebdo_date',
   'alerte_sommeil_v1',
+  // ★ 23/12 — gains tardifs.
+  'gains_tardifs_notifies_v1',
+  'gains_tardifs_backoff_v1',
   // _keysProfil (5)
   'profil_nom',
   'profil_gmail',
@@ -361,6 +411,7 @@ const List<String> _clesToutes = <String>[
   'widget_forme',
   // _keysLaboIA (1)
   'simulation_candidates_v1',
+  'labo_ia_etat_v1',
   // _keysAuditCache (1)
   'ia_audit_cache_v1',
   // _keysGrosParis (9)
@@ -807,8 +858,9 @@ class _Etat {
 ///    RAM (l.2193). Toute clé IA doit donc être semée ici avec son type réel ;
 ///    un `setString` de convenance sur ces clés rend la RAM vide à la mesure.
 ///
-/// Ce helper couvre les 15 clés `_keysIA` sauf les deux formats de pronostics
-/// (mutuellement exclusifs, gérés par l'appelant) — soit 13 clés.
+/// Ce helper couvre les 25 clés `_keysIA` sauf les deux formats de pronostics
+/// (mutuellement exclusifs, gérés par l'appelant) — soit 23 clés, les 10
+/// autres étant semées par `_semerClesIAEtendues()`.
 Future<SharedPreferences> _amorcer({
   required Map<String, dynamic> poids,
   required SeuilsConfianceAdaptatifs seuils,
@@ -892,6 +944,130 @@ Future<SharedPreferences> _amorcer({
         }));
   }
   return prefs;
+}
+
+/// Sème les **10 clés IA ajoutées au périmètre le 23/12** (le périmètre réel
+/// est passé de 15 à 25 clés `_keysIA`), avec des valeurs NON TRIVIALES et
+/// **du type réellement lu par le producteur** :
+///
+///   • `ia_stats_types_sources_v1`  → `String` JSON (ventilation par producteur)
+///   • `ia_poids_fautif_v1`         → `String` JSON (liste d'entrées de préservation)
+///   • `ia_seuils_fautif_v1`        → `String` JSON (idem)
+///   • `ia_apprentissage_sante_v1`  → `String` JSON (état d'intégrité)
+///   • `ia_v6_theta_v1`             → `String` JSON (θ V6, 19 critères)
+///   • `ia_calibration_v1`          → `String` JSON
+///   • `ia_calibration_journal_v1`  → `List<String>` (journal de calibration)
+///   • `ia_v6_derniere_reestimation_v1` → `String` ISO-8601
+///   • `ia_recalibration_declencheur_v1` → `String` JSON
+///   • `ia_rapport_hebdo_v1`        → `String` JSON
+///
+/// ⚠️ Ce semis **renforce** les témoins : sans lui, les clés ajoutées seraient
+///    ABSENTES avant le reset et « correctement effacées » ne prouverait rien.
+///    Aucune assertion existante n'est affaiblie.
+///
+/// ⚠️ La ventilation semée est **cohérente** avec l'agrégat semé par
+///    `_amorcer()` (Quinté+ : 24 joués, 9 gagnés, 15 perdus, gain net −4,5 €) :
+///    sa somme redonne exactement l'agrégat, donc `_recalculerStatsTypesDepuis
+///    LesSources()` (appelé par `_load()` quand la ventilation est lisible)
+///    reconstruit la MÊME ligne de statistiques. Rien n'est inventé.
+Future<void> _semerClesIAEtendues() async {
+  final prefs = await SharedPreferences.getInstance();
+
+  // ── 1. Ventilation par producteur : 24 tickets, somme = −4,5 € exactement ─
+  final List<Map<String, dynamic>> tickets = <Map<String, dynamic>>[];
+  for (int i = 0; i < 24; i++) {
+    final bool gagne = i < 9;
+    tickets.add(<String, dynamic>{
+      'tp': 'Quinté+',
+      'ok': gagne ? 1 : 0,
+      // L'INTÉGRALITÉ du gain net de l'agrégat est portée par UNE entrée :
+      // la somme ventilée est donc exactement −4.5, comme l'agrégat.
+      'gn': i == 0 ? -4.5 : 0.0,
+    });
+  }
+  await prefs.setString(
+      'ia_stats_types_sources_v1',
+      jsonEncode(<String, dynamic>{
+        'v': 1,
+        'sources': <String, dynamic>{'amorcage_a4': tickets},
+      }));
+
+  // ── 2/3. Témoins de corruption ANTÉRIEURE (format `EntreePreservation`) ──
+  //    `depuisJson` recalcule l'empreinte depuis `t` : le champ `e` peut être
+  //    vide, seule la forme compte pour la présence.
+  await prefs.setString(
+      'ia_poids_fautif_v1',
+      jsonEncode(<Map<String, dynamic>>[
+        <String, dynamic>{
+          'e': '',
+          't': 'BLOB-POIDS-ILLISIBLE-A4',
+          'o': 'ia_poids_v3',
+          'm': 'témoin de test A4',
+          'h': '2026-01-01T00:00:00.000',
+        },
+      ]));
+  await prefs.setString(
+      'ia_seuils_fautif_v1',
+      jsonEncode(<Map<String, dynamic>>[
+        <String, dynamic>{
+          'e': '',
+          't': 'BLOB-SEUILS-ILLISIBLE-A4',
+          'o': 'ia_seuils_v1',
+          'm': 'témoin de test A4',
+          'h': '2026-01-01T00:00:00.000',
+        },
+      ]));
+
+  // ── 4. État d'intégrité de l'apprentissage ───────────────────────────────
+  await prefs.setString('ia_apprentissage_sante_v1',
+      jsonEncode(<String, dynamic>{'secours': false, 'motifs': <String>[]}));
+
+  // ── 5. θ V6 : les 19 critères dans l'ORDRE CANONIQUE (identité du vecteur) ─
+  final List<String> criteres = IaMemoryService.criteresV6;
+  await prefs.setString(
+      'ia_v6_theta_v1',
+      jsonEncode(<String, dynamic>{
+        'version': 1,
+        'date': '2026-01-01T00:00:00.000',
+        'criteres': criteres,
+        'theta': List<double>.filled(criteres.length, 0.05),
+        'ecartType': List<double>.filled(criteres.length, 0.10),
+        'penalisation': 0.01,
+        'echelle': 10.0,
+      }));
+
+  // ── 6. Objet de calibration (clé dédiée du magasin de recalibration) ────
+  await prefs.setString(
+      'ia_calibration_v1',
+      jsonEncode(<String, dynamic>{
+        'v': 1,
+        'date': '2026-01-01T00:00:00.000',
+        'parametres': <String, dynamic>{'p': 0.5},
+      }));
+
+  // ── 7. Journal de calibration : `getStringList` côté magasin ────────────
+  await prefs.setStringList(
+      'ia_calibration_journal_v1', <String>['CALIB-A4-1', 'CALIB-A4-2']);
+
+  // ── 8. Dernière réestimation V6 : date ISO-8601 ──────────────────────────
+  await prefs.setString(
+      'ia_v6_derniere_reestimation_v1', '2026-01-01T00:00:00.000');
+
+  // ── 9. Déclencheur de recalibration : état JSON ─────────────────────────
+  await prefs.setString(
+      'ia_recalibration_declencheur_v1',
+      jsonEncode(<String, dynamic>{
+        'clesVues': <String>['R1C1_A4'],
+        'nbExecutions': 2,
+      }));
+
+  // ── 10. Rapport hebdomadaire : blob JSON ─────────────────────────────────
+  await prefs.setString(
+      'ia_rapport_hebdo_v1',
+      jsonEncode(<String, dynamic>{
+        'semaine': '2026-W01',
+        'totalCourses': 11,
+      }));
 }
 
 /// Installe un jeu d'ELO dans le service PUIS le persiste sur le disque.
@@ -1238,7 +1414,7 @@ void main() {
   //  l'archive historique est volontairement préservée (décision E4).
   //  On mesure donc les trois conséquences : disque, RAM, et rechargement.
   // ═════════════════════════════════════════════════════════════════════════
-  test('A4-T7-A — reinitialiserIA() : 15 clés IA effacées, le reste intact',
+  test('A4-T7-A — reinitialiserIA() : 25 clés IA effacées, le reste intact',
       () async {
     final jour = _jourRef;
     _installerStore();
@@ -1267,7 +1443,7 @@ void main() {
       },
     );
     // Clés IA supplémentaires à valeur non triviale, pour que l'effacement
-    // soit démontrable sur CHACUNE des 15 clés (aucune n'est laissée vide).
+    // soit démontrable sur CHACUNE des 25 clés (aucune n'est laissée vide).
     // ⚠️ Les TYPES sont ceux que les getters de `_load()` attendent
     // (`getStringList` pour les collections, `getString` pour les scalaires).
     final prefs = await SharedPreferences.getInstance();
@@ -1278,6 +1454,10 @@ void main() {
     await prefs.setString('ia_premium_historique_v1', 'PREMIUM-HIST-A4');
     await prefs.setString('ia_premium_du_jour_v1', 'PREMIUM-JOUR-A4');
     await prefs.setString('premium_widgets_selection_jour_v1', 'WIDGETS-A4');
+    // ★ MANDAT 23/12 : les 10 clés ajoutées au périmètre réel (15 → 25) sont
+    //   SEMÉES ici. Sans ce semis, elles seraient absentes AVANT le reset et
+    //   leur effacement ne prouverait rien. Le semis RENFORCE le témoin.
+    await _semerClesIAEtendues();
 
     // Clés EXTÉRIEURES : elles doivent survivre à `reinitialiserIA()`.
     await prefs.setString('profil_nom', 'PROFIL T7-A');
@@ -1314,7 +1494,7 @@ void main() {
     // `ia_pronostics_v2` et `ia_pronostics_v2_gz` sont MUTUELLEMENT EXCLUSIFS
     // par construction : `_save()` n'en écrit qu'UN seul (le gzip seulement
     // au-delà de 20 pronostics). Les exiger tous deux serait un faux témoin.
-    // Le contrat réel est donc mesuré sur les 13 autres clés, PLUS l'exigence
+    // Le contrat réel est donc mesuré sur les 23 autres clés, PLUS l'exigence
     // « exactement un des deux formats est présent ».
     const clesFormat = <String>['ia_pronostics_v2', 'ia_pronostics_v2_gz'];
     final formatsPresents = clesFormat.where(store.contient).toList();
@@ -1332,9 +1512,9 @@ void main() {
           reason: 'T7-A témoin : la clé `$cle` doit être PRÉSENTE avant le '
               'reset, sinon sa disparition ne prouverait rien');
     }
-    expect(clesASurveiller.length, 13,
-        reason: 'T7-A : 15 clés `_keysIA` − 2 clés de format mutuellement '
-            'exclusives = 13 clés surveillées une à une');
+    expect(clesASurveiller.length, 23,
+        reason: 'T7-A : 25 clés `_keysIA` − 2 clés de format mutuellement '
+            'exclusives = 23 clés surveillées une à une');
     expect(store.nbCles, greaterThan(_clesIA.length),
         reason: 'T7-A témoin : le stockage contient les clés extérieures');
     expect(IaMemoryService.instance.pronostics.length, 2,
@@ -1356,10 +1536,10 @@ void main() {
     // ── ACTION : la vraie API publique ───────────────────────────────────
     await BackupService.instance.reinitialiserIA();
 
-    // ── ① Les 15 clés IA ont disparu du DISQUE ───────────────────────────
+    // ── ① Les 25 clés IA ont disparu du DISQUE ───────────────────────────
     final survivantesIA = _clesIA.where(store.contient).toList();
     expect(survivantesIA, isEmpty,
-        reason: 'T7-A : les 15 clés `_keysIA` doivent TOUTES être effacées — '
+        reason: 'T7-A : les 25 clés `_keysIA` doivent TOUTES être effacées — '
             'survivantes : $survivantesIA');
 
     // ── ② Les clés EXTÉRIEURES sont intactes ─────────────────────────────
@@ -1459,14 +1639,50 @@ void main() {
             '`gradient`/`regles` ajoutée');
 
     // ignore: avoid_print
-    print('[A4-T7-A] 15 clés IA effacées | 9 clés extérieures intactes | '
+    print('[A4-T7-A] 25 clés IA effacées | 9 clés extérieures intactes | '
         'RAM intacte avant rechargement | poids réinitialisés après '
         'rechargement | archive=${IaArchiveService.instance.nbVersionsArchivees} '
         'version(s)');
   });
 
   // ═════════════════════════════════════════════════════════════════════════
-  //  T7-B — `reinitialiserComplet()` : LE PÉRIMÈTRE RÉEL DES 108 CLÉS
+  // ═══════════════════════════════════════════════════════════════════════
+  //  ★ A4-T7-0 — GARDE ANTI-DÉRIVE DE LA COPIE LOCALE DU PÉRIMÈTRE
+  //
+  //  Mesure l'ÉGALITÉ ENSEMBLISTE, dans les deux sens, entre la copie locale
+  //  `_clesToutes`/`_clesIA` et le périmètre RÉEL (`clesSauvegardeesPourTest`).
+  //  Sans cette garde, une copie périmée rend les autres assertions VACUES :
+  //  elles ne vérifient alors que la copie, jamais le mécanisme.
+  // ═══════════════════════════════════════════════════════════════════════
+  test('A4-T7-0 — la copie locale des clés est IDENTIQUE au périmètre réel',
+      () {
+    final Set<String> reel = BackupService.clesSauvegardeesPourTest().toSet();
+    final Set<String> copie = _clesToutes.toSet();
+
+    expect(_clesToutes.length, copie.length,
+        reason: 'A4-T7-0 : la copie locale ne doit contenir aucun doublon');
+
+    expect(reel.difference(copie), isEmpty,
+        reason: '★ A4-T7-0 : ces clés du périmètre RÉEL manquent à la copie '
+            'locale (donc ne sont vérifiées par AUCUNE assertion) : '
+            '${(reel.difference(copie).toList())..sort()}');
+    expect(copie.difference(reel), isEmpty,
+        reason: '★ A4-T7-0 : ces clés de la copie locale n\'existent PLUS dans '
+            'le périmètre réel : ${(copie.difference(reel).toList())..sort()}');
+
+    // Le sous-groupe IA est aussi vérifié, séparément.
+    final Set<String> reelIA = BackupService.clesSauvegardeesPourTest().toSet();
+    for (final String cle in _clesIA) {
+      expect(reelIA, contains(cle),
+          reason: '★ A4-T7-0 : `$cle` (groupe IA) doit être au périmètre réel');
+    }
+
+    // ignore: avoid_print
+    print('[A4-T7-0] copie locale ≡ périmètre réel : ${copie.length} clés, '
+        '0 écart');
+  });
+
+  //  T7-B — `reinitialiserComplet()` : LE PÉRIMÈTRE RÉEL DES 127 CLÉS
   //
   //  Lu dans le code (backup_service.dart:1496) : quatre barrières imbriquées
   //  (AlertService 1549 → IaMemoryService 1550 → EloService 1575 →
@@ -1475,13 +1691,13 @@ void main() {
   //  dynamique `cache_reunions_*` (1617-1624) et une `StateError` listant les
   //  survivantes (1627-1633).
   //
-  //  Les 108 clés sont recopiées à l'identique dans `_clesToutes` ci-dessous.
+  //  Les 127 clés sont recopiées à l'identique dans `_clesToutes` ci-dessous.
   //  Chacune reçoit une valeur NON TRIVIALE de son type réel, et sa présence
   //  est VÉRIFIÉE AVANT le reset : « absente avant » ne peut jamais passer
   //  pour « correctement supprimée après ».
   // ═════════════════════════════════════════════════════════════════════════
   test(
-      'A4-T7-B — reinitialiserComplet() : 108 clés, RAM d\'usine, archive '
+      'A4-T7-B — reinitialiserComplet() : 127 clés, RAM d\'usine, archive '
       'et arrivées préservées', () async {
     final jour = _jourRef;
     _installerStore();
@@ -1563,7 +1779,8 @@ void main() {
         reason: 'T7-B : préparation des arrivées officielles non confirmée');
 
     // ── 2) L'état IA en DERNIER : plus aucun service ne peut le réécrire ──
-    // `_amorcer()` sème les 13 clés IA de contenu avec leur TYPE RÉEL
+    // `_amorcer()` sème les 13 clés IA de contenu avec leur TYPE RÉEL (les
+    // 10 clés ajoutées au périmètre le 23/12 viennent de `_semerClesIAEtendues()`)
     // (StringList pour rapports/bilans/pronostics/journal, String pour le
     // reste). C'est ce contrat de type qui rend `_load()` complet.
     await _amorcer(
@@ -1587,6 +1804,11 @@ void main() {
       },
       contenuEtendu: true,
     );
+    // ★ MANDAT 23/12 : les 10 clés ajoutées au périmètre réel (15 → 25) sont
+    //   SEMÉES ici, après `_amorcer()`. Sans ce semis, elles seraient absentes
+    //   AVANT le reset et leur effacement ne prouverait rien : le témoin
+    //   `absentesAvant` les aurait listées. Le semis RENFORCE le témoin.
+    await _semerClesIAEtendues();
 
     await IaMemoryService.instance.recharger();
 
@@ -1594,7 +1816,7 @@ void main() {
     // `ia_pronostics_v2` et `ia_pronostics_v2_gz` sont MUTUELLEMENT EXCLUSIFS :
     // `_save()` n'en écrit qu'UN seul (le gzip au-delà de 20 pronostics).
     // Les exiger tous deux serait un faux témoin. On mesure donc
-    // « exactement un des deux formats », puis les 106 autres clés une à une.
+    // « exactement un des deux formats », puis les 126 autres clés une à une.
     final formatsPresents = clesFormat.where(store.contient).toList();
     expect(formatsPresents.length, 1,
         reason: 'T7-B témoin : `_save()` ne laisse qu\'UN seul format de '
@@ -1675,7 +1897,7 @@ void main() {
     // ── ACTION : la vraie API publique ───────────────────────────────────
     await BackupService.instance.reinitialiserComplet();
 
-    // ── ① Les 108 clés fixes ont TOUTES disparu du disque ────────────────
+    // ── ① Les 127 clés fixes ont TOUTES disparu du disque ────────────────
     final survivantes = _clesToutes.where(store.contient).toList();
     expect(survivantes, isEmpty,
         reason: 'T7-B : les ${_clesToutes.length} clés de `_toutesLesCles` '
