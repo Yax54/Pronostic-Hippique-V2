@@ -1262,7 +1262,7 @@ class AlertService extends ChangeNotifier {
     if (!modifie) return; // aucune écriture inutile
 
     await _ecrireProtege((p) async {
-      await p.setString(_favoritesKey, json.encode(list));
+      await _ecrireOuRefuser(p, _favoritesKey, json.encode(list));
     });
     if (kDebugMode) {
       debugPrint('AlertService[§2] heure(s) de favori complétée(s) depuis '
@@ -1420,6 +1420,40 @@ class AlertService extends ChangeNotifier {
   ///    Le refus n'est PAS avalé : il devient `false` ET il est mémorisé
   ///    dans [derniereErreurEcriture], donc diagnostiquable.
   ///
+  /// ★ TG74 — écriture dont le booléen de retour DOIT être consommé.
+  ///
+  ///   MÊME FAMILLE QUE TG69→TG73. Le dépôt possède DÉJÀ le mécanisme :
+  ///   [_EcritureAlertesRefusee] (LOT 2-C, `_save()` tout-ou-rien). Ce helper
+  ///   se contente de l'APPLIQUER aux autres écritures du service, sans rien
+  ///   créer de nouveau : le refus devient une exception, `_executerEcriture`
+  ///   la transforme en `false` et la mémorise dans [derniereErreurEcriture].
+  ///
+  ///   Aucune clé, aucune valeur, aucun ordre d'écriture n'est modifié.
+  Future<void> _ecrireOuRefuser(
+      SharedPreferences prefs, String cle, String valeur) async {
+    final bool ok = await prefs.setString(cle, valeur);
+    if (!ok) {
+      if (kDebugMode) {
+        debugPrint('[AlertService] ⚠️ écriture REFUSÉE par le magasin : $cle');
+      }
+      throw const _EcritureAlertesRefusee();
+    }
+  }
+
+  /// ★ TG74 — version `setStringList` du helper : le TYPE stocké ne doit
+  ///   JAMAIS changer (`conseil_ia_notifies_v1` est une LISTE relue par
+  ///   `getStringList`). Même mécanisme, même exception.
+  Future<void> _ecrireListeOuRefuser(
+      SharedPreferences prefs, String cle, List<String> valeur) async {
+    final bool ok = await prefs.setStringList(cle, valeur);
+    if (!ok) {
+      if (kDebugMode) {
+        debugPrint('[AlertService] ⚠️ écriture REFUSÉE par le magasin : $cle');
+      }
+      throw const _EcritureAlertesRefusee();
+    }
+  }
+
   /// Sauvegarde l'état complet de l'AlertService.
   ///
   /// Rend `true` si les CINQ écritures ont réellement abouti.
@@ -2445,7 +2479,7 @@ class AlertService extends ChangeNotifier {
           ? List<String>.from(jsonDecode(existing) as List)
           : <String>[];
       pending.add(entree);
-      await prefs.setString(kCleLogiqueFileNotifs, jsonEncode(pending));
+      await _ecrireOuRefuser(prefs, kCleLogiqueFileNotifs, jsonEncode(pending));
     });
     return ecrit ? entree : null;
   }
@@ -2734,7 +2768,7 @@ class AlertService extends ChangeNotifier {
           ? list.sublist(list.length - 20)
           : list;
 
-      await prefs.setString(_favoritesKey, json.encode(trimmed));
+      await _ecrireOuRefuser(prefs, _favoritesKey, json.encode(trimmed));
     });
   }
 
@@ -2790,7 +2824,7 @@ class AlertService extends ChangeNotifier {
           e['dejaParI'] = true;
         }
       }
-      await prefs.setString(_favoritesKey, json.encode(list));
+      await _ecrireOuRefuser(prefs, _favoritesKey, json.encode(list));
     });
   }
 
@@ -2805,7 +2839,7 @@ class AlertService extends ChangeNotifier {
         final ajouteLe = DateTime.tryParse((e as Map)['ajouteLe'] as String? ?? '');
         return ajouteLe != null && ajouteLe.isBefore(hier);
       });
-      await prefs.setString(_favoritesKey, json.encode(list));
+      await _ecrireOuRefuser(prefs, _favoritesKey, json.encode(list));
     });
   }
 
@@ -3347,7 +3381,8 @@ class AlertService extends ChangeNotifier {
   /// ★ B5c — chemin d'écriture n°6 : passe par la barrière.
   Future<void> _sauvegarderConseilIANotifies() async {
     await _ecrireProtege((prefs) async {
-      await prefs.setStringList(_conseilIANotifiesKey, _conseilIANotifies.toList());
+      await _ecrireListeOuRefuser(
+          prefs, _conseilIANotifiesKey, _conseilIANotifies.toList());
     });
   }
 
@@ -3366,8 +3401,9 @@ class AlertService extends ChangeNotifier {
     if (stored != todayKey) {
       _conseilIANotifies.clear();
       await _ecrireProtege((prefs) async {
-        await prefs.setString('${_conseilIANotifiesKey}_date', todayKey);
-        await prefs.setStringList(_conseilIANotifiesKey, _conseilIANotifies.toList());
+        await _ecrireOuRefuser(prefs, '${_conseilIANotifiesKey}_date', todayKey);
+        await _ecrireListeOuRefuser(
+            prefs, _conseilIANotifiesKey, _conseilIANotifies.toList());
       });
     }
   }
@@ -3395,7 +3431,7 @@ class AlertService extends ChangeNotifier {
     if (resumeDate != todayKey) {
       // ★ B5c — chemin d'écriture n°8 : passe par la barrière.
       await _ecrireProtege((prefs) async {
-        await prefs.setString(_conseilIAResumeDateKey, todayKey);
+        await _ecrireOuRefuser(prefs, _conseilIAResumeDateKey, todayKey);
       });
       if (courses.isEmpty) {
         messageBulle = '🎯 Aucune course ne correspond à tes critères pour aujourd\'hui.';

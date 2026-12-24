@@ -1,0 +1,70 @@
+═══════════════════════════════════════════════════════════════════════════
+ TG74 — AlertService : 9 sites non consommés → mécanisme existant appliqué
+ Date : 23/12/2026   Mandat : audit exhaustif des refus d'écriture (§3 familles)
+═══════════════════════════════════════════════════════════════════════════
+
+FAMILLE « écriture dont le booléen de retour est jeté »
+
+1. DÉFAUT — [MESURÉ]
+───────────────────────────────────────────────────────────────────────────
+  `AlertService._ecrireProtege()` rend un `bool` fiable (false sur exception
+  ou reset). MAIS les écritures suivantes JETAIENT le booléen :
+    L1265  setString      hippique_favorites_v1  (§2 heure de favori)
+    L2448  setString      hippique_pending_notifs (seulement méthode de test
+                          `enfilerHorsChainePourMesure` — visibleForTesting)
+    L2737  setString      hippique_favorites_v1  (ajouterFavoriPourWorker)
+    L2793  setString      hippique_favorites_v1  (marquerFavoriCommeParI)
+    L2808  setString      hippique_favorites_v1  (nettoyerFavorisObsoletes)
+    L3350  setStringList  conseil_ia_notifies_v1
+    L3369  setString      conseil_ia_notifies_v1_date
+    L3370  setStringList  conseil_ia_notifies_v1
+    L3398  setString      conseil_ia_resume_date
+
+  [MESURÉ] AVANT (store refuseur sur `hippique_favorites_v1`,
+  `ajouterFavoriPourWorker`) :
+      [TG74] surDisque=false | erreur=null
+      Expected: not null   Actual: <null>
+  → le refus du magasin disparaissait complètement : `_executerEcriture` ne
+    lève pas, donc rendait `true`, et `derniereErreurEcriture` restait nul.
+
+2. CORRECTIF — RÉUTILISE LE MÉCANISME EXISTANT
+───────────────────────────────────────────────────────────────────────────
+  Le dépôt POSSSÈDE DÉJÀ `_EcritureAlertesRefusee` (LOT 2-C, `_save()`
+  tout-ou-rien). Aucun nouveau mécanisme n'est créé :
+    a) `_ecrireOuRefuser(prefs, clé, valeur)` : `setString` + si `false` →
+       throw `const _EcritureAlertesRefusee()` (déjà capturé par
+       `_executerEcriture` → `false` + `_derniereErreurEcriture`).
+    b) `_ecrireListeOuRefuser(prefs, clé, List<String>)` : idem `setStringList`.
+       ⚠️ Le TYPE stocké ne change JAMAIS (`conseil_ia_notifies_v1` est relu
+       par `getStringList` : le convertir en String aurait cassé la lecture).
+    c) 8 sites migrés (le 9ᵉ est `visibleForTesting`, migré aussi par
+       cohérence, aucune portée de production).
+
+  ⚠️ Les 5 écritures de `_save()` (déjà capturées, tout-ou-rien) ne sont PAS
+     touchées. Aucune clé, aucune valeur, aucun ordre modifié. Aucun format
+     persistant modifié. Aucune signature publique modifiée.
+
+3. CONTRE-ÉPREUVE (test/mandat2312_tg74_alert_refus_test.dart)
+───────────────────────────────────────────────────────────────────────────
+  [MESURÉ] APRÈS :
+      [TG74] surDisque=false |
+             erreur=EcritureAlertesRefusee: le stockage a refusé une écriture (false)
+      1/1 PASS
+  assertions : clé absente ; `derniereErreurEcriture` NON NUL ; clé absente
+  après redémarrage simulé.
+
+4. VALIDATIONS
+───────────────────────────────────────────────────────────────────────────
+  [MESURÉ] flutter analyze lib/services/alert_service.dart
+           test/mandat2312_tg74_alert_refus_test.dart → No issues found!
+  [MESURÉ] Non-régression (4 fichiers, 35 tests) :
+           v24_b5c_reset_alertes_test.dart
+           v27_b5c_concurrence_reset_test.dart
+           v34_b5c_rdr01c_barriere_test.dart
+           mandat2312_tg74_alert_refus_test.dart
+           → 35/35 PASS
+
+5. ÉTAT GIT (local, aucun push intermédiaire)
+───────────────────────────────────────────────────────────────────────────
+  ... → 9d0e4f6 TG72 → 2f2fbc3 TG73 → ce commit TG74
+═══════════════════════════════════════════════════════════════════════════
