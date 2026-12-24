@@ -49,7 +49,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../_adapters/depot_sqlite.dart';
 import 'format_sauvegarde.dart';
-import '../../../services/prefs_coherence.dart';
 
 /// Une valeur SharedPreferences avec son type d'origine.
 ///
@@ -138,18 +137,18 @@ class MagasinPrefs {
   ) async {
     switch (valeur.type) {
       case 'StringList':
-        return PrefsCoherence.instance.ecrire(() => prefs.setStringList(
+        return prefs.setStringList(
           cle,
           <String>[for (final e in (valeur.valeur as List)) '$e'],
-        ));
+        );
       case 'String':
-        return PrefsCoherence.instance.ecrire(() => prefs.setString(cle, valeur.valeur as String));
+        return prefs.setString(cle, valeur.valeur as String);
       case 'int':
-        return PrefsCoherence.instance.ecrire(() => prefs.setInt(cle, (valeur.valeur as num).toInt()));
+        return prefs.setInt(cle, (valeur.valeur as num).toInt());
       case 'double':
-        return PrefsCoherence.instance.ecrire(() => prefs.setDouble(cle, (valeur.valeur as num).toDouble()));
+        return prefs.setDouble(cle, (valeur.valeur as num).toDouble());
       case 'bool':
-        return PrefsCoherence.instance.ecrire(() => prefs.setBool(cle, valeur.valeur as bool));
+        return prefs.setBool(cle, valeur.valeur as bool);
       default:
         throw ArgumentError('type SharedPreferences inconnu : ${valeur.type}');
     }
@@ -339,11 +338,6 @@ class TransactionGlobale {
       //    préfixes déjà présente dans cette classe (`_estCleVolatile`) qui est
       //    réutilisée, et l'appelant peut toujours l'ÉTENDRE nommément.
       final prefs = await SharedPreferences.getInstance();
-      // ★ COHÉRENCE PREFS : capture prise APRÈS relecture du stockage, car
-      //   `capturer()` énumère `getKeys()` (cache du greffon) — un cache
-      //   amputé produirait un instantané incomplet, donc un retour arrière
-      //   qui ne restaure pas tout.
-      await PrefsCoherence.instance.reload();
       final capture = _magasin.capturer(
         prefs,
         filtre: (cle) =>
@@ -679,8 +673,7 @@ class TransactionGlobale {
         // Les clés créées APRÈS l'instantané doivent disparaître : les laisser
         // produirait un état mixte, où une part serait revenue en arrière et
         // l'autre non. C'est le seul cas de suppression légitime.
-        // ★ COHÉRENCE PREFS : énumération ATOMIQUE du STOCKAGE.
-        for (final cle in await PrefsCoherence.instance.toutesLesCles()) {
+        for (final cle in prefs.getKeys().toList()) {
           if (attendues.contains(cle)) continue;
           // Les caches volatils et les clés système ne sont pas concernés : ils
           // n'existaient pas dans l'instantané parce qu'ils sont exclus par
@@ -688,7 +681,7 @@ class TransactionGlobale {
           if (_estCleVolatile(cle)) continue;
           // ★★ TG67 : même règle pour la suppression — un refus rend le
           //    retour arrière mensonger.
-          final bool retiree = await PrefsCoherence.instance.ecrire(() => prefs.remove(cle));
+          final bool retiree = await prefs.remove(cle);
           if (!retiree) {
             throw StateError(
                 'retour arrière : suppression refusée pour la clé $cle');

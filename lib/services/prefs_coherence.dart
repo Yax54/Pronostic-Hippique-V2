@@ -1,26 +1,26 @@
 // ═══════════════════════════════════════════════════════════════════════════
 //  COHÉRENCE DES ACCÈS À SharedPreferences — MÉCANISME PARTAGÉ
 //
-//  DÉFAUT MESURÉ (R01c-B, cause identifiée le 24/12 par instrument du store) :
+//  DÉFAUT MESURÉ (R01c-B, mesuré le 24/12/2026, cause identifiée le 24/12) :
 //
 //    `SharedPreferences` garde un CACHE STATIQUE (`_preferenceCache`,
 //    shared_preferences_legacy.dart:108). Trois contrats du greffon le
 //    rendent incohérent avec le stockage dès que deux services travaillent
 //    en même temps :
 //
-//      • `remove(key)` vide le cache PUIS appelle le magasin (l.173-177) :
-//        une suppression refusée laisse le cache vide alors que la clé est
-//        encore sur le disque ;
+//      • `remove(key)` vide le cache PUIS appelle le magasin
+//        (l.173-177) : une suppression refusée laisse le cache vide alors
+//        que la clé est encore sur le disque ;
 //      • `_setValue` écrit le cache PUIS appelle le magasin (l.180-189) :
 //        une écriture refusée laisse le cache porteur de la valeur refusée ;
 //      • `reload()` fait `await getAll()` PUIS `clear()` + `addAll()`
-//        (l.227-231). `clear`/`addAll` sont synchrones : aucun code Dart ne
-//        s'intercale entre les deux. Le défaut n'est donc pas une « fenêtre
-//        vide » mais un INSTANTANÉ PÉRIMÉ : la photographie disque est prise
-//        AVANT qu'une écriture en vol n'aboutisse, puis elle ÉCRASE le
-//        cache. `_setValue` ayant déjà posé la clé dans le cache, le
-//        `reload()` l'en RETIRE ; l'écriture aboutit ensuite : la clé est
-//        sur le disque, absente du cache.
+//        (l.227-231). `clear`/`addAll` sont synchrones : entre les deux,
+//        aucun code Dart ne s'intercale. Le défaut n'est donc PAS une
+//        « fenêtre vide » — c'est un INSTANTANÉ PÉRIMÉ : la photographie
+//        disque est prise AVANT qu'une écriture en vol n'aboutisse, puis
+//        elle ÉCRASE le cache. `_setValue` ayant déjà posé la clé dans le
+//        cache (l.180-189), le `reload()` l'en RETIRE ; l'écriture aboutit
+//        ensuite : la clé est sur le disque, absente du cache.
 //
 //    Mesure reproductible : `SurveillanceEloService.charger()` exécute
 //    `await prefs.reload()` pendant qu'une écriture de cache est suspendue.
@@ -28,29 +28,38 @@
 //    aboutit ensuite (clé bien sur le disque) ; le balayage du reset énumère
 //    `getKeys()` et NE VOIT PAS la clé — elle survit au reset.
 //
-//  CONSÉQUENCE DE CETTE MESURE
-//    Sérialiser les seuls `reload()` ne suffit pas : il faut que les
-//    ÉCRITURES EN VOL soient terminées avant que l'instantané ne soit pris.
+//    CONSÉQUENCE DE CETTE MESURE : sérialiser les seuls `reload()` ne
+//    suffit pas. Il faut que l'écriture en vol soit TERMINÉE avant que
+//    l'instantané ne soit pris — donc que les ÉCRITURES entrent dans la
+//    même file que les rechargements. C'est le rôle de `ecrire()`.
 //
 //  CE QUE CE FICHIER GARANTIT
-//    1. `reload()` n'est jamais pris pendant une écriture en vol : il les
-//       attend, puis relit. Si une écriture NAÎT pendant la lecture disque,
-//       l'instantané est jeté et refait (borné) — la photo rendue décrit
-//       donc toujours un état où AUCUNE écriture n'était en cours.
-//    2. Les `reload()` sont sérialisés entre eux (une photo à la fois).
-//    3. `clesAvecPrefixe()` enchaîne `reload()` et `getKeys()` sans point
-//       d'attente entre les deux : la liste décrit le stockage réel.
-//    4. Les ÉCRITURES ne sont PAS mises en file : elles restent concurrentes
-//       entre elles, comme avant. Aucun service n'est bloqué par le disque
-//       d'un autre.
-//    5. `ecrire()` rend le booléen EXACT du magasin, sans le modifier.
 //
-//  CE QUE CE FICHIER NE FAIT PAS
-//    • Aucune logique métier : il ordonne des opérations existantes.
-//    • Aucun `reload()` « par principe » : une lecture simple (`getString`)
-//      reste directe. Seuls les RECHARGEMENTS et les ÉNUMÉRATIONS passent
-//      par ici — c'est la condition pour ne pas multiplier les `getAll()`.
-//    • Aucun état persistant : rien n'est écrit sur le disque par ce fichier.
+//    1. SÉRIALISATION : lectures-rechargements, écritures, suppressions et
+//       énumérations passent par UNE file unique. Une énumération ne peut
+//       plus s'exécuter pendant le `clear()` d'un `reload()`, ni entre le
+//       cache et le magasin d'une écriture.
+//    2. ATOMICITÉ DE L'ÉNUMÉRATION : `clesAvecPrefixe()` fait
+//       `reload()` + `getKeys()` DANS LA MÊME SECTION, sans point d'attente
+//       entre les deux : la liste rendue décrit le stockage réel, jamais un
+//       cache en cours de reconstruction.
+//    3. DRAIN DES ÉCRITURES ENGAGÉES : une écriture passée par `ecrire()`
+//       est attendue par le `reload()` suivant. Un rechargement ne peut donc
+//       pas photographier un état antérieur à une écriture déjà acceptée.
+//    4. REFUS VISIBLES : `ecrire()` rend le booléen du magasin sans le
+//       modifier ; les appelants continuent d'en faire ce qu'ils doivent.
+//
+//  CE QUE CE FICHIER NE FAIT PAS — et pourquoi
+//
+//    • Il ne remplace AUCUNE logique métier : il ne fait qu'ordonner des
+//      opérations déjà existantes sur le même objet `SharedPreferences`.
+//    • Il n'ajoute pas de `reload()` « par principe » : une lecture simple
+//      (`getString`) hors section reste directe, comme avant. Seules les
+//      ÉNUMÉRATIONS et les RECHARGEMENTS passent par ici, parce qu'eux
+//      seuls voient un cache partiellement reconstruit. C'est la condition
+//      pour ne pas multiplier les `getAll()` disque.
+//    • Il ne crée aucun état persistant : rien n'est écrit sur le disque
+//      par ce fichier.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import 'dart:async';
@@ -59,171 +68,115 @@ import 'package:flutter/foundation.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Coordination des accès à [SharedPreferences].
+/// File unique d'accès coordonnés à [SharedPreferences].
+///
+/// Une seule instance (`instance`) par processus. Toutes les sections sont
+/// exécutées l'une après l'autre, dans l'ordre d'arrivée.
 class PrefsCoherence {
   PrefsCoherence._();
 
   static final PrefsCoherence instance = PrefsCoherence._();
 
-  /// Écritures ENGAGÉES (nées et non terminées), toutes origines confondues.
-  final Set<Future<void>> _enVol = <Future<void>>{};
+  /// Chaîne d'exécution : la section suivante ne démarre qu'après la
+  /// résolution (succès OU échec) de la précédente.
+  Future<void> _file = Future<void>.value();
 
-  /// Incrémenté à chaque écriture ENGAGÉE : permet de savoir si une écriture
-  /// est née PENDANT la lecture disque d'un `reload()`.
-  int _generationEcritures = 0;
-
-  /// File des rechargements : une seule photographie disque à la fois.
-  Future<void> _fileRechargements = Future<void>.value();
-
-  int _nbEcritures = 0;
+  int _nbSections = 0;
   int _nbRechargements = 0;
-  int _nbRelecturesParEcriture = 0;
+  int _nbEcritures = 0;
 
-  int get nbEcritures => _nbEcritures;
+  /// Compteurs de diagnostic (témoins de couverture des tests).
+  int get nbSections => _nbSections;
   int get nbRechargements => _nbRechargements;
+  int get nbEcritures => _nbEcritures;
 
-  /// Nombre de fois où un rechargement a dû être REFÀIT parce qu'une
-  /// écriture était née pendant la lecture disque.
-  int get nbRelecturesParEcriture => _nbRelecturesParEcriture;
-
-  /// Nombre d'écritures actuellement en vol (diagnostic / tests).
-  int get nbEcrituresEnVol => _enVol.length;
-
+  /// Remet les compteurs à zéro. N'affecte aucune opération en vol.
   @visibleForTesting
   void remettreCompteursAZero() {
-    _nbEcritures = 0;
+    _nbSections = 0;
     _nbRechargements = 0;
-    _nbRelecturesParEcriture = 0;
+    _nbEcritures = 0;
   }
 
-  /// Zone : « je suis DANS une écriture coordonnée » (réentrance des reloads
-  /// demandés depuis le corps d'une écriture : ils ne s'attendent pas).
-  static final Object _cleZoneEcriture = Object();
-
-  bool get _dansEcriture => Zone.current[_cleZoneEcriture] == true;
-
-  /// Exécute une ÉCRITURE coordonnée.
+  /// Marqueur de zone : « ce code s'exécute DÉJÀ dans une section ».
   ///
-  /// La future est enregistrée AVANT tout point de reprise : un `reload()`
-  /// demandé ensuite la voit et l'attend. Les écritures ne sont pas mises en
-  /// file les unes derrière les autres : elles restent concurrentes.
-  Future<T> ecrire<T>(Future<T> Function() action) {
-    _generationEcritures++;
-    _nbEcritures++;
-    final completer = Completer<T>();
+  /// Sans lui, une section qui en appellerait une autre (par exemple
+  /// `ecrire()` appelant `section()` en interne) attendrait sa propre fin :
+  /// interblocage. Le marqueur rend la coordination RÉENTRANTE : une
+  /// imbrication s'exécute directement, puisqu'elle est déjà exclusive.
+  static final Object _cleZone = Object();
 
-    // Enveloppe non typée pour le registre des écritures en vol.
-    final enVol = completer.future.then<void>((_) {});
-    _enVol.add(enVol);
-    // Retrait en microtâche APRÈS la complétion, comme les drains existants.
-    enVol.whenComplete(() => _enVol.remove(enVol)).ignore();
+  /// Vrai si le code courant tourne déjà dans une section coordonnée.
+  bool get estDansSection => Zone.current[_cleZone] == true;
 
-    runZoned(
-      () async {
-        try {
-          final r = await action();
-          if (!completer.isCompleted) completer.complete(r);
-        } catch (e, st) {
-          if (!completer.isCompleted) completer.completeError(e, st);
-        }
-      },
-      zoneValues: <Object, Object>{_cleZoneEcriture: true},
-    ).ignore();
-
-    return completer.future;
-  }
-
-  /// Attend que TOUTES les écritures en vol soient terminées.
-  Future<void> _attendreEcritures() async {
-    // Boucle : une écriture peut naître pendant l'attente.
-    var tours = 0;
-    while (_enVol.isNotEmpty && tours < 64) {
-      final copie = List<Future<void>>.from(_enVol);
-      try {
-        await Future.wait(copie);
-      } catch (_) {
-        // Une écriture en échec ne doit jamais faire échouer un rechargement.
-      }
-      tours++;
-    }
-  }
-
-  /// Relit le STOCKAGE et remplace le cache — jamais pendant une écriture.
+  /// Exécute [action] en EXCLUSIVITÉ sur les prefs.
   ///
-  /// Les rechargements sont sérialisés entre eux. Avant DE relire, on attend
-  /// les écritures en vol ; si une écriture NAÎT pendant la lecture disque,
-  /// l'instantané est périmé : on le jette et on refait (borné). L'appelant
-  /// obtient donc un cache qui décrit un état où AUCUNE écriture n'était en
-  /// cours — défaut mesuré R01c-B.
-  Future<void> reload() {
-    // Réentrance : un reload demandé depuis une écriture ne peut pas
-    // s'attendre lui-même. On relit directement (l'écriture en cours est la
-    // nôtre : son cache est déjà posé par le greffon).
-    if (_dansEcriture) {
-      // Un `reload()` demandé depuis le corps d'une écriture ne peut pas
-      // s'attendre lui-même (interblocage) : on relit directement.
-      return _reloadSansDrain();
-    }
-    final precedente = _fileRechargements;
-    final achevee = Completer<void>();
-    _fileRechargements = achevee.future;
-    return () async {
-      try {
-        await precedente;
-        await _reloadBrut();
-      } finally {
-        achevee.complete();
-      }
-    }();
-  }
-
-  /// Relecture SANS drain des écritures en vol.
+  /// Aucune autre section ne s'intercale : ni écriture, ni suppression, ni
+  /// rechargement, ni énumération. [action] reçoit l'instance courante.
   ///
-  /// Réservée à DEUX cas, et à eux seuls :
-  ///   • le cas réentrant (un `reload()` demandé depuis une écriture) ;
-  ///   • le balayage d'un RESET, qui draine LUI-MÊME ses écritures (barrière
-  ///     des services) — attendre ici ferait interbloquer le reset sur une
-  ///     écriture qu'il attend déjà, ce qui est exactement mesuré par V29-F.
-  /// Hors de ces deux cas, c'est `reload()` qu'il faut appeler.
-  Future<void> reloadSansDrain() => _reloadSansDrain();
-
-  /// Relecture sans drain ni file : réservée au cas réentrant.
-  Future<void> _reloadSansDrain() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.reload();
-    _nbRechargements++;
-  }
-
-  Future<void> _reloadBrut() async {
-    const maxEssais = 8;
-    for (var essai = 0; essai < maxEssais; essai++) {
-      await _attendreEcritures();
+  /// Une exception de [action] est propagée à son appelant SANS casser la
+  /// file : la section suivante s'exécute normalement.
+  Future<T> section<T>(
+      Future<T> Function(SharedPreferences prefs) action) async {
+    // Réentrance : déjà exclusif, donc exécution directe.
+    if (estDansSection) {
       final prefs = await SharedPreferences.getInstance();
-      final generationAvant = _generationEcritures;
-      await prefs.reload();
-      _nbRechargements++;
-      final aucuneNouvelle = _generationEcritures == generationAvant;
-      if (aucuneNouvelle && _enVol.isEmpty) return;
-      _nbRelecturesParEcriture++;
+      return action(prefs);
     }
-    // Au-delà de la borne : on garde le dernier état relu. Le cache reste
-    // cohérent avec un état où des écritures étaient en vol — cas
-    // pathologique (écritures en continu), jamais observé en production.
-    if (kDebugMode) {
-      debugPrint('[PrefsCoherence] ⚠️ rechargement non stabilisé après '
-          '$maxEssais essais (écritures continues)');
+
+    final precedente = _file;
+    final achevee = Completer<void>();
+    // La file attend la fin de CE travail (pas de son résultat).
+    _file = achevee.future;
+
+    try {
+      await precedente;
+      _nbSections++;
+      final prefs = await SharedPreferences.getInstance();
+      return await runZoned(
+        () => action(prefs),
+        zoneValues: <Object, Object>{_cleZone: true},
+      );
+    } finally {
+      achevee.complete();
     }
   }
+
+  /// Relit le STOCKAGE et remplace le cache — opération atomique.
+  ///
+  /// C'est le seul moyen fiable de voir l'état réel : le cache peut être
+  /// amputé (reload concurrent) ou mensonger (écriture refusée).
+  Future<void> reload() => section<void>((prefs) async {
+        await prefs.reload();
+        _nbRechargements++;
+      });
+
+  /// Écrit (ou supprime) sous coordination.
+  ///
+  /// Rend le booléen EXACT du magasin : `false` = refus, la clé n'est pas
+  /// durable. Le cache du greffon a déjà été modifié par le greffon lui-même
+  /// (contrat du paquet) — c'est à l'appelant de décider s'il doit
+  /// resynchroniser (`reload()`).
+  Future<bool> ecrire(Future<bool> Function(SharedPreferences prefs) action) =>
+      section<bool>((prefs) async {
+        _nbEcritures++;
+        return action(prefs);
+      });
 
   /// Liste ATOMIQUE des clés du stockage portant [prefixe].
   ///
-  /// `reload()` et `getKeys()` sont enchaînés sans point d'attente entre les
-  /// deux : la liste décrit le STOCKAGE réel.
-  Future<List<String>> clesAvecPrefixe(String prefixe) async {
-    await reload();
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getKeys().where((k) => k.startsWith(prefixe)).toList()..sort();
-  }
+  /// `reload()` et `getKeys()` sont dans la même section, sans point
+  /// d'attente entre les deux. Le résultat décrit donc le STOCKAGE réel, et
+  /// jamais un cache en cours de reconstruction par un rechargement
+  /// concurrent — défaut mesuré R01c-B.
+  Future<List<String>> clesAvecPrefixe(String prefixe) =>
+      section<List<String>>((prefs) async {
+        await prefs.reload();
+        _nbRechargements++;
+        final cles = prefs.getKeys().where((k) => k.startsWith(prefixe)).toList()
+          ..sort();
+        return cles;
+      });
 
   /// Liste ATOMIQUE de TOUTES les clés du stockage.
   Future<List<String>> toutesLesCles() => clesAvecPrefixe('');
@@ -232,11 +185,15 @@ class PrefsCoherence {
   Future<bool> contientSurStockage(String cle) async =>
       (await toutesLesCles()).contains(cle);
 
-  /// Relit le stockage puis applique [lire] SANS point d'attente entre les
-  /// deux.
-  Future<T> lireSurStockage<T>(T Function(SharedPreferences prefs) lire) async {
-    await reload();
-    final prefs = await SharedPreferences.getInstance();
-    return lire(prefs);
-  }
+  /// Relit le stockage puis applique [lire] DANS la même section.
+  ///
+  /// Sert aux lectures qui doivent être décidées sur la base du disque
+  /// (arbitrage « la clé est-elle encore là ? »), pas à chaque lecture
+  /// ordinaire.
+  Future<T> lireSurStockage<T>(T Function(SharedPreferences prefs) lire) =>
+      section<T>((prefs) async {
+        await prefs.reload();
+        _nbRechargements++;
+        return lire(prefs);
+      });
 }

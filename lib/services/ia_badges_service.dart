@@ -5,7 +5,6 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../services/prefs_coherence.dart';
 
 import 'coordination_restauration.dart'; // ★ ARB-30
 
@@ -326,7 +325,7 @@ class IaBadgesService extends ChangeNotifier {
     try {
       final sp = await SharedPreferences.getInstance();
       final map = _debloques.map((k, v) => MapEntry(k, v.toIso8601String()));
-      final bool ok = await PrefsCoherence.instance.ecrire(() => sp.setString(_key, jsonEncode(map)));
+      final bool ok = await sp.setString(_key, jsonEncode(map));
       if (!ok) {
         _nbRefuseesStockage++;
         if (kDebugMode) {

@@ -29,7 +29,6 @@ import '../models/pronostic_resultat_utilisateur.dart'; // ★ v10.76
 import '../models/stats_gros_paris_jour.dart';          // ★ v10.78
 import '../widgets/arrivee_reelle_widget.dart' show buildCourseKey;
 import '../services/ia_memory_models.dart' show IaPronostic;
-import '../services/prefs_coherence.dart';
 import 'pronostic_resultats_repository.dart'; // ★ v10.76
 
 export '../models/quasi_gros_paris_models.dart'
@@ -118,7 +117,7 @@ class QuasiGrosParisService {
 
   Future<bool> _poserDrapeauMigration(
       SharedPreferences prefs, String cle, String operation) async {
-    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setBool(cle, true));
+    final bool ok = await prefs.setBool(cle, true);
     if (!ok) {
       _nbRefusDrapeauxMigration++;
       _derniereErreurDrapeauMigration = StateError(
@@ -313,12 +312,12 @@ class QuasiGrosParisService {
         'signaux':       _signaux.map((s) => s.toJson()).toList(),
         'quasiGagnants': _quasiGagnants.map((q) => q.toJson()).toList(),
       };
-      final bool okSignaux = await PrefsCoherence.instance.ecrire(() => prefs.setString(storageKey, json.encode(map)));
+      final bool okSignaux = await prefs.setString(storageKey, json.encode(map));
       // ── ★ v10.75b : Gros paris gagnants (clé séparée) ────────────────────
       final mapG = {
         'grosParisGagnants': _grosParisGagnants.map((g) => g.toJson()).toList(),
       };
-      final bool okGagnants = await PrefsCoherence.instance.ecrire(() => prefs.setString(storageKeyGagnants, json.encode(mapG)));
+      final bool okGagnants = await prefs.setString(storageKeyGagnants, json.encode(mapG));
       if (!okSignaux || !okGagnants) {
         _nbRefuseesStockage++;
         if (kDebugMode) {
@@ -1783,7 +1782,7 @@ class QuasiGrosParisService {
   ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await PrefsCoherence.instance.reload();
+      await prefs.reload();
       final brut = prefs.getString(cle);
       if (brut == null || brut.isEmpty) {
         return 'persistance : la clé « $cle » est ABSENTE du stockage après '
@@ -1910,7 +1909,7 @@ class QuasiGrosParisService {
   Future<String?> _verifierPersistanceQuasi() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await PrefsCoherence.instance.reload();
+      await prefs.reload();
       final brut = prefs.getString(storageKey);
       if (brut == null || brut.isEmpty) {
         return 'persistance : la clé « $storageKey » est ABSENTE du stockage '

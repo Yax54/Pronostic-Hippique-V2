@@ -49,7 +49,6 @@ import 'recalibration_dynamique_store.dart' show MagasinCalibration;
 import '../widgets/ia/ia_bubble_widget.dart'; // ★ v9.93 : bulle non-partant
 import 'widget_service.dart'; // ★ Lot 4
 import '../models/zt_models.dart';
-import '../services/prefs_coherence.dart';
 
 // ─── Payload pour compute() isolate ─────────────────────────────────────────
 // Tout ce qui entre dans un isolate doit être sérialisable (pas de méthodes).
@@ -483,7 +482,7 @@ class DataRefreshService extends ChangeNotifier {
       //   stockage l'a confirmé. Un refus n'émet donc RIEN (jamais de doublon)
       //   et l'échec reste diagnosticable (`derniereErreurResumeHebdo`).
       //   Aucune donnée métier n'est touchée : seul l'anti-doublon est écrit.
-      final bool marqueurEcrit = await PrefsCoherence.instance.ecrire(() => prefs.setString(_keyResumeHebdoDate, todayKey));
+      final bool marqueurEcrit = await prefs.setString(_keyResumeHebdoDate, todayKey);
       if (!marqueurEcrit) {
         _derniereErreurResumeHebdo =
             'marqueur d\'envoi REFUSÉ ($_keyResumeHebdoDate) — bulle NON émise '
@@ -573,14 +572,14 @@ class DataRefreshService extends ChangeNotifier {
       //  résidu possible est une clé `_ts` seule, que R-DR-01-a supprime et
       //  que la lecture ignore.
       // ───────────────────────────────────────────────────────────────────
-      final okTs = await PrefsCoherence.instance.ecrire(() => prefs.setInt(
-          '${cle}_ts', DateTime.now().millisecondsSinceEpoch));
+      final okTs = await prefs.setInt(
+          '${cle}_ts', DateTime.now().millisecondsSinceEpoch);
 
       // Contrôle de génération entre les DEUX écritures : `setInt` est
       // asynchrone. Un reset survenu pendant sa résolution rend la paire
       // incohérente ; on retire alors le `_ts` déjà posé.
       if (_resetEnCours) {
-        await PrefsCoherence.instance.ecrire(() => prefs.remove('${cle}_ts'));
+        await prefs.remove('${cle}_ts');
         if (kDebugMode) {
           debugPrint('[DataRefresh] ⏭️ cache non écrit : reset survenu entre '
               'les deux écritures — clé _ts orpheline retirée');
@@ -597,13 +596,13 @@ class DataRefreshService extends ChangeNotifier {
         return;
       }
 
-      final okJson = await PrefsCoherence.instance.ecrire(() => prefs.setString(
-          cle, jsonEncode(reunions.map((r) => r.toJson()).toList())));
+      final okJson = await prefs.setString(
+          cle, jsonEncode(reunions.map((r) => r.toJson()).toList()));
 
       if (!okJson) {
         // Écriture du JSON REFUSÉE : le `_ts` déjà écrit devient orphelin.
         // On le supprime pour ne laisser aucune clé partielle.
-        await PrefsCoherence.instance.ecrire(() => prefs.remove('${cle}_ts'));
+        await prefs.remove('${cle}_ts');
         _derniereErreurCache =
             'setString refusé pour $cle — clé _ts orpheline retirée';
         debugPrint('[DataRefresh] ⚠️ $_derniereErreurCache');
@@ -623,18 +622,14 @@ class DataRefreshService extends ChangeNotifier {
 
   Future<void> _nettoyerAnciensCache(
       SharedPreferences prefs, String dateActuelle) async {
-    // ★ COHÉRENCE PREFS : énumération ATOMIQUE du STOCKAGE. `getKeys()` lit le
-    //   cache du greffon, qu'un `reload()` concurrent peut amputer (défaut
-    //   mesuré R01c-B) : une paire périmée pouvait survivre au nettoyage.
-    final keys =
-        await PrefsCoherence.instance.clesAvecPrefixe(_prefsCachePrefix);
+    final keys = prefs.getKeys().where((k) => k.startsWith(_prefsCachePrefix));
     for (final key in keys) {
       final dateKey = key
           .replaceFirst(_prefsCachePrefix, '')
           .replaceAll('_ts', '');
       if (dateKey.length == 8 && dateKey != dateActuelle) {
-        await PrefsCoherence.instance.ecrire(() => prefs.remove(key));
-        await PrefsCoherence.instance.ecrire(() => prefs.remove('${key}_ts'));
+        await prefs.remove(key);
+        await prefs.remove('${key}_ts');
       }
     }
   }

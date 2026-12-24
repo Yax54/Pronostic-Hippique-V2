@@ -34,7 +34,6 @@ import '../services/pmu_api_service.dart'
     show PmuApiService, CauseAbsenceRapports, DiagnosticRapports;
 import '../services/zone_turf_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../services/prefs_coherence.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  0. SOURCES INJECTABLES — testabilité SANS réseau, production INCHANGÉE
@@ -334,7 +333,7 @@ class BackoffTardifStore {
       final encode = <String, dynamic>{
         for (final e in etats.entries) e.key: e.value.toJson(),
       };
-      return await PrefsCoherence.instance.ecrire(() => _prefs.setString(clePrefs, jsonEncode(encode)));
+      return await _prefs.setString(clePrefs, jsonEncode(encode));
     } catch (_) {
       return false;
     }

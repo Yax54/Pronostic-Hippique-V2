@@ -25,7 +25,6 @@ import 'coordination_restauration.dart'; // ★ ARB-34
 import '../models/pronostic_resultat_utilisateur.dart';
 // ignore: unused_import — prioritePari conservé pour rétrocompat éventuelle
 import '../models/quasi_gros_paris_models.dart' show prioritePari;
-import '../services/prefs_coherence.dart';
 
 class PronosticResultatsRepository {
   PronosticResultatsRepository._();
@@ -99,7 +98,7 @@ class PronosticResultatsRepository {
       final prefs = await SharedPreferences.getInstance();
       final encoded = json.encode(
           _items.map((e) => e.toJson()).toList());
-      final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setString(storageKey, encoded));
+      final bool ok = await prefs.setString(storageKey, encoded);
       if (!ok) {
         _nbRefuseesStockage++;
         if (kDebugMode) {
@@ -692,7 +691,7 @@ class PronosticResultatsRepository {
       // ⚠️ `reload()` VIDE le cache puis le remplit depuis le store. Sans lui,
       //    `getString` lirait le cache que `_setValue` vient d'alimenter AVANT
       //    même l'écriture — le contrôle ne mesurerait rien.
-      await PrefsCoherence.instance.reload();
+      await prefs.reload();
       final brut = prefs.getString(storageKey);
       if (brut == null || brut.isEmpty) {
         return 'résultats : persistance NON CONFORME — la clé « $storageKey » '

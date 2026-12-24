@@ -23,7 +23,6 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/zt_models.dart';
-import '../services/prefs_coherence.dart';
 // ★ R21 §3 — import 'alert_service.dart' retiré : plus aucune alerte de cote.
 
 // ── Snapshot d'une cote à un instant T ──────────────────────────────────────
@@ -409,7 +408,7 @@ class CoteTrackerService {
           }).toList();
         });
         final bool ok =
-            await PrefsCoherence.instance.ecrire(() => prefs.setString(_prefsKeyMouvements, jsonEncode(data)));
+            await prefs.setString(_prefsKeyMouvements, jsonEncode(data));
         if (!ok) {
           _signalerRefusMouvements(
               '_sauvegarderMouvements', _prefsKeyMouvements);
@@ -748,7 +747,7 @@ class CoteTrackerService {
           }
         });
         final bool ok =
-            await PrefsCoherence.instance.ecrire(() => prefs.setString('cote_mouvements_live_v1', json.encode(tous)));
+            await prefs.setString('cote_mouvements_live_v1', json.encode(tous));
         if (!ok) {
           _signalerRefusMouvements(
               '_syncMouvementsVersPrefs', 'cote_mouvements_live_v1');

@@ -47,7 +47,6 @@ import 'surveillance_elo_criteres.dart';
 //   accès, donc aucun ordre d'initialisation n'est requis. Vérifié par
 //   `flutter analyze` et par la suite de tests, pas par supposition.
 import 'data_refresh_service.dart';
-import '../services/prefs_coherence.dart';
 
 /// Un cheval surveillé, tel qu'il est PERSISTÉ.
 ///
@@ -223,7 +222,7 @@ class SurveillanceEloService {
       //   mis à jour AVANT le magasin. Après un refus, `getString` rendrait la
       //   valeur REFUSÉE au lieu de ce que porte réellement le disque.
       //   `reload()` relit le stockage : la lecture reflète le DISQUE.
-      await PrefsCoherence.instance.reload();
+      await prefs.reload();
       final brut = prefs.getString(kCleLogique);
       if (brut == null || brut.isEmpty) return out;
       final Object? decode = json.decode(brut);
@@ -292,13 +291,13 @@ class SurveillanceEloService {
         return false;
       }
 
-      final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setString(
+      final bool ok = await prefs.setString(
         kCleLogique,
         json.encode(<String, dynamic>{
           'v': kVersion,
           'chevaux': liste,
         }),
-      ));
+      );
       if (!ok) {
         _enregistrerRefus(chevaux, 'setString');
         return false;
@@ -552,7 +551,7 @@ class SurveillanceEloService {
   Future<bool> reinitialiser() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.remove(kCleLogique));
+      final bool ok = await prefs.remove(kCleLogique);
       if (!ok) {
         _nbRefuseesStockage++;
         _derniereErreurEcriture = StateError(

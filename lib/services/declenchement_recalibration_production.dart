@@ -84,7 +84,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/connaissances/_adapters/depot_sqlite.dart' show DepotSqlite;
 import '../data/connaissances/_adapters/pont_elo.dart' show PontElo;
-import '../services/prefs_coherence.dart';
 import 'laboratoire/lecture_cohorte_probabilites.dart'
     show LectureObservationsConservees, lireObservationsConservees;
 import 'resultat_officiel_publie.dart'
@@ -689,8 +688,8 @@ Future<bool> persisterEtatDeclenchement(
     EtatDeclenchementRecalibration etat) async {
   try {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setString(
-        kCleEtatDeclenchementRecalibration, jsonEncode(etat.toJson())));
+    final bool ok = await prefs.setString(
+        kCleEtatDeclenchementRecalibration, jsonEncode(etat.toJson()));
     if (!ok) {
       _nbRefusPersistanceEtat++;
       _derniereErreurPersistanceEtat = StateError(

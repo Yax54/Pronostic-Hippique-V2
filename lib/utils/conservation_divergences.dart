@@ -21,7 +21,6 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'membres_json.dart';
-import '../services/prefs_coherence.dart';
 
 const int kConservationDivergencesVersion = 1;
 
@@ -232,7 +231,7 @@ class ConservationDivergences {
         sb.write(t);
       }
       sb.write(']}');
-      final ok = await PrefsCoherence.instance.ecrire(() => prefs.setString(cleStockage, sb.toString()));
+      final ok = await prefs.setString(cleStockage, sb.toString());
       if (!ok) derniereErreur = 'setString($cleStockage) a rendu false';
       return ok;
     } catch (e) {
@@ -275,11 +274,7 @@ class ConservationDivergences {
   /// Supprime le conteneur (effacement explicite et tests uniquement).
   Future<void> effacer() async {
     final prefs = await SharedPreferences.getInstance();
-    // ★ COHÉRENCE PREFS : existence testée SUR LE STOCKAGE (le cache du
-    //   greffon peut être amputé par un `reload()` concurrent).
-    if (await PrefsCoherence.instance.contientSurStockage(cleStockage)) {
-      await PrefsCoherence.instance.ecrire(() => prefs.remove(cleStockage));
-    }
+    if (prefs.getKeys().contains(cleStockage)) await prefs.remove(cleStockage);
     oublierMemoire();
   }
 }

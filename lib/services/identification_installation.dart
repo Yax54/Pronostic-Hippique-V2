@@ -94,7 +94,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/connaissances/_adapters/organisation_fichiers.dart'
     show OrganisationFichiers, kDossiers;
 import 'amorcage_restauration.dart' show AmorcageRestauration, EtatAmorcage;
-import '../services/prefs_coherence.dart';
 
 /// Clé du marqueur LOCAL persistant (étape 3).
 ///
@@ -418,7 +417,7 @@ class IdentificationInstallation {
         !marqueurAvant) {
       // Témoin BOOLÉEN : aucune date, aucune estimation. Il atteste seulement
       // qu'une installation a été observée ici.
-      aPose = await PrefsCoherence.instance.ecrire(() => prefs.setBool(kCleMarqueurInstallation, true));
+      aPose = await prefs.setBool(kCleMarqueurInstallation, true);
       if (!aPose) {
         // Un échec n'est pas avalé : il est DIT. Il n'invalide pas l'issue
         // (les faits matériels restent vrais), mais l'appelant saura que le

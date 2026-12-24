@@ -16,7 +16,6 @@ import '../../services/reprise_restauration_service.dart';
 import '../../utils/format_euros.dart';
 import '../../utils/type_pari_utils.dart'; // ★ A-0 — reconnaissance Gagnant+Placé
 import '../../screens/widget_setup_screen.dart';
-import '../../services/prefs_coherence.dart';
 
 
 /// ★ ARB-39 §2 — LE VERDICT MÉMOIRE, RENDU LISIBLE PAR L'INTERFACE.
@@ -101,13 +100,13 @@ class ProfileProfilTabState extends State<ProfileProfilTab> {
 
   Future<void> _sauvegarderNom(String nom) async {
     final prefs = await SharedPreferences.getInstance();
-    await PrefsCoherence.instance.ecrire(() => prefs.setString(_keyNom, nom));
+    await prefs.setString(_keyNom, nom);
     setState(() => _nomProfil = nom);
   }
 
   Future<void> _sauvegarderPhoto(String path) async {
     final prefs = await SharedPreferences.getInstance();
-    await PrefsCoherence.instance.ecrire(() => prefs.setString(_keyPhotoPath, path));
+    await prefs.setString(_keyPhotoPath, path);
     setState(() => _photoPath = path);
   }
 
@@ -886,7 +885,7 @@ class ProfileProfilTabState extends State<ProfileProfilTab> {
                 onTap: () async {
                   Navigator.pop(ctx);
                   final prefs = await SharedPreferences.getInstance();
-                  await PrefsCoherence.instance.ecrire(() => prefs.remove(_keyPhotoPath));
+                  await prefs.remove(_keyPhotoPath);
                   setState(() => _photoPath = null);
                 },
               ),

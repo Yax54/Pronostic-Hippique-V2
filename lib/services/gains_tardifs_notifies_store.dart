@@ -55,7 +55,6 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:shared_preferences/shared_preferences.dart';
-import '../services/prefs_coherence.dart';
 
 /// Clé `SharedPreferences` de la mémoire d'idempotence.
 ///
@@ -187,14 +186,14 @@ class MemoireGainsTardifsNotifies {
     tout[cleIdempotence] = horodatage;
     try {
       final encode = <String, dynamic>{...tout};
-      final ok = await PrefsCoherence.instance.ecrire(() => _prefs.setString(clePrefs, jsonEncode(encode)));
+      final ok = await _prefs.setString(clePrefs, jsonEncode(encode));
       if (!ok) {
         _enregistrerRefus(cleIdempotence, horodatage);
         return false;
       }
       // Confirmation par RELECTURE du DISQUE seul (jamais de la superposition,
       // qui rendrait la confirmation triviale).
-      await PrefsCoherence.instance.reload();
+      await _prefs.reload();
       if (!_lireDisque().containsKey(cleIdempotence)) {
         _enregistrerRefus(cleIdempotence, horodatage);
         return false;
@@ -220,12 +219,12 @@ class MemoireGainsTardifsNotifies {
     tout.remove(cleIdempotence);
     try {
       final ok =
-          await PrefsCoherence.instance.ecrire(() => _prefs.setString(clePrefs, jsonEncode(<String, dynamic>{...tout})));
+          await _prefs.setString(clePrefs, jsonEncode(<String, dynamic>{...tout}));
       if (!ok) {
         _enregistrerRefusEffacement(cleIdempotence);
         return false;
       }
-      await PrefsCoherence.instance.reload();
+      await _prefs.reload();
       if (_lireDisque().containsKey(cleIdempotence)) {
         _enregistrerRefusEffacement(cleIdempotence);
         return false;

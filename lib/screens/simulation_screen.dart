@@ -43,7 +43,6 @@ import '../widgets/ia/panneau_v6_experimental.dart';
 import '../widgets/ia/panneau_matrice_trois_modes.dart';
 // ★ §11 — probabilités calibrées des douze cases (consommateur de production).
 import '../widgets/ia/panneau_probabilites_autonome.dart';
-import '../services/prefs_coherence.dart';
 
 // ══════════════════════════════════════════════════════════════════════════
 //  Presets discipline-aware ★ v10.32
@@ -210,7 +209,7 @@ class _SimulationScreenState extends State<SimulationScreen> {
         'mults': _mults,
         'actifs': _critersActifs.toList(),
       };
-      final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setString(_kEtatLabo, json.encode(etat)));
+      final bool ok = await prefs.setString(_kEtatLabo, json.encode(etat));
       if (!ok) {
         _derniereErreurEtatLabo =
             'état du laboratoire NON mémorisé ($_kEtatLabo) — il repartira de '

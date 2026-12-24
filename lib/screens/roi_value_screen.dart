@@ -41,7 +41,6 @@ import '../widgets/roi/roi_tab_type_pari.dart';
 import '../widgets/roi/roi_tab_value.dart';
 import '../widgets/roi/roi_tab_outsiders.dart';
 import '../widgets/roi/roi_tab_faux_favoris.dart';
-import '../services/prefs_coherence.dart';
 
 class RoiValueScreen extends StatefulWidget {
   const RoiValueScreen({super.key});
@@ -150,19 +149,19 @@ class _RoiValueScreenState extends State<RoiValueScreen>
   Future<void> _persisterFiltre(RoiValueFilters f) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await PrefsCoherence.instance.ecrire(() => prefs.setString(_kFiltreDiscipline, f.discipline));
-      await PrefsCoherence.instance.ecrire(() => prefs.setString(_kFiltrePeriode,    f.periode));
-      await PrefsCoherence.instance.ecrire(() => prefs.setString(_kFiltreTypePari,   f.typePari));
+      await prefs.setString(_kFiltreDiscipline, f.discipline);
+      await prefs.setString(_kFiltrePeriode,    f.periode);
+      await prefs.setString(_kFiltreTypePari,   f.typePari);
       if (f.debutPerso != null) {
-        await PrefsCoherence.instance.ecrire(() => prefs.setString(
-            _kFiltreDebutPerso, f.debutPerso!.toIso8601String()));
+        await prefs.setString(
+            _kFiltreDebutPerso, f.debutPerso!.toIso8601String());
       } else {
-        await PrefsCoherence.instance.ecrire(() => prefs.remove(_kFiltreDebutPerso));
+        await prefs.remove(_kFiltreDebutPerso);
       }
       if (f.finPerso != null) {
-        await PrefsCoherence.instance.ecrire(() => prefs.setString(_kFiltreFinPerso, f.finPerso!.toIso8601String()));
+        await prefs.setString(_kFiltreFinPerso, f.finPerso!.toIso8601String());
       } else {
-        await PrefsCoherence.instance.ecrire(() => prefs.remove(_kFiltreFinPerso));
+        await prefs.remove(_kFiltreFinPerso);
       }
     } catch (_) {
       // Silencieux — la préférence d'affichage n'est pas un mécanisme critique.

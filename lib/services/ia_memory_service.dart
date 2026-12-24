@@ -113,7 +113,6 @@ import '../models/pronostic_resultat_utilisateur.dart' show PronosticResultatUti
 // ★ R21 §3 (D18) : préservation des données illisibles, ajout seul, sans plafond.
 import 'preservation_donnees.dart';
 import 'diagnostic_v6.dart';
-import '../services/prefs_coherence.dart';
 
 /// ★ B5c-P1 : issue d'une écriture protégée.
 ///
@@ -3001,11 +3000,9 @@ class IaMemoryService extends ChangeNotifier {
         try {
           // Même instance que celle utilisée par `_load()` : `getInstance()`
           // rend le cache déjà construit, c'est précisément lui qu'il faut
-          // resynchroniser. Le rechargement passe désormais par la file
-          // partagée (`PrefsCoherence`) : il attend les écritures en vol des
-          // autres services et ne peut plus être doublé par un `reload()`
-          // concurrent.
-          await PrefsCoherence.instance.reload();
+          // resynchroniser.
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.reload();
         } catch (eRechargement) {
           // État résiduel assumé : le cache reste tel qu'il était après les
           // suppressions — vide pour les clés que le store a refusées, alors
@@ -3117,7 +3114,7 @@ class IaMemoryService extends ChangeNotifier {
   ///    la même lecture du stockage, sans l'écart introduit par le cache.
   Future<void> _resynchroniserCachePrefs(SharedPreferences prefs) async {
     try {
-      await PrefsCoherence.instance.reload();
+      await prefs.reload();
       // Cache = stockage : plus rien à resynchroniser jusqu'au prochain refus.
       _refusEcritureObserve = false;
     } catch (e) {
@@ -3893,7 +3890,7 @@ class IaMemoryService extends ChangeNotifier {
   ///   ⚠️ Aucun changement de contrat métier : la valeur écrite et son format
   ///   sont identiques ; seul le compte-rendu de l'écriture change.
   Future<void> _ecrireOuLeve(SharedPreferences prefs, String cle, String valeur) async {
-    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setString(cle, valeur));
+    final bool ok = await prefs.setString(cle, valeur);
     if (!ok) {
       _nbRefuseesStockage++;
       if (kDebugMode) {
@@ -3907,7 +3904,7 @@ class IaMemoryService extends ChangeNotifier {
   /// ★ TG77 — variante `bool` de [_ecrireOuLeve] (même famille, même contrat).
   Future<void> _ecrireBoolOuLeve(
       SharedPreferences prefs, String cle, bool valeur) async {
-    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setBool(cle, valeur));
+    final bool ok = await prefs.setBool(cle, valeur);
     if (!ok) {
       _nbRefuseesStockage++;
       if (kDebugMode) {
@@ -3920,7 +3917,7 @@ class IaMemoryService extends ChangeNotifier {
 
   /// ★ TG77 — variante `remove` de [_ecrireOuLeve] (même famille, même contrat).
   Future<void> _retirerOuLeve(SharedPreferences prefs, String cle) async {
-    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.remove(cle));
+    final bool ok = await prefs.remove(cle);
     if (!ok) {
       _nbRefuseesStockage++;
       if (kDebugMode) {
@@ -3942,7 +3939,7 @@ class IaMemoryService extends ChangeNotifier {
   ///   Rend `true` si l'écriture a été acceptée par le magasin.
   Future<bool> _ecrireOuSignaler(
       SharedPreferences prefs, String cle, String valeur) async {
-    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setString(cle, valeur));
+    final bool ok = await prefs.setString(cle, valeur);
     if (!ok) {
       _nbRefuseesStockage++;
       _refusEcritureObserve = true;
@@ -3957,7 +3954,7 @@ class IaMemoryService extends ChangeNotifier {
 
   Future<bool> _ecrireListeOuSignaler(
       SharedPreferences prefs, String cle, List<String> valeur) async {
-    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setStringList(cle, valeur));
+    final bool ok = await prefs.setStringList(cle, valeur);
     if (!ok) {
       _nbRefuseesStockage++;
       _refusEcritureObserve = true;
@@ -3971,7 +3968,7 @@ class IaMemoryService extends ChangeNotifier {
   }
 
   Future<bool> _retirerOuSignaler(SharedPreferences prefs, String cle) async {
-    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.remove(cle));
+    final bool ok = await prefs.remove(cle);
     if (!ok) {
       _nbRefuseesStockage++;
       _refusEcritureObserve = true;
@@ -4045,8 +4042,8 @@ class IaMemoryService extends ChangeNotifier {
             );
             final ResultatPreservation res = ajouterSansEcraser(deja, entree);
             if (res.ajoutee) {
-              await PrefsCoherence.instance.ecrire(() => prefs.setString(
-                  _poidsFautifKey, encoderPreservation(res.entrees)));
+              await prefs.setString(
+                  _poidsFautifKey, encoderPreservation(res.entrees));
               if (kDebugMode) {
                 debugPrint('[IaMemory] 🛟 témoin de poids préservé dans '
                     '`$_poidsFautifKey` avant écrasement '
@@ -4200,8 +4197,8 @@ class IaMemoryService extends ChangeNotifier {
           }
           bool ventilationEcrite = true;
           if (aVentilation) {
-            ventilationEcrite = await PrefsCoherence.instance.ecrire(() => prefs.setString(
-                _statsTypesSourcesKey, ventilationAecrire!));
+            ventilationEcrite = await prefs.setString(
+                _statsTypesSourcesKey, ventilationAecrire!);
             if (!ventilationEcrite && kDebugMode) {
               debugPrint('[IaMemory] ⚠️ ventilation NON écrite — agrégat gelé '
                   'pour ne pas désynchroniser le disque');
@@ -4246,9 +4243,9 @@ class IaMemoryService extends ChangeNotifier {
                   'ventilation remise à l\'état précédent');
             }
             final bool remise = ventilationAvant == null
-                ? await PrefsCoherence.instance.ecrire(() => prefs.remove(_statsTypesSourcesKey))
-                : await PrefsCoherence.instance.ecrire(() => prefs
-                    .setString(_statsTypesSourcesKey, ventilationAvant));
+                ? await prefs.remove(_statsTypesSourcesKey)
+                : await prefs
+                    .setString(_statsTypesSourcesKey, ventilationAvant);
             if (!remise) {
               _refusEcritureObserve = true;
               _paireStatsDivergente = true;
@@ -4261,7 +4258,7 @@ class IaMemoryService extends ChangeNotifier {
             return;
           }
           final bool agregatEcrit =
-              await PrefsCoherence.instance.ecrire(() => prefs.setStringList(_statsTypesKey, agregatAecrire));
+              await prefs.setStringList(_statsTypesKey, agregatAecrire);
           // ★ Refus de l'agrégat ⇒ le cache porte la valeur REFUSÉE.
           if (!agregatEcrit) _refusEcritureObserve = true;
           // ★ MANDAT 23/12 (suite) — CAS INVERSE DE G6 : LA VENTILATION RÉUSSIT,
@@ -4298,9 +4295,9 @@ class IaMemoryService extends ChangeNotifier {
                   'remise à sa valeur précédente (disque cohérent)');
             }
             final bool restauree = ventilationAvant == null
-                ? await PrefsCoherence.instance.ecrire(() => prefs.remove(_statsTypesSourcesKey))
-                : await PrefsCoherence.instance.ecrire(() => prefs
-                    .setString(_statsTypesSourcesKey, ventilationAvant));
+                ? await prefs.remove(_statsTypesSourcesKey)
+                : await prefs
+                    .setString(_statsTypesSourcesKey, ventilationAvant);
             // ★ UN ÉCHEC DE RESTAURATION NE DOIT PAS ÊTRE SILENCIEUX : la
             //   paire reste alors divergente sur le disque, ce qui est
             //   exactement l'état que ce bloc existe pour empêcher. On le
@@ -4370,8 +4367,8 @@ class IaMemoryService extends ChangeNotifier {
               ),
             );
             if (resS.ajoutee) {
-              await PrefsCoherence.instance.ecrire(() => prefs.setString(
-                  _seuilsFautifKey, encoderPreservation(resS.entrees)));
+              await prefs.setString(
+                  _seuilsFautifKey, encoderPreservation(resS.entrees));
               if (kDebugMode) {
                 debugPrint('[IaMemory] 🛟 témoin de seuils préservé dans '
                     '`$_seuilsFautifKey` avant écrasement '
@@ -6038,19 +6035,19 @@ class IaMemoryService extends ChangeNotifier {
         if (revision != _revisionEtatV6) throw StateError('Génération V6 expirée');
         final avant = prefs.getString(_thetaV6Key);
         try {
-          final ok = await PrefsCoherence.instance.ecrire(() => prefs.setString(_thetaV6Key, texte));
-          await PrefsCoherence.instance.reload();
+          final ok = await prefs.setString(_thetaV6Key, texte);
+          await prefs.reload();
           if (!ok || prefs.getString(_thetaV6Key) != texte) {
             throw StateError('Instantané V6 non confirmé');
           }
         } catch (_) {
           // Un refus peut avoir modifié le cache local. N'écraser aucune
           // version que nous n'avons pas produite, notamment après restauration.
-          await PrefsCoherence.instance.reload();
+          await prefs.reload();
           if (revision == _revisionEtatV6 && prefs.getString(_thetaV6Key) == texte) {
-            final retour = avant == null ? await PrefsCoherence.instance.ecrire(() => prefs.remove(_thetaV6Key))
-                : await PrefsCoherence.instance.ecrire(() => prefs.setString(_thetaV6Key, avant));
-            await PrefsCoherence.instance.reload();
+            final retour = avant == null ? await prefs.remove(_thetaV6Key)
+                : await prefs.setString(_thetaV6Key, avant);
+            await prefs.reload();
             if (!retour || prefs.getString(_thetaV6Key) != avant) {
               throw StateError('Récupération du précédent V6 non confirmée');
             }
@@ -6062,7 +6059,7 @@ class IaMemoryService extends ChangeNotifier {
         }
         // Un défaut du miroir ne change pas la validité de l'instantané.
         try {
-          if (!await PrefsCoherence.instance.ecrire(() => prefs.setString(_derniereReestimationV6Key, date))) {
+          if (!await prefs.setString(_derniereReestimationV6Key, date)) {
             throw StateError('Date miroir V6 refusée');
           }
         } catch (e) {
@@ -7542,7 +7539,7 @@ class IaMemoryService extends ChangeNotifier {
             '${now.day.toString().padLeft(2, '0')}'
             '${now.month.toString().padLeft(2, '0')}'
             '${now.year}';
-        await PrefsCoherence.instance.ecrire(() => prefsAnalyse.setString('ia_derniere_analyse_v1', dateStr));
+        await prefsAnalyse.setString('ia_derniere_analyse_v1', dateStr);
       } catch (_) {}
 
       // ── ÉTAPE 4 : Rapport journalier ──────────────────────────────────────
@@ -7574,7 +7571,7 @@ class IaMemoryService extends ChangeNotifier {
       final hebdo = calculerRapportHebdo();
       if (hebdo != null) {
         final prefsHebdo = await SharedPreferences.getInstance();
-        await PrefsCoherence.instance.ecrire(() => prefsHebdo.setString('ia_rapport_hebdo_v1', jsonEncode(hebdo)));
+        await prefsHebdo.setString('ia_rapport_hebdo_v1', jsonEncode(hebdo));
       }
       notifyListeners();
 
@@ -9540,7 +9537,7 @@ class IaMemoryService extends ChangeNotifier {
         final avant = {for (final k in cible.keys) k: prefs.getString(k)};
         final touches = <String>[];
         Future<bool> appliquer(String cle, String? valeur) async =>
-            valeur == null ? PrefsCoherence.instance.ecrire(() => prefs.remove(cle)) : PrefsCoherence.instance.ecrire(() => prefs.setString(cle, valeur));
+            valeur == null ? prefs.remove(cle) : prefs.setString(cle, valeur);
         try {
           for (final k in cible.keys) {
             if (_resetEnCours || revision != _revisionEtatV6) {
@@ -9552,19 +9549,19 @@ class IaMemoryService extends ChangeNotifier {
               throw StateError('Reset V6 non confirmé pour $k');
             }
           }
-          await PrefsCoherence.instance.reload();
+          await prefs.reload();
           if (cible.keys.any((k) => prefs.getString(k) != cible[k])) {
             throw StateError('Relecture du reset V6 incohérente');
           }
         } catch (_) {
-          await PrefsCoherence.instance.reload();
+          await prefs.reload();
           for (final k in touches.reversed) {
             if (_resetEnCours || revision != _revisionEtatV6) rethrow;
             if (prefs.getString(k) == cible[k] && !await appliquer(k, avant[k])) {
               throw StateError('Rétablissement V6 non confirmé pour $k');
             }
           }
-          await PrefsCoherence.instance.reload();
+          await prefs.reload();
           if (touches.any((k) => prefs.getString(k) != avant[k])) {
             throw StateError('Rétablissement V6 incomplet après refus');
           }
@@ -10070,7 +10067,7 @@ class IaMemoryService extends ChangeNotifier {
       // 2. Si c'est aujourd'hui → supprimer aussi ia_premium_du_jour_v1
       final todayKey = _todayKey();
       if (keyDate == todayKey) {
-        final bool retire = await PrefsCoherence.instance.ecrire(() => prefs.remove(_premiumDuJourKey));
+        final bool retire = await prefs.remove(_premiumDuJourKey);
         if (!retire) {
           if (kDebugMode) {
             debugPrint('[IaMemory] ⚠️ retrait REFUSÉ par le magasin : '

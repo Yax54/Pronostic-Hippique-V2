@@ -19,7 +19,6 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/zt_models.dart';
 import '../services/elo_service.dart';
-import '../services/prefs_coherence.dart';
 import '../widgets/ia/ia_speech_widget.dart'; // ★ v9.85
 
 class FicheChevalScreen extends StatefulWidget {
@@ -93,7 +92,7 @@ class _FicheChevalScreenState extends State<FicheChevalScreen>
       suivis.add(_cleCheval);
     }
     final bool ok =
-        await PrefsCoherence.instance.ecrire(() => prefs.setStringList('chevaux_suivis_v1', suivis.toList()));
+        await prefs.setStringList('chevaux_suivis_v1', suivis.toList());
     if (!ok) {
       _derniereErreurSuivi =
           'suivi du cheval NON mémorisé (chevaux_suivis_v1)';
