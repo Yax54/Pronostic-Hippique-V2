@@ -98,6 +98,22 @@ class QuasiGrosParisService {
 
   bool _charge = false;
 
+  // ── ★ TG72 — observabilité du refus d'écriture du magasin ─────────────────
+  //
+  //   MÊME FAMILLE QUE TG69 (PronosticResultatsRepository), TG70
+  //   (IaBadgesService) et TG71 (IaUserPrefsService) : `_sauvegarder()`
+  //   rendait `void` en jetant les DEUX booléens de `prefs.setString`
+  //   (`storageKey` et `storageKeyGagnants`). Un magasin qui REFUSE (retour
+  //   `false`, sans exception) produisait une fausse réussite : les signaux
+  //   étaient annoncés sauvegardés alors qu'aucune écriture n'avait eu lieu.
+  //
+  //   AUCUNE règle métier (évaluation ordre/désordre, types dérivés, purge
+  //   90 jours, rétention) n'est touchée.
+  int _nbRefuseesStockage = 0;
+  int get nbRefuseesStockage => _nbRefuseesStockage;
+  Object? _derniereErreurEcriture;
+  Object? get derniereErreurEcriture => _derniereErreurEcriture;
+
   List<GrosPariSurveiller> get signaux           => List.unmodifiable(_signaux);
   List<QuasiGagnant>       get quasiGagnants     => List.unmodifiable(_quasiGagnants);
   /// ★ v10.75b : accès lecture seule aux vrais gagnants
@@ -244,7 +260,11 @@ class QuasiGrosParisService {
     }
   }
 
-  Future<void> _sauvegarder() async {
+  /// ★ TG72 — rend `true` seulement si les DEUX écritures ont été acceptées.
+  ///
+  ///   `false` = le magasin a REFUSÉ (au moins une clé) ou a levé. Le refus
+  ///   est compté et exposé (`nbRefuseesStockage`), jamais avalé en silence.
+  Future<bool> _sauvegarder() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       // ── Signaux + quasi (clé historique inchangée) ───────────────────────
@@ -252,14 +272,26 @@ class QuasiGrosParisService {
         'signaux':       _signaux.map((s) => s.toJson()).toList(),
         'quasiGagnants': _quasiGagnants.map((q) => q.toJson()).toList(),
       };
-      await prefs.setString(storageKey, json.encode(map));
+      final bool okSignaux = await prefs.setString(storageKey, json.encode(map));
       // ── ★ v10.75b : Gros paris gagnants (clé séparée) ────────────────────
       final mapG = {
         'grosParisGagnants': _grosParisGagnants.map((g) => g.toJson()).toList(),
       };
-      await prefs.setString(storageKeyGagnants, json.encode(mapG));
+      final bool okGagnants = await prefs.setString(storageKeyGagnants, json.encode(mapG));
+      if (!okSignaux || !okGagnants) {
+        _nbRefuseesStockage++;
+        if (kDebugMode) {
+          debugPrint('[QuasiGros] ⚠️ Sauvegarde REFUSÉE par le magasin '
+              '(signaux=${okSignaux ? 'ok' : 'REFUS'}, '
+              'gagnants=${okGagnants ? 'ok' : 'REFUS'}, '
+              'refus n°$_nbRefuseesStockage)');
+        }
+      }
+      return okSignaux && okGagnants;
     } catch (e) {
+      _derniereErreurEcriture = e;
       if (kDebugMode) debugPrint('[QuasiGros] Erreur sauvegarde: $e');
+      return false;
     }
   }
 
@@ -321,6 +353,9 @@ class QuasiGrosParisService {
           evaluation:         evaluation,
           arriveePMUComplete: arriveePMUComplete,
         );
+        // ★ TG72 — instantané AVANT mutation (RAM = disque en cas de refus).
+        final List<GrosPariGagnant> avantGagnants = List.of(_grosParisGagnants);
+        final List<QuasiGagnant>    avantQuasi    = List.of(_quasiGagnants);
         _grosParisGagnants.add(gagnant);
 
         // ── Nettoyer le quasi éventuel pour cette course ────────────────────
@@ -331,7 +366,21 @@ class QuasiGrosParisService {
             q.source == SourceQuasiGagnant.grosParisSurveiller);
         final nbSupprimes = nbAvant - _quasiGagnants.length;
 
-        await _sauvegarder();
+        final bool ecrite = await _sauvegarder();
+        if (!ecrite) {
+          _grosParisGagnants
+            ..clear()
+            ..addAll(avantGagnants);
+          _quasiGagnants
+            ..clear()
+            ..addAll(avantQuasi);
+          if (kDebugMode) {
+            debugPrint('[QuasiGros] ⛔ écriture REFUSÉE — gagnant '
+                '« ${gagnant.labelStatut} » NON enregistré, mémoire restaurée');
+          }
+          // `false` signifie déjà « pas enregistré » pour les appelants.
+          return false;
+        }
 
         if (kDebugMode) {
           debugPrint('[QuasiGros] ✅ Gagnant enregistré : '
@@ -575,6 +624,13 @@ class QuasiGrosParisService {
         );
       }
 
+      // ★ TG72 — instantané AVANT la boucle qui mute `_grosParisGagnants` et
+      //   `_quasiGagnants`. Sur refus du magasin, la mémoire est restaurée à
+      //   l'état du disque et l'issue rendue est « aucun changement » — ce qui
+      //   est exact, puisque rien n'a été persisté.
+      final List<GrosPariGagnant> avantGagnants = List.of(_grosParisGagnants);
+      final List<QuasiGagnant>    avantQuasi    = List.of(_quasiGagnants);
+
       for (final signal in _signaux) {
         // Filtre période
         if (signal.dateCourse.isBefore(debut) || signal.dateCourse.isAfter(fin)) {
@@ -659,7 +715,25 @@ class QuasiGrosParisService {
       }
 
       if (nbNouveauxGagnants > 0 || nbQuasiSupprimes > 0) {
-        await _sauvegarder();
+        final bool ecrite = await _sauvegarder();
+        if (!ecrite) {
+          _grosParisGagnants
+            ..clear()
+            ..addAll(avantGagnants);
+          _quasiGagnants
+            ..clear()
+            ..addAll(avantQuasi);
+          if (kDebugMode) {
+            debugPrint('[QuasiGros] ⛔ écriture REFUSÉE — recalcul historique NON '
+                'persisté ($nbNouveauxGagnants gagnants, $nbQuasiSupprimes quasi), '
+                'mémoire restaurée');
+          }
+          return MigrationGrosParisResult(
+            signauxAnalyses:  signauxAnalyses,
+            gagnantsDesordre: 0,
+            quasiSupprimes:   0,
+          );
+        }
         if (kDebugMode) {
           debugPrint('[QuasiGros] Recalcul historique : '
               '+$nbNouveauxGagnants gagnants, $nbQuasiSupprimes quasi supprimés, '
@@ -704,11 +778,24 @@ class QuasiGrosParisService {
       },
       action: () async {
         await charger();
+        // ★ TG72 — instantané AVANT mutation.
+        final List<QuasiGagnant> avantQuasi = List.of(_quasiGagnants);
         final nbAvant = _quasiGagnants.length;
         _quasiGagnants.removeWhere((q) => q.courseKey == courseKey);
         final nbSupprimes = nbAvant - _quasiGagnants.length;
         if (nbSupprimes > 0) {
-          await _sauvegarder();
+          final bool ecrite = await _sauvegarder();
+          if (!ecrite) {
+            _quasiGagnants
+              ..clear()
+              ..addAll(avantQuasi);
+            if (kDebugMode) {
+              debugPrint('[QuasiGros] ⛔ écriture REFUSÉE — suppression des '
+                  '$nbSupprimes quasi de $courseKey NON persistée, '
+                  'mémoire restaurée');
+            }
+            return;
+          }
           if (kDebugMode) {
             debugPrint('[QuasiGros] supprimerQuasiGagnantPourCourse: '
                 '$nbSupprimes quasi supprimés pour $courseKey');
@@ -736,12 +823,25 @@ class QuasiGrosParisService {
       },
       action: () async {
         await charger();
+        // ★ TG72 — instantané AVANT mutation.
+        final List<QuasiGagnant> avantQuasi = List.of(_quasiGagnants);
         final nbAvant = _quasiGagnants.length;
         _quasiGagnants
             .removeWhere((q) => courseKeysGagnantes.contains(q.courseKey));
         final nbSupprimes = nbAvant - _quasiGagnants.length;
         if (nbSupprimes > 0) {
-          await _sauvegarder();
+          final bool ecrite = await _sauvegarder();
+          if (!ecrite) {
+            _quasiGagnants
+              ..clear()
+              ..addAll(avantQuasi);
+            if (kDebugMode) {
+              debugPrint('[QuasiGros] ⛔ écriture REFUSÉE — $nbSupprimes quasi '
+                  'NON supprimés en persistance, mémoire restaurée');
+            }
+            // Aucune suppression persistée : 0 est EXACT, pas inventé.
+            return 0;
+          }
           if (kDebugMode) {
             debugPrint('[QuasiGros] supprimerQuasiRequalifies: '
                 '$nbSupprimes quasi supprimés pour '
@@ -1178,6 +1278,9 @@ class QuasiGrosParisService {
       },
       action: () async {
         await charger();
+        // ★ TG72 — instantané AVANT mutation : sur refus du magasin, la mémoire
+        //   est remise à l'état du disque (RAM = disque).
+        final List<GrosPariSurveiller> avant = List.of(_signaux);
         // Merge : anciens + nouveaux, les nouveaux écrasent par id
         final map = <String, GrosPariSurveiller>{
           for (final s in _signaux) s.id: s,
@@ -1191,7 +1294,18 @@ class QuasiGrosParisService {
         // Purge > 90 jours
         final limite = DateTime.now().subtract(const Duration(days: 90));
         _signaux.removeWhere((s) => s.dateCourse.isBefore(limite));
-        await _sauvegarder();
+        final bool ecrite = await _sauvegarder();
+        if (!ecrite) {
+          _signaux
+            ..clear()
+            ..addAll(avant);
+          if (kDebugMode) {
+            debugPrint('[QUASI_GROS_PARIS_SAVE] ⛔ écriture REFUSÉE — '
+                '${signaux.length} signal(aux) NON persisté(s), '
+                'mémoire restaurée à l\'état disque');
+          }
+          return;
+        }
         if (kDebugMode) {
           debugPrint('[QUASI_GROS_PARIS_SAVE] ${_signaux.length} signaux sauvegardés '
               '(batch: ${signaux.length})');
@@ -1798,7 +1912,32 @@ class QuasiGrosParisService {
         } catch (_) {}
       }
       _charge = true;
-      await _sauvegarder();
+      // ★ TG72 — le booléen est CONSOMMÉ, mais la RAM n'est PAS restaurée ici.
+      //
+      //   ⚠️ CONTRAT SPÉCIFIQUE DU CHEMIN D'IMPORT — NE PAS CONFONDRE AVEC LES
+      //      CINQ AUTRES APPELANTS. Cette méthode est appelée par
+      //      `importerDepuisBackup()`, dont la porte ARB-40 §5 possède DÉJÀ un
+      //      contrôle validé (`_verifierApplicationImport`, mesuré par T13, P3,
+      //      P4) qui vérifie le contenu PUIS la persistance réelle (relecture
+      //      après `reload()`). Ce contrôle est ce qui rend `appliquee` crédible.
+      //
+      //      Mesuré : restaurer la RAM ici (comme sur les 5 autres appels)
+      //      faisait échouer le contrôle de CONTENU avant celui de PERSISTANCE
+      //      (`contenu NON CONFORME — quasiGagnants : 0 attendu(s), 1 présent(s)`)
+      //      et remplaait un diagnostic `persistance` par un diagnostic de
+      //      contenu. Le refus restait bien rendu (`appliquee: false`), mais
+      //      l'éart désignait la mauvaise cause.
+      //
+      //      ⇒ On consomme donc le booléen pour le RENDRE VISIBLE dans les logs,
+      //      et on laisse le mécanisme existant prononcer le verdict (REFUS
+      //      signalé, jamais silencieux : `appliquee: false` + `ecart`).
+      final bool ecriteImport = await _sauvegarder();
+      if (!ecriteImport) {
+        if (kDebugMode) {
+          debugPrint('[QuasiGros] ⛔ écriture REFUSÉE — import backup NON '
+              'persisté ; le contrôle ARB-40 §5 va constater l\'éart');
+        }
+      }
       if (kDebugMode) {
         debugPrint('[QuasiGros] Backup importé : ${_signaux.length} signaux, '
             '${_quasiGagnants.length} quasi-gagnants, '
