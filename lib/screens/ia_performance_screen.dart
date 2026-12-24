@@ -4252,6 +4252,8 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
   Widget _buildRapportJournalierComplet(RapportJournalier r) {
     final dateStr = '${r.date.day.toString().padLeft(2,'0')}/${r.date.month.toString().padLeft(2,'0')}/${r.date.year}';
     final noteColor = _couleurNote(r.noteJournee ?? '');
+    // ★ AUDIT 24/12 — une absence de résultat n'est pas un 0 % mesuré.
+    final bool jourAvecResultat = r.nbAvecResultat > 0;
 
     return Container(
       decoration: BoxDecoration(
@@ -4307,14 +4309,40 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
 
               // ── Stats globales du jour ──────────────────────────────────────
+              //
+              // ★ AUDIT 24/12 — BLOC 1, famille « absence de donnée présentée
+              //   comme une mesure ».
+              //
+              //   DÉFAUT MESURÉ : `tauxGagnant`, `tauxTop3`, `tauxTop5` et
+              //   `tauxTop3Correct` valent `0` quand `nbAvecResultat == 0`
+              //   (ia_memory_service.dart:10947-10950). La garde d'affichage
+              //   « rapport vide » n'était déclenchée que par
+              //   `nbAvecResultat == 0 && nbCoursesAnalysees == 0` (l.4414) :
+              //   un rapport de journée avec des courses analysées mais
+              //   AUCUN résultat officiel encore publié affichait donc
+              //   « 0 % » — une absence de mesure présentée comme une
+              //   performance mesurée à zéro.
+              //   Correctif : les taux ne sont rendus que s'ils existent ;
+              //   sinon la tuile porte « — ». `nbAvecResultat` et
+              //   `scoreMoyenJour` restent inchangés (compteurs, jamais 0 %
+              //   d'un ratio). AUCUNE FORMULE N'EST MODIFIÉE.
               Row(children: [
-                _buildTuile('${r.tauxGagnant.toStringAsFixed(0)}%',
+                _buildTuile(
+                    jourAvecResultat
+                        ? '${r.tauxGagnant.toStringAsFixed(0)}%'
+                        : '—',
                     'Favori\ngagnant', _gold),
                 const SizedBox(width: 8),
-                _buildTuile('${r.tauxTop3.toStringAsFixed(0)}%',
+                _buildTuile(
+                    jourAvecResultat
+                        ? '${r.tauxTop3.toStringAsFixed(0)}%'
+                        : '—',
                     'Favori\ntop 3', _green),
                 const SizedBox(width: 8),
-                _buildTuile('${r.tauxTop5.toStringAsFixed(0)}%',
+                _buildTuile(
+                    jourAvecResultat
+                        ? '${r.tauxTop5.toStringAsFixed(0)}%'
+                        : '—',
                     'Favori\ntop 5', _purple),
               ]),
               const SizedBox(height: 8),
@@ -4322,34 +4350,51 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
                 _buildTuile('${r.nbAvecResultat}',
                     'Courses\nanalysées', const Color(0xFF42A5F5)),
                 const SizedBox(width: 8),
-                _buildTuile('${r.scoreMoyenJour.toStringAsFixed(0)}/100',
+                _buildTuile(
+                    jourAvecResultat
+                        ? '${r.scoreMoyenJour.toStringAsFixed(0)}/100'
+                        : '—',
                     'Score IA\nmoyen', const Color(0xFFFF9800)),
                 const SizedBox(width: 8),
-                _buildTuile('${r.tauxTop3Correct.toStringAsFixed(0)}%',
+                _buildTuile(
+                    jourAvecResultat
+                        ? '${r.tauxTop3Correct.toStringAsFixed(0)}%'
+                        : '—',
                     '2/3 IA\ncorrects', Colors.teal),
               ]),
 
               // ── Jauge visuelle du taux gagnant ──────────────────────────────
-              const SizedBox(height: 14),
-              _buildJaugeAvecLabel(
-                'Favori IA 🥇 gagnant',
-                r.tauxGagnant / 100,
-                _gold,
-                '${r.favoriGagnant}/${r.nbAvecResultat} courses',
-              ),
+              // Une jauge fractionnaire ne se lit pas sans dénominateur : elle
+              // n'est rendue que si au moins un résultat existe.
+              if (jourAvecResultat) ...[
+                const SizedBox(height: 14),
+                _buildJaugeAvecLabel(
+                  'Favori IA 🥇 gagnant',
+                  r.tauxGagnant / 100,
+                  _gold,
+                  '${r.favoriGagnant}/${r.nbAvecResultat} courses',
+                ),
+              ],
+              if (jourAvecResultat) ...[
+                const SizedBox(height: 6),
+                _buildJaugeAvecLabel(
+                  'Favori IA 🏆 dans le top 3',
+                  r.tauxTop3 / 100,
+                  _green,
+                  '${r.favoriTop3}/${r.nbAvecResultat} courses',
+                ),
+              ],
               const SizedBox(height: 6),
-              _buildJaugeAvecLabel(
-                'Favori IA 🏆 dans le top 3',
-                r.tauxTop3 / 100,
-                _green,
-                '${r.favoriTop3}/${r.nbAvecResultat} courses',
-              ),
-              const SizedBox(height: 6),
+              // `scoreMoyenJour` vaut `0.0` quand `nbAvecResultat == 0`
+              // (ia_memory_service.dart:7734) : sans résultat, « 0,0/100 »
+              // serait une absence de mesure présentée comme un score.
               _buildJaugeAvecLabel(
                 'Score IA moyen',
                 r.scoreMoyenJour / 100,
                 const Color(0xFFFF9800),
-                '${r.scoreMoyenJour.toStringAsFixed(1)}/100',
+                jourAvecResultat
+                    ? '${r.scoreMoyenJour.toStringAsFixed(1)}/100'
+                    : 'aucun résultat',
               ),
 
               // ── Stats par discipline ────────────────────────────────────────

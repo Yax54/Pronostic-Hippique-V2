@@ -464,7 +464,23 @@ class _ConseilsScreenState extends State<ConseilsScreen> {
                             color: Colors.white,
                             fontSize: 16,
                             fontWeight: FontWeight.bold)),
-                    if (!_loading && _reunions.isNotEmpty)
+                    // ★ AUDIT 24/12 — BLOC 1, famille « absence de donnée
+                    //   présentée comme une mesure ».
+                    //
+                    //   DÉFAUT MESURÉ : la garde était `_reunions.isNotEmpty`
+                    //   seulement. Avec des réunions chargées mais AUCUNE
+                    //   course munie de partants (filtre restrictif, partants
+                    //   non publiés), `_totalCourses == 0` et
+                    //   `_confianceMoyenne == 0` → le bandeau annonçait
+                    //   « 0 course analysées • confiance moy. 0 % », c.-à-d.
+                    //   une ABSENCE de données présentée comme une moyenne
+                    //   mesurée à zéro. Le corps de l'écran, lui, affichait
+                    //   déjà « Aucun conseil disponible » (l.822).
+                    //   Correctif : le bandeau n'est rendu que s'il y a au
+                    //   moins une course réellement analysée. Aucune valeur
+                    //   n'est modifiée ; seul le cas « zéro course » cesse
+                    //   d'être affiché comme un 0 %.
+                    if (!_loading && _reunions.isNotEmpty && _totalCourses > 0)
                       Text(
                         '$_totalCourses course${_totalCourses > 1 ? 's' : ''}'
                         ' analysées • confiance moy. ${_confianceMoyenne.round()}%',
