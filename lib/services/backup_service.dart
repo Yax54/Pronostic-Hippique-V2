@@ -4086,7 +4086,40 @@ class BackupService {
         //   son `finally`, donc avant la réouverture.
         await EloService.instance.executerResetComplet(() async {
           await DataRefreshService.instance.executerResetComplet(() async {
+            // ★ R01c-B — LIRE LE STOCKAGE RÉEL AVANT LE BALAYAGE.
+            //
+            //  Le balayage dynamique plus bas s'appuie sur `prefs.getKeys()`,
+            //  qui lit le CACHE du greffon et non le disque
+            //  (shared_preferences_legacy.dart:111). Un `reload()` émis par un
+            //  service pendant l'effacement réinstalle une PHOTOGRAPHIE du
+            //  stockage prise avant les suppressions (`clear()` + `addAll()`,
+            //  l.227-232) : le balayage ne voit alors plus la clé
+            //  `cache_reunions_*` que le store porte encore, et cette clé
+            //  survit à un reset pourtant annoncé complet.
+            //  Défaut mesuré : R01c-B, test/v34_b5c_rdr01c_barriere_test.dart
+            //  l.506 (`Actual: ['cache_reunions_24122026']`).
+            //
+            //  ICI : les QUATRE barrières (Alert, IaMemory, Elo, DataRefresh)
+            //  sont fermées et leurs écritures drainées — aucune écriture
+            //  encadrée ne peut plus s'intercaler avant le balayage. Relire le
+            //  stockage à ce point rend donc `prefs.getKeys()` fidèle au DISQUE
+            //  pour tout le reste du callback : la boucle fixe et le balayage
+            //  suppriment les clés réellement présentes, et chaque `remove`
+            //  tient ensuite cache et store ensemble (l.172-176).
+            //
+            //  ⚠️ ÉCHEC NON AVALÉ : si la lecture du stockage réel échoue, la
+            //  suppression effective des clés ne peut PAS être garantie. Le
+            //  constat entre dans le MÊME accumulateur d'échecs que la boucle,
+            //  donc dans le `StateError` de fin : le reset ne s'annonce jamais
+            //  complet. Les suppressions, elles, restent exécutées (aucun
+            //  abandon en cours de route) — les nettoyages indépendants sont
+            //  préservés.
             final echecs = <String>[];
+            try {
+              await prefs.reload();
+            } catch (e) {
+              echecs.add('relecture_stockage:${e.runtimeType}');
+            }
             for (final key in _toutesLesCles) {
               // `false` et exception réelle sont deux échecs distincts : le premier
               // est ajouté ici, le second remonte tel quel et interrompt la boucle.

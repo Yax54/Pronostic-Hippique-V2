@@ -205,6 +205,54 @@ class SurveillanceEloService {
     _listeNonPersistee = null;
   }
 
+  /// ★ R01c-B — MARQUEUR DE RELECTURE DU STOCKAGE : NUMÉRO DU DERNIER REFUS
+  ///   D'ÉCRITURE, ET BORNE HAUTE DES REFUS DÉJÀ COUVERTS PAR UNE RELECTURE.
+  ///
+  ///   ── LE DÉFAUT QUE CE MARQUEUR FERME (MESURÉ) ────────────────────────────
+  ///   `charger()` appelait `prefs.reload()` INCONDITIONNELLEMENT. Or
+  ///   `reload()` (shared_preferences_legacy.dart:227-232) fait `clear()` puis
+  ///   `addAll()` d'une PHOTOGRAPHIE du stockage : émis pendant qu'un reset
+  ///   efface les clés, il réinstalle dans le cache du greffon un état périmé.
+  ///   `BackupService` balaie ensuite `prefs.getKeys()` — qui lit CE cache
+  ///   (l.111) — et ne voit donc plus la clé `cache_reunions_*` que le store
+  ///   porte encore : la clé survit à un reset pourtant annoncé complet.
+  ///   Défaut reproduit par `test/v34_b5c_rdr01c_barriere_test.dart` (R01c-B,
+  ///   l.506 : `Actual: ['cache_reunions_24122026']`).
+  ///
+  ///   ── CE QUE ÇA NE CHANGE PAS ────────────────────────────────────
+  ///   Hors refus, le cache du greffon EST le stockage : `_setValue`, `remove`
+  ///   et la restauration le mettent à jour dans le même geste que le store, et
+  ///   un redémarrage le reconstruit depuis le disque. Aucune actualisation
+  ///   nécessaire n'est donc supprimée. Le seul cas où cache ≠ disque est le
+  ///   refus d'écriture — et c'est exactement celui que ce marqueur couvre.
+  ///
+  ///   ── POURQUOI DEUX ENTIERS ET NON UN BOOLÉEN NI UN COMPTEUR DÉCROISSANT ───
+  ///   (les deux formes ont été MESURÉES comme fausses)
+  ///   • Un BOOLÉEN remis à zéro après `await prefs.reload()` efface un refus
+  ///     survenu PENDANT la relecture : le cache est alors pollué par ce refus
+  ///     (le greffon écrit le cache AVANT le store, l.178-188) sans qu'aucune
+  ///     relecture ne soit plus armée.
+  ///   • Un COMPTEUR DÉCROISSANT (`_refusNonRelus -= couverts`) efface lui aussi
+  ///     ce refus : `couverts` est lu AVANT le `await`, donc il ignore le refus
+  ///     concurrent. MESURÉ (TG93-T4) : après un refus survenu pendant une
+  ///     relecture, `2e lecture : getAll +0` — le marqueur était retombé à zéro
+  ///     alors que le cache venait d'être pollué.
+  ///   ── LA FORME RETENUE ──────────────────────────────────────────
+  ///   • `_refusNonRelus` : NUMÉRO du dernier refus. MONOTONE, jamais
+  ///     décrémenté — il ne sert que d'identifiant ;
+  ///   • `_refusCouverts` : borne haute des refus DÉJÀ couverts.
+  ///   Aucun `await` ne sépare la lecture de la borne et sa mise à jour (Dart est
+  ///   mono-thread) : un refus arrivé après la borne porte donc un numéro
+  ///   SUPÉRIEUR et reste non couvert. Aucun refus n'est jamais effacé
+  ///   rétroactivement.
+  int _refusNonRelus = 0;
+
+  /// Borne haute des refus déjà couverts par une relecture aboutie.
+  int _refusCouverts = 0;
+
+  /// Vrai si une relecture du stockage est DUE (refus non encore couvert).
+  bool get relectureRequise => _refusNonRelus > _refusCouverts;
+
   /// Lit la liste persistée. Rend une map `cle → ChevalSurveille`.
   ///
   /// Lecture TOLÉRANTE : une entrée corrompue est écartée seule et comptée,
@@ -222,7 +270,60 @@ class SurveillanceEloService {
       //   mis à jour AVANT le magasin. Après un refus, `getString` rendrait la
       //   valeur REFUSÉE au lieu de ce que porte réellement le disque.
       //   `reload()` relit le stockage : la lecture reflète le DISQUE.
-      await prefs.reload();
+      //
+      // ★ R01c-B — CONDITIONNÉ À LA NÉCESSITÉ RÉELLE (voir `_refusNonRelus`) :
+      //   hors refus, cache ≡ stockage, donc aucune relecture n'est due — et une
+      //   relecture émise sans nécessité est précisément ce qui remettait le
+      //   cache dans un état périmé pendant le balayage du reset (R01c-B).
+      if (_refusNonRelus > _refusCouverts) {
+        final int couverts = _refusNonRelus;
+        final DataRefreshService dataRefresh = DataRefreshService.instance;
+        int generation = dataRefresh.generationCache;
+        bool lisible = false;
+        // ★ R01c-B — UNE RELECTURE DÉJÀ ENGAGÉE PENDANT UN RESET NE DOIT PAS
+        //   RÉINTRODUIRE UN INSTANTANÉ PÉRIMÉ. `reload()` fait `getAll()` puis
+        //   `clear()` + `addAll()` : la photo a été prise AVANT les suppressions
+        //   du reset, et c'est elle qui est ensuite réinstallée dans le cache
+        //   (l.227-232). On compare donc la GÉNÉRATION de la barrière de reset
+        //   existante (DataRefreshService : monotone, incrémentée au début de
+        //   tout reset — déjà utilisée par `_ecrire()` de ce service) : si elle
+        //   a bougé pendant la relecture, ou si un reset est en cours, le
+        //   résultat est JETÉ et la relecture est REJOUÉE sur le stockage
+        //   stabilisé. Aucune primitive nouvelle : la barrière est celle du
+        //   service déjà importé.
+        for (int essai = 0; essai < 4; essai++) {
+          try {
+            await prefs.reload();
+          } catch (e) {
+            // Relecture ÉCHOUÉE : le marqueur reste ARMÉ (aucun décompte) et
+            // l'échec est DIT. La lecture n'est pas faite sur un cache dont on
+            // ne sait rien : même issue que par le passé (liste illisible →
+            // vide).
+            debugPrint('[SurveillanceElo] ⚠️ relecture du stockage '
+                'impossible — marqueur de refus CONSERVÉ : $e');
+            return out;
+          }
+          final int generationApres = dataRefresh.generationCache;
+          if (!dataRefresh.resetEnCours && generationApres == generation) {
+            lisible = true;
+            break;
+          }
+          generation = generationApres;
+        }
+        if (!lisible) {
+          // Un reset n'a pas laissé le stockage se stabiliser en 4 relectures :
+          // on ne rend pas une carte dont on ne peut pas garantir qu'elle
+          // reflète le disque. Le marqueur reste ARMÉ (aucun décompte).
+          debugPrint('[SurveillanceElo] ⚠️ relecture non stabilisée '
+              '(reset en cours) — marqueur de refus CONSERVÉ');
+          return out;
+        }
+        // Les refus COUVERTS sont ceux qui existaient AVANT la relecture
+        // (numéro ≤ `couverts`). Un refus arrivé pendant le `await` porte un
+        // numéro SUPÉRIEUR : il reste hors de la borne, donc la relecture
+        // suivante est due. Aucun refus n'est effacé rétroactivement.
+        if (couverts > _refusCouverts) _refusCouverts = couverts;
+      }
       final brut = prefs.getString(kCleLogique);
       if (brut == null || brut.isEmpty) return out;
       final Object? decode = json.decode(brut);
@@ -318,6 +419,7 @@ class SurveillanceEloService {
   /// retomber silencieusement sur un disque périmé.
   void _enregistrerRefus(Map<String, ChevalSurveille> chevaux, String cause) {
     _nbRefuseesStockage++;
+    _refusNonRelus++;
     _listeNonPersistee = Map<String, ChevalSurveille>.of(chevaux);
     _derniereErreurEcriture = StateError(
         'écriture refusée par le magasin (surveillance ELO, $cause) sur '
@@ -554,6 +656,7 @@ class SurveillanceEloService {
       final bool ok = await prefs.remove(kCleLogique);
       if (!ok) {
         _nbRefuseesStockage++;
+        _refusNonRelus++;
         _derniereErreurEcriture = StateError(
             'retrait refusé par le magasin (surveillance ELO) sur « $kCleLogique »');
         debugPrint('[SurveillanceElo] ⚠️ $_derniereErreurEcriture');
@@ -566,6 +669,7 @@ class SurveillanceEloService {
       return true;
     } catch (e) {
       _nbRefuseesStockage++;
+      _refusNonRelus++;
       _derniereErreurEcriture = e;
       debugPrint('[SurveillanceElo] ⚠️ réinitialisation impossible : $e');
       return false;
