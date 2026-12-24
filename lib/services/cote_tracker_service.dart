@@ -177,9 +177,39 @@ class CoteTrackerService {
   String? _etatPersistanceMouvements;
   String? get etatPersistanceMouvements => _etatPersistanceMouvements;
 
+  /// ★ AUDIT 24/12 — CORRECTION DU DÉFAUT DE COHÉRENCE RAM/DISQUE.
+  ///
+  ///   ── LA CONSÉQUENCE FONCTIONNELLE MESURÉE ────────────────────────────
+  ///   `DataRefreshService` appelle `chargerMouvementsPersistes()` à CHAQUE
+  ///   cycle de rafraîchissement (data_refresh_service.dart:1020). Cette
+  ///   méthode REMPLACE `_mouvements` par le contenu du disque.
+  ///
+  ///   Donc, après un refus d'écriture (`setString → false`), la RAM porte les
+  ///   mouvements FRAIS et le disque les ANCIENS ; le cycle suivant réécrit le
+  ///   disque dans la RAM et **les mouvements frais sont perdus** — pas
+  ///   seulement non persistés. Un compteur ne suffirait donc pas : il fallait
+  ///   empêcher l'écrasement.
+  ///
+  ///   ── LE CORRECTIF ─────────────────────────────────────────────────────
+  ///   `_mouvementsNonPersistes` est posé dès qu'une écriture est refusée et
+  ///   levé dès qu'elle réussit. Tant qu'il est vrai, `chargerMouvementsPersistes()`
+  ///   NE REMPLACE PAS la RAM (elle est plus récente que le disque) et retente
+  ///   l'écriture : la cohérence est rétablie par le haut, jamais par une
+  ///   régression vers l'ancien.
+  final Set<String> _clesMouvementsNonPersistees = <String>{};
+
+  /// Vrai si la RAM porte des mouvements plus récents que le disque
+  /// (au moins une des deux clés n'a pas été confirmée).
+  bool get mouvementsNonPersistes => _clesMouvementsNonPersistees.isNotEmpty;
+
+  /// Clés dont la dernière écriture a été REFUSÉE (observable).
+  Set<String> get clesMouvementsNonPersistees =>
+      Set<String>.unmodifiable(_clesMouvementsNonPersistees);
+
   void _signalerRefusMouvements(String operation, String cle) {
     _nbRefuseesStockage++;
     _etatPersistanceMouvements = 'refus:$cle';
+    _clesMouvementsNonPersistees.add(cle);
     _derniereErreurEcriture = StateError(
         'écriture refusée par le magasin ($operation) sur « $cle »');
     if (kDebugMode) {
@@ -230,6 +260,9 @@ class CoteTrackerService {
     _historique.clear();
     _mouvements.clear();
     _alertesEnvoyees.clear();
+    // ★ Le vidage RAM vaut remise à zéro de l'écart RAM/disque : il n'y a
+    //   plus de « mouvements plus récents que le disque » à protéger.
+    _clesMouvementsNonPersistees.clear();
 
     // Attendre les écritures déjà parties : sans cela, une écriture qui a
     // commencé avant le reset pourrait recréer la clé APRÈS sa suppression.
@@ -268,6 +301,22 @@ class CoteTrackerService {
 
   // ★ v9.99 : Charger les mouvements persistés (appelé au démarrage)
   Future<void> chargerMouvementsPersistes() async {
+    // ★ CORRECTION DE COHÉRENCE : si une écriture a été REFUSÉE, la RAM porte
+    //   des mouvements plus récents que le disque. Remplacer la RAM par le
+    //   disque perdrait ces mouvements (DataRefreshService appelle cette
+    //   méthode à CHAQUE cycle). On retente donc l'écriture et, en cas de
+    //   succès, la RAM redevient identique au disque.
+    if (_clesMouvementsNonPersistees.isNotEmpty) {
+      await _sauvegarderMouvements();
+      await _syncMouvementsVersPrefs();
+      if (_clesMouvementsNonPersistees.isNotEmpty) {
+        if (kDebugMode) {
+          debugPrint('[CoteTracker] ⏭️ Rechargement sauté : la RAM porte des '
+              'mouvements non persistés (${clesMouvementsNonPersistees.join(", ")})');
+        }
+        return;
+      }
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_prefsKeyMouvements);
@@ -365,8 +414,11 @@ class CoteTrackerService {
               '_sauvegarderMouvements', _prefsKeyMouvements);
           return;
         }
-        _etatPersistanceMouvements = 'ok';
-        _derniereErreurEcriture = null;
+        _clesMouvementsNonPersistees.remove(_prefsKeyMouvements);
+        if (_clesMouvementsNonPersistees.isEmpty) {
+          _etatPersistanceMouvements = 'ok';
+          _derniereErreurEcriture = null;
+        }
       } catch (e) {
         if (kDebugMode) debugPrint('[CoteTracker] ⚠️ Erreur sauvegarde : $e');
       }
@@ -688,8 +740,11 @@ class CoteTrackerService {
               '_syncMouvementsVersPrefs', 'cote_mouvements_live_v1');
           return;
         }
-        _etatPersistanceMouvements = 'ok';
-        _derniereErreurEcriture = null;
+        _clesMouvementsNonPersistees.remove('cote_mouvements_live_v1');
+        if (_clesMouvementsNonPersistees.isEmpty) {
+          _etatPersistanceMouvements = 'ok';
+          _derniereErreurEcriture = null;
+        }
       } catch (e) {
         if (kDebugMode) debugPrint('[CoteTracker] Erreur sync prefs: $e');
       }

@@ -90,6 +90,46 @@ class QuasiGrosParisService {
   static const String migrationTypesDerivesKey =
       'ia_migration_gros_paris_types_derives_v1_done';
 
+  /// ★ AUDIT 24/12 — CORRECTION (risques n°44..n°47) : LES DRAPEAUX DE MIGRATION
+  ///   SONT CONTRÔLÉS. Un `setBool` refusé (false, SANS exception) laissait le
+  ///   drapeau absent : la migration était REJOUÉE à chaque démarrage, en
+  ///   recalculant tout depuis le 21/05/2026 — sans aucun signal.
+  ///
+  ///   ── CONTRE-ÉPREUVE D'IDEMPOTENCE (établie au code, pas supposée) ──────
+  ///   `recalculerGrosParisHistorique` n'ajoute un gagnant que s'il n'est pas
+  ///   déjà là (`dejaPresent`), ne retire un quasi que s'il existe, et n'écrit
+  ///   dans `PronosticResultatsRepository` qu'au travers de
+  ///   `ajouterOuRemplacer`, qui remplace par (courseKey, typePari, source) —
+  ///   donc la même entrée deux fois donne la même entrée. Aucune suppression
+  ///   inconditionnelle, aucun `clear()` de données durables côté repo.
+  ///   ⇒ Le rejeu est IDEMPOTENT : aucune perte, aucun doublon. Le défaut est
+  ///     le SILENCE, pas la corruption.
+  ///
+  ///   Le refus est donc compté (`nbRefusDrapeauxMigration`) et journalisé ;
+  ///   la migration reste rejouable (c'est son rôle), mais elle n'est plus
+  ///   silencieuse.
+  int _nbRefusDrapeauxMigration = 0;
+  int get nbRefusDrapeauxMigration => _nbRefusDrapeauxMigration;
+
+  Object? _derniereErreurDrapeauMigration;
+  Object? get derniereErreurDrapeauMigration =>
+      _derniereErreurDrapeauMigration;
+
+  Future<bool> _poserDrapeauMigration(
+      SharedPreferences prefs, String cle, String operation) async {
+    final bool ok = await prefs.setBool(cle, true);
+    if (!ok) {
+      _nbRefusDrapeauxMigration++;
+      _derniereErreurDrapeauMigration = StateError(
+          'drapeau de migration NON posé ($cle) par $operation : la migration '
+          'sera rejouée au prochain démarrage (rejeu idempotent, aucune perte)');
+      if (kDebugMode) debugPrint('[QuasiGros] ⚠️ $_derniereErreurDrapeauMigration');
+      return false;
+    }
+    _derniereErreurDrapeauMigration = null;
+    return true;
+  }
+
   // ─── Données en mémoire ────────────────────────────────────────────────
   final List<GrosPariSurveiller> _signaux         = [];
   final List<QuasiGagnant>       _quasiGagnants   = [];
@@ -418,7 +458,8 @@ class QuasiGrosParisService {
 
       if (_signaux.isEmpty) {
         // Aucun signal historique → marquer quand même comme fait
-        await prefs.setBool(migrationFlagKey, true);
+        await _poserDrapeauMigration(
+            prefs, migrationFlagKey, 'migrerGrosParisDesordreSiBesoin(vide)');
         if (kDebugMode) debugPrint('[GROS_PARIS_MIGRATION] aucun signal — DONE');
         return;
       }
@@ -437,7 +478,8 @@ class QuasiGrosParisService {
       }
 
       // Marquer la migration comme effectuée
-      await prefs.setBool(migrationFlagKey, true);
+      await _poserDrapeauMigration(
+          prefs, migrationFlagKey, 'migrerGrosParisDesordreSiBesoin');
 
       if (kDebugMode) {
         debugPrint('[GROS_PARIS_MIGRATION] DONE — '
@@ -491,7 +533,8 @@ class QuasiGrosParisService {
       }
 
       // Marquer la migration v2 comme effectuée
-      await prefs.setBool(migrationStatsFlagKey, true);
+      await _poserDrapeauMigration(
+          prefs, migrationStatsFlagKey, 'migrerGrosParisStatsSiBesoin');
 
       if (kDebugMode) {
         debugPrint('[GROS_PARIS_STATS_V2] DONE');
@@ -542,7 +585,8 @@ class QuasiGrosParisService {
             '${PronosticResultatsRepository.instance.tous.length} entrées');
       }
 
-      await prefs.setBool(migrationTypesDerivesKey, true);
+      await _poserDrapeauMigration(
+          prefs, migrationTypesDerivesKey, 'migrerStatsParTypesSiBesoin');
 
       if (kDebugMode) debugPrint('[GROS_PARIS_TYPES_DERIVES] DONE');
     } catch (e) {

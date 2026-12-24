@@ -197,6 +197,10 @@ class IaPersonalityService extends ChangeNotifier {
   /// ★ ARB-33 — `null` = date INDÉTERMINÉE. Ce n'est plus `DateTime.now()`,
   /// qui faisait passer une absence pour une date connue.
   DateTime? _dateInstall;
+
+  /// ★ n°30 — Dernier refus d'écriture de la date d'installation, ou `null`.
+  String? _derniereErreurDateInstall;
+  String? get derniereErreurDateInstall => _derniereErreurDateInstall;
   bool      _bulleActive   = true;
   DateTime? _derniereBulle;
 
@@ -385,9 +389,41 @@ class IaPersonalityService extends ChangeNotifier {
     } else if (mode == ModeInitPersonnalite.premiereInstallation) {
       // SEUL cas légitime d'écriture : installation réelle, comportement
       // historique préservé à l'identique.
+      //
+      // ★ AUDIT 24/12 — CORRECTION (risque n°30) : LE BOOLÉEN EST CONSULTÉ.
+      //
+      //   ── LA CONSÉQUENCE FONCTIONNELLE MESURÉE ──────────────────────────
+      //   `setString(ia_date_installation, …)` jetait son booléen. Sur un
+      //   refus du magasin (false, SANS exception), `_dateInstall` était posé
+      //   en RAM alors que RIEN n'était écrit — et ce chemin ne se reproduit
+      //   JAMAIS (premiereInstallation n'a lieu qu'une fois). Au démarrage
+      //   suivant, la clé était toujours absente, donc `_dateInstall = null` :
+      //   l'âge de l'IA devenait INDÉTERMINÉ POUR TOUJOURS et les badges
+      //   `ia_1mois`, `ia_6mois`, `ia_1an` (ia_badges_service.dart:270-273,
+      //   gardés par `if (ageIaEnJours != null)`) ne pouvaient plus jamais se
+      //   débloquer.
+      //
+      //   ── LE CORRECTIF ───────────────────────────────────────────────────
+      //   La date n'est retenue QUE si le magasin l'a confirmée. Sur refus :
+      //   `_dateInstall` reste `null` (cohérence RAM/disque, aucun mensonge sur
+      //   l'âge) et le refus est mémorisé (`derniereErreurDateInstall`).
+      //   Aucune invention de date (ARB-33) : on n'écrit rien d'autre.
       final maintenant = DateTime.now();
-      await prefs.setString(_keyDateInstall, maintenant.toIso8601String());
-      svc._dateInstall = maintenant;
+      final bool ok =
+          await prefs.setString(_keyDateInstall, maintenant.toIso8601String());
+      if (ok) {
+        svc._dateInstall = maintenant;
+        svc._derniereErreurDateInstall = null;
+      } else {
+        svc._dateInstall = null;
+        svc._derniereErreurDateInstall =
+            'date d\'installation NON mémorisée ($_keyDateInstall) : l\'âge de '
+            'l\'IA restera INDÉTERMINÉ et les badges d\'ancienneté ne pourront '
+            'pas se débloquer';
+        if (kDebugMode) {
+          debugPrint('[IaPersonality] ⚠️ ${svc._derniereErreurDateInstall}');
+        }
+      }
     } else {
       // ★ ARB-33 — RESTAURATION / ROLLBACK / RECHARGEMENT : on n'invente RIEN
       // et on N'ÉCRIT RIEN. L'absence de clé est un état légitime ; elle est

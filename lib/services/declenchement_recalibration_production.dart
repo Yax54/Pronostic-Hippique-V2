@@ -78,6 +78,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' as developer;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -656,12 +657,58 @@ Future<LectureObservationsConservees> lireObservationsDeProduction() async {
   return lireObservationsConservees(depot: depot);
 }
 
+/// Nombre de refus d'écriture de l'état du déclencheur (diagnostic).
+int _nbRefusPersistanceEtat = 0;
+int get nbRefusPersistanceEtat => _nbRefusPersistanceEtat;
+
+/// Dernière erreur de persistance de l'état, ou `null`.
+Object? _derniereErreurPersistanceEtat;
+Object? get derniereErreurPersistanceEtat => _derniereErreurPersistanceEtat;
+
 /// Persiste l'état du déclencheur dans `SharedPreferences`.
-Future<void> persisterEtatDeclenchement(
+///
+/// ★ AUDIT 24/12 — CORRECTION (risque n°69) : LE BOOLÉEN EST CONSULTÉ.
+///
+///   ── LA CONSÉQUENCE FONCTIONNELLE ─────────────────────────────────────
+///   `setString(kCleEtatDeclenchementRecalibration, …)` jetait son booléen.
+///   Sur un refus du magasin (false, SANS exception), l'état du déclencheur
+///   (clés vues, empreinte du corpus, date du dernier run, compteurs) n'était
+///   pas écrit. Au redémarrage suivant, `clesVues` était vide : une MÊME
+///   publication était donc traitée comme neuve et déclenchait un run de plus.
+///   La mise à jour du déclencheur n'est pas une perte de données financières
+///   (le run est recalculé sur le corpus) mais elle n'est pas gratuite : un
+///   run de recalibration recalcule et réécrit les paramètres.
+///
+///   ── LE CORRECTIF ─────────────────────────────────────────────────────
+///   La fonction rend désormais `bool` (compatible avec le type attendu
+///   `Future<void> Function(...)` : `Future<bool>` est un sous-type de
+///   `Future<void>` — aucun appelant n'est modifié). Le refus est COMPTÉ et
+///   mémorisé. Aucune nouvelle écriture, aucune clé, aucune règle ajoutée.
+Future<bool> persisterEtatDeclenchement(
     EtatDeclenchementRecalibration etat) async {
-  final SharedPreferences prefs = await SharedPreferences.getInstance();
-  await prefs.setString(
-      kCleEtatDeclenchementRecalibration, jsonEncode(etat.toJson()));
+  try {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final bool ok = await prefs.setString(
+        kCleEtatDeclenchementRecalibration, jsonEncode(etat.toJson()));
+    if (!ok) {
+      _nbRefusPersistanceEtat++;
+      _derniereErreurPersistanceEtat = StateError(
+          'état du déclencheur NON persisté '
+          '($kCleEtatDeclenchementRecalibration) : un fait rejoué au '
+          'redémarrage déclenchera un run de plus');
+      developer.log('$_derniereErreurPersistanceEtat',
+          name: 'DeclenchementRecalibration');
+      return false;
+    }
+    _derniereErreurPersistanceEtat = null;
+    return true;
+  } catch (e) {
+    _nbRefusPersistanceEtat++;
+    _derniereErreurPersistanceEtat = e;
+    developer.log('persistance état impossible : $e',
+        name: 'DeclenchementRecalibration');
+    return false;
+  }
 }
 
 /// Lit l'état du déclencheur depuis `SharedPreferences`. `null` si absent ou

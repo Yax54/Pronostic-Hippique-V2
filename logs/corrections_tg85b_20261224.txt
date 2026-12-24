@@ -1,0 +1,178 @@
+================================================================================
+TG85-b — COHERENCE FONCTIONNELLE APRES REFUS DE PERSISTANCE (RAM vs DISQUE)
+Lot non final — rapport d'etape. Date: 2026-12-24
+Jeton: c4038227412d
+Base: commit 415ead5 (TG85-a). Aucun push. Aucun ZIP.
+================================================================================
+
+RAPPEL DE LA REGLE APPLIQUEE (consigne utilisateur)
+  "Un compteur d'erreurs ou un message de diagnostic ne suffit pas si
+   l'application continue d'exploiter des donnees perimees, incoherentes
+   ou incorrectes."
+=> Pour CHAQUE site, on a recherche la CONSEQUENCE FONCTIONNELLE reelle
+   (pas seulement le silence du booleen), puis on a corrige la consequence.
+
+--------------------------------------------------------------------------------
+1. lib/services/cote_tracker_service.dart  (n 59/60) — CONSEQUENCE REELLE TROUVEE
+--------------------------------------------------------------------------------
+[MESURE] lib/services/data_refresh_service.dart L1020 appelle
+   CoteTrackerService.instance.chargerMouvementsPersistes() A CHAQUE CYCLE
+   de rafraichissement.
+
+[MESURE] Avant correctif: chargerMouvementsPersistes() relisait le disque et
+   ECRASAIT _mouvements en RAM. Apres une ecriture REFUSEE par le magasin,
+   les mouvements frais presents en RAM etaient DONC PERDUS (pas seulement
+   non persistes). C'est la "coherence effective des historiques de cotes"
+   exigee par la consigne.
+
+CORRECTIF (au code):
+  - Set<String> _clesMouvementsNonPersistees (+ getters mouvementsNonPersistes,
+    clesMouvementsNonPersistees).
+  - _signalerRefusMouvements(operation, cle) : compteur _nbRefuseesStockage++,
+    _etatPersistanceMouvements='refus:<cle>', ajout de la cle au set,
+    _derniereErreurEcriture = StateError(...).
+  - _sauvegarderMouvements() / _syncMouvementsVersPrefs() : lecture du bool
+    de setString ; sur succes => retrait de la cle du set ; le statut 'ok' et
+    l'effacement de l'erreur n'ont lieu QUE si le set est vide.
+  - chargerMouvementsPersistes() : si le set est non vide => on retente
+    l'ecriture, et si le refus persiste on SAUTE le rechargement
+    (la RAM, plus recente, n'est plus ecrasee par le disque perime).
+  - viderCachePourResetComplet() : vide aussi le set.
+
+NON-REGRESSION [MESURE]: test/v19_b5b_reset_cote_test.dart -> 8/8 PASS.
+
+DONNEE TRANSMISE AU WORKER KOTLIN (verification demandee)
+[MESURE] android/app/src/main/kotlin/com/racepredictor/predict/HippiqueWorker.kt
+  ne contient AUCUNE lecture de la cle 'cote_mouvements_live_v1'
+  (deux COMMENTAIRES seulement la mentionnent). Aucun consommateur natif.
+=> La mention "lue par le Worker Kotlin" dans le commentaire de
+   _syncMouvementsVersPrefs est INEXACTE. La cle reste ecrite (comportement
+   inchange) mais son booleen est desormais consomme.
+=> A FAIRE (non fait dans ce lot): corriger ce commentaire + celui de
+   backup_service.dart. Declare, non masque.
+
+--------------------------------------------------------------------------------
+2. lib/services/surveillance_elo_service.dart  (n 63/64) — CONSEQUENCE REELLE
+--------------------------------------------------------------------------------
+[MESURE] Les deux appelants de _ecrire() jetaient le booleen. Sur refus,
+   charger() renvoyait l'ANCIENNE liste du disque, et
+   surveillance_elo_coordination.dart (rafraichirCache) la reinjectait dans
+   le cache d'affichage => un cheval entrant en surveillance n'affichait
+   jamais son indicateur, un cheval retire restait affiche indefiniment.
+
+CORRECTIF: overlay _listeNonPersistee (+ listeNonPersistee, nbRefuseesStockage,
+   derniereErreurEcriture, viderListeNonPersistee) ; charger() renvoie
+   l'overlay s'il existe ; _ecrire() consomme le bool et delegue a
+   _enregistrerRefus(chevaux, cause) ; reinitialiser() consomme son bool.
+
+NON-REGRESSION [MESURE]: r21_elo_surveillance_service_test.dart +
+   r21_elo_chaine_reelle_test.dart + x1b_surveillance_registre_test.dart
+   -> 96/96 PASS.
+
+--------------------------------------------------------------------------------
+3. lib/services/quasi_gros_paris_service.dart  (risques n 44-47)
+--------------------------------------------------------------------------------
+[DEMONTRE au code] Les 4 drapeaux de migration sont IDEMPOTENTS au rejeu
+  (test dejaPresent, removeWhere uniquement, ajouterOuRemplacer remplace par
+  cle (courseKey, typePari, source)). => Le defaut est le SILENCE, pas la
+  perte.
+CORRECTIF: _poserDrapeauMigration(prefs, cle, operation) -> Future<bool>,
+  _nbRefusDrapeauxMigration, derniereErreurDrapeauMigration ; les 4 sites
+  (L421, L440, L494, L545) passent par ce helper.
+
+--------------------------------------------------------------------------------
+4. lib/services/declenchement_recalibration_production.dart  (risque n 69)
+--------------------------------------------------------------------------------
+persisterEtatDeclenchement -> Future<bool> + _nbRefusPersistanceEtat /
+  derniereErreurPersistanceEtat. debugPrint indisponible ici (fichier sans
+  import Flutter) => import 'dart:developer' + developer.log.
+
+--------------------------------------------------------------------------------
+5. lib/services/ia_audit_cache_service.dart  (risque n 71)
+--------------------------------------------------------------------------------
+[DEMONTRE au code] invalidate() n'a AUCUNE consequence fonctionnelle :
+  toutes les lectures passent par lireCacheCompatible qui exige une
+  empreinteCohorte ET un effectif correspondants.
+CORRECTIF (silence seul): bool lit, _nbRefusInvalidation,
+  _derniereErreurInvalidation, try/catch.
+
+--------------------------------------------------------------------------------
+6. lib/services/ia_personality_service.dart  (risque n 30) — CONSEQUENCE REELLE
+--------------------------------------------------------------------------------
+[DEMONTRE au code] init(premiereInstallation) : le chemin ne se rejoue
+  jamais. Un refus de setString(_keyDateInstall) rendait donc l'age de l'IA
+  DEFINITIVEMENT indetermine (ARB-33/ARB-36 : interdiction d'inventer une
+  date) => les badges ia_1mois / ia_6mois / ia_1an (ia_badges_service.dart
+  L270-273, garde "if (ageIaEnJours != null)") ne pouvaient JAMAIS se
+  debloquer.
+CORRECTIF: la date n'est conservee en RAM que si l'ecriture est confirmee ;
+  sur refus _dateInstall = null (aucune invention) +
+  _derniereErreurDateInstall (chaine explicite, affichable).
+
+--------------------------------------------------------------------------------
+7. ARCHIVES IA — etat (verification demandee)
+--------------------------------------------------------------------------------
+[MESURE, commit 415ead5] ia_archive_service.dart : _ecrireManifeste() ->
+  Future<bool> + _signalerEchec ; _persisterCorrespondanceEmpreintes() lit le
+  bool + _signalerEchec ; commentaire de restauration : tous les shards sont
+  ecrits, le manifeste est reconstructible (L478-540).
+=> Aucune perte de donnee : le manifeste non confirme est signale et
+   reconstructible. Temoin dedie : A ECRIRE.
+
+--------------------------------------------------------------------------------
+8. DEDUPLICATION DES GAINS TARDIFS — etat (verification demandee)
+--------------------------------------------------------------------------------
+[MESURE] gains_tardifs_notifies_store.dart : marquer() rend DEJA Future<bool>
+  avec reload() + relecture.
+[MESURE] service_gains_tardifs.dart : les 4 appels (L418, L669, L709, L740)
+  attendent le Future mais JETTENT le booleen.
+[DEDUCTION] Le magasin se protege seul au cycle suivant (garde dejaMarque) :
+  pas de notification dupliquee ni perdue demontree. Le defaut residuel est
+  l'absence de SIGNAL.
+=> A FAIRE (non fait dans ce lot): consommer le booleen aux 4 sites.
+   Declare, non masque.
+
+--------------------------------------------------------------------------------
+9. TEMOINS — etat exact
+--------------------------------------------------------------------------------
+test/mandat2312_tg84_simulation_candidats_refus_test.dart  -> 3/3 PASS (a3a2299)
+test/mandat2312_tg85_refus_huit_sites_test.dart  (ce lot) :
+   [MESURE] 00:03 +3 ~2: All tests passed!
+   PASS    TG85-n70 : resultats=1 | nbRefusBackoff=1 | backoffSurDisque=false
+   PASS    TG85-n61 : cleV1Avant=true | refusApplique=true
+   PASS    TG85-n30 : dateInstallConnue=false | surDisque=false
+   SKIP    TG85-n59/60 : MONTAGE INCOMPLET (le chemin d'ecriture n'est atteint
+           que par _calculerMouvements, poll reseau) -> temoin TG86 A ECRIRE
+   SKIP    TG85-n63/64 : MONTAGE INCOMPLET (reevaluer n'ecrit que si
+           bilan.ecritureNecessaire)                       -> temoin TG86 A ECRIRE
+   (les 2 skip portent une chaine skip: explicite : declare, non masque)
+
+A ECRIRE (liste ordonnee, conservee):
+  - TG86-a : n 59/60, atteindre le chemin d'ecriture (poll ou crochet de test)
+  - TG86-b : n 63/64, rendre bilan.ecritureNecessaire vrai
+  - temoins n 1-6, n 7-12, n 68 (corrections presentes au code : 
+    ia_tab_backtesting.dart L136-166 / L2054-2082, conseils_screen.dart
+    L146-164, simulation_screen.dart L193-230 / L527-540)
+  - temoins n 66, n 53, n 61, n 76, n 77, L874
+
+--------------------------------------------------------------------------------
+10. ETAT TECHNIQUE
+--------------------------------------------------------------------------------
+[MESURE] flutter analyze lib/ -> No issues found! (13.2 s)
+[MESURE] serveur d'apercu : port 5060, PID 131052, HTTP 200, non redemarre.
+[MESURE] git : branche main, dernier commit 415ead5, 25 commits non pousses.
+         Aucun push. Aucun ZIP.
+
+--------------------------------------------------------------------------------
+11. RESTE A FAIRE (inchange)
+--------------------------------------------------------------------------------
+  - consommer le booleen aux 4 sites memoire.marquer (service_gains_tardifs)
+  - corriger le commentaire "lue par le Worker Kotlin" (cote_mouvements_live_v1)
+  - TG86 + temoins listes au point 9
+  - consignes P5, P6, P7, P8, P9 (non commencees)
+  - cloture APRES P5->P9 : inventaire final, analyze global, suite machine
+    complete, APK universel signe, doc consolidee en ajout seul, sauvegarde
+    Genspark verifiee, UN SEUL push origin/main, rapport final unique
+================================================================================
+CE DOCUMENT EST UN RAPPORT D'ETAPE, PAS UN RAPPORT FINAL.
+================================================================================

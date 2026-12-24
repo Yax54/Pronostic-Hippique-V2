@@ -163,11 +163,58 @@ class SurveillanceEloService {
   /// Version du format, pour une évolution ultérieure sans perte.
   static const int kVersion = 1;
 
+  /// ★ AUDIT 24/12 — CORRECTION n°63/n°64 : LA RAM NE PERD PLUS L'ÉTAT REFUSÉ.
+  ///
+  ///   ── LA CONSÉQUENCE FONCTIONNELLE MESURÉE ─────────────────────────────
+  ///   `_ecrire()` rendait déjà un `bool`, mais les DEUX appelants
+  ///   (`reevaluer` et `synchroniserStrictementDepuisElo`) le jetaient. Sur un
+  ///   refus du magasin (false, SANS exception) :
+  ///     • `charger()` relisait l'ANCIENNE liste sur le disque ;
+  ///     • `CoordinationSurveillanceElo.rafraichirCache()` réinjectait donc
+  ///       cette ANCIENNE liste dans le cache d'affichage ;
+  ///     • l'indicateur de surveillance d'un cheval qui venait d'entrer
+  ///       n'apparaissait JAMAIS, et un cheval retiré restait affiché comme
+  ///       surveillé — indéfiniment, sans le moindre signal.
+  ///
+  ///   Un compteur n'aurait rien résolu. Le correctif garde donc l'état
+  ///   DEMANDÉ en mémoire (`_listeNonPersistee`) : `charger()` le superpose au
+  ///   disque tant que l'écriture n'a pas été confirmée, et chaque tentative
+  ///   d'écriture ultérieure réessaie de le poser. La cohérence est rétablie
+  ///   vers le HAUT (la RAM la plus récente gagne), jamais vers le bas.
+  ///
+  ///   ── POURQUOI CE N'EST PAS UNE SECONDE SOURCE DE VÉRITÉ ───────────────
+  ///   L'ensemble est vidé dès qu'une écriture est CONFIRMÉE. Il ne survit
+  ///   jamais à un `reinitialiser()` ni à une restauration (voir
+  ///   `_viderListeNonPersistee`). Aucune règle d'éligibilité n'est touchée.
+  Map<String, ChevalSurveille>? _listeNonPersistee;
+
+  /// Vrai si la dernière écriture a été REFUSÉE (RAM plus récente que disque).
+  bool get listeNonPersistee => _listeNonPersistee != null;
+
+  /// Nombre d'écritures refusées depuis le démarrage (diagnostic).
+  int _nbRefuseesStockage = 0;
+  int get nbRefuseesStockage => _nbRefuseesStockage;
+
+  /// Dernière erreur d'écriture observée, ou `null`.
+  Object? _derniereErreurEcriture;
+  Object? get derniereErreurEcriture => _derniereErreurEcriture;
+
+  /// Abandonne l'état non persisté (reset, restauration, réinitialisation).
+  /// Appelé par les chemins qui REMPLACENT légitimement la liste.
+  void viderListeNonPersistee() {
+    _listeNonPersistee = null;
+  }
+
   /// Lit la liste persistée. Rend une map `cle → ChevalSurveille`.
   ///
   /// Lecture TOLÉRANTE : une entrée corrompue est écartée seule et comptée,
   /// elle ne fait pas perdre les autres (§11 : cohérence après restauration).
   Future<Map<String, ChevalSurveille>> charger() async {
+    // ★ Un état demandé et non encore confirmé est PLUS RÉCENT que le disque :
+    //   le relire écraserait la surveillance que l'utilisateur vient de voir
+    //   changer (voir la documentation de `_listeNonPersistee`).
+    final Map<String, ChevalSurveille>? enAttente = _listeNonPersistee;
+    if (enAttente != null) return Map<String, ChevalSurveille>.of(enAttente);
     final Map<String, ChevalSurveille> out = <String, ChevalSurveille>{};
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -239,17 +286,38 @@ class SurveillanceEloService {
         return false;
       }
 
-      return await prefs.setString(
+      final bool ok = await prefs.setString(
         kCleLogique,
         json.encode(<String, dynamic>{
           'v': kVersion,
           'chevaux': liste,
         }),
       );
+      if (!ok) {
+        _enregistrerRefus(chevaux, 'setString');
+        return false;
+      }
+      // Écriture CONFIRMÉE : la RAM redevient identique au disque.
+      _listeNonPersistee = null;
+      _derniereErreurEcriture = null;
+      return true;
     } catch (e) {
+      _enregistrerRefus(chevaux, 'exception');
       debugPrint('[SurveillanceElo] ⚠️ écriture impossible : $e');
       return false;
     }
+  }
+
+  /// Mémorise l'état DEMANDÉ quand le magasin le refuse : la surveillance
+  /// demandée reste ainsi lisible (cohérence vers le haut) au lieu de
+  /// retomber silencieusement sur un disque périmé.
+  void _enregistrerRefus(Map<String, ChevalSurveille> chevaux, String cause) {
+    _nbRefuseesStockage++;
+    _listeNonPersistee = Map<String, ChevalSurveille>.of(chevaux);
+    _derniereErreurEcriture = StateError(
+        'écriture refusée par le magasin (surveillance ELO, $cause) sur '
+        '« $kCleLogique »');
+    debugPrint('[SurveillanceElo] ⚠️ $_derniereErreurEcriture');
   }
 
   /// RÉÉVALUE la surveillance à partir d'états ELO RÉELS.
@@ -478,8 +546,22 @@ class SurveillanceEloService {
   Future<bool> reinitialiser() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      return await prefs.remove(kCleLogique);
+      final bool ok = await prefs.remove(kCleLogique);
+      if (!ok) {
+        _nbRefuseesStockage++;
+        _derniereErreurEcriture = StateError(
+            'retrait refusé par le magasin (surveillance ELO) sur « $kCleLogique »');
+        debugPrint('[SurveillanceElo] ⚠️ $_derniereErreurEcriture');
+        return false;
+      }
+      // Un retrait CONFIRMÉ remplace légitimement la liste : l'état non
+      // persisté n'a plus de raison d'être.
+      _listeNonPersistee = null;
+      _derniereErreurEcriture = null;
+      return true;
     } catch (e) {
+      _nbRefuseesStockage++;
+      _derniereErreurEcriture = e;
       debugPrint('[SurveillanceElo] ⚠️ réinitialisation impossible : $e');
       return false;
     }

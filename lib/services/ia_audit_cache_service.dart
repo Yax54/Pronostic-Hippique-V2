@@ -180,9 +180,46 @@ class IaAuditCacheService {
 
   /// Appelé depuis ia_memory_service.dart quand de nouveaux résultats réels
   /// sont ajoutés. Invalide le cache sans recalcul immédiat.
+  /// ★ AUDIT 24/12 — CORRECTION (risque n°71) : LE BOOLÉEN DU RETRAIT EST LU.
+  ///
+  ///   ── CONSTAT DE LA CONTRE-ÉPREUVE ────────────────────────────────────
+  ///   `prefs.remove(_key)` jetait son booléen. Sur refus (false, SANS
+  ///   exception), le cache restait sur le disque avec l'ANCIENNE empreinte.
+  ///
+  ///   ── CONSÉQUENCE FONCTIONNELLE RÉELLE : AUCUNE ───────────────────────
+  ///   Toute lecture passe par `lireCacheCompatible`, qui exige
+  ///   `cache['empreinteCohorte'] == empreinte` ET le même effectif : un
+  ///   cache d'une autre cohorte est REFUSÉ (donc recalculé). Un cache qui
+  ///   survit à un `invalidate()` ne peut être réutilisé que si son empreinte
+  ///   est identique — c'est-à-dire si le contenu est identique, cas où il est
+  ///   légitime. Le cache d'audit n'est qu'une performance : aucune décision
+  ///   financière, aucune donnée utilisateur n'en dépend.
+  ///
+  ///   Le refus est néanmoins COMPTÉ et journalisé : l'échec n'est plus muet,
+  ///   sans introduire aucune nouvelle écriture.
+  int _nbRefusInvalidation = 0;
+  int get nbRefusInvalidation => _nbRefusInvalidation;
+
+  Object? _derniereErreurInvalidation;
+  Object? get derniereErreurInvalidation => _derniereErreurInvalidation;
+
   Future<void> invalidate() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_key);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final bool ok = await prefs.remove(_key);
+      if (!ok) {
+        _nbRefusInvalidation++;
+        _derniereErreurInvalidation = StateError(
+            'invalidation du cache d\'audit NON prise en compte ($_key) — '
+            'le cache reste, mais son empreinte le rend inutilisable dès que '
+            'la cohorte change');
+        return;
+      }
+      _derniereErreurInvalidation = null;
+    } catch (e) {
+      _nbRefusInvalidation++;
+      _derniereErreurInvalidation = e;
+    }
   }
 
   // ── Métadonnées ───────────────────────────────────────────────────────────
