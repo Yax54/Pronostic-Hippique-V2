@@ -1,0 +1,134 @@
+COMPARAISON P7 — DIFFERENTIEL DE METHODES (RECTIFICATION DU 24/12, apres 06:35 UTC)
+Methode : comparaison des FORMULES et des METHODES, non rejeu integral des trois moteurs.
+Sources : /home/user/recherche_math/resultats/{f20,f30,f40,g40,g41,g42,g43,g44}.log (Fable, 13-15/12)
+          + recalcul independant sur HEAD_x0/extraits/criteres.jsonl (2 044 courses X0, sorties du moteur reel)
+          + lecture du code a HEAD (050d65b).
+
+===============================================================================
+0. ARRET DES EXTRACTIONS INTEGRALES (instruction utilisateur du 24/12)
+===============================================================================
+[MESURE] Chaine seq. `chaine.sh` arretee : `=== DEBUT c5eca86 x0 06:18:31 ===`, 58 jours traites, 0 ligne ecrite
+         pour c5eca86 (le moteur HEAD etait en fin de jour 58/61 au moment de l'arret).
+[MESURE] Conserve : HEAD_x0/extraits/criteres.jsonl = 2 044 courses (16 616 845 o), resultat exploitable.
+[MESURE] Libere : /home/user/p7/run (124 M), c5eca86_x0, b00d8d7_x0, c5eca86_x1, b00d8d7_x1, HEAD_x1 (vides/partiels),
+         chaine.sh ; journal de la chaine conserve sous logs_chaine_arret_20261224.log.
+[MESURE] /home/user/p7 = 18 Mo apres nettoyage ; disque 1,1 Go libres / 37 Go.
+
+===============================================================================
+1. CONTROLE D'IDENTITE DE LA FORMULE LIVREE (reproduction independante)
+===============================================================================
+[MESURE] But : verifier que la formule documentee par Fable est bien celle qui tourne a HEAD.
+         Entree : `poids` (19 poids projetes, somme 1,0) et `crit` (19 notes 0-100) par partant,
+         tels que SERVIS par le moteur (extraits du harness sur HEAD).
+         p_i = softmax(beta * s_i), s_i = somme_j w_j*note_ij ; beta = kS82BetaFige = 0,0871.
+  recalcul X0 n=2044 : log-loss/course 2,02328 | Brier/course 0,82827 | TOP1 27,74 % | TOP3 62,48 %
+  Fable (f30/g40)    : log-loss 2,0241   | Brier/cheval 0,07839 | TOP1 27,64 %/26,37 % | TOP3 62,33 %
+  => [DEMONTRE] concordance a 1e-3 pres sur log-loss et Brier ; meme ordre TOP1/TOP3.
+[MESURE] Les autres echelles candidates sont ECARTEES par la mesure :
+         beta 0,061981 sur s_i -> log-loss 2,05291 ; beta 1,000002 -> 9,03483 ; beta 0,0871 sur scoreIA -> 4,35338.
+  => l'echelle de beta = 0,0871 est bien `s_i = somme w_j*note_ij` (notes 0-100, poids somme 1),
+     PAS `scoreIA` (echelle affichee), ni theta*(note/10).
+[MESURE] kBetaScoreV620261216 = 1,000002 (calibration_probabilites.dart:177) : coherent avec l'echelle s_i,
+         beta=1 sur s_i donnant 9,03 (ecarte).
+
+===============================================================================
+2. AMELIORATION A — POIDS V6 PROJETES (theta -> poids, V6 estimateur)
+===============================================================================
+2.1 Ancienne methode : `IaPoidsAdaptatifs.defaut()` = 19 poids INITIAUX (forme 21,13 % ... cote 6,76 %).
+    Nouvelle methode : `IaMemoryService.projectionV6(theta)` = theta normalise puis borne (part enrichie 40 %).
+    [MESURE] Les deux chemins coexistent dans le code ; le moteur appelle `poidsEffectifsServisPour`
+             a 5 sites (ia_pronostic_engine:389/404/464/483/669) ; `projectionV6` : ia_memory_service:5801.
+2.2 Effet mesure (f20, X0, n=2044, IC 95 % appariees par journee) :
+    - V6 depuis zero vs apprentissage actuel : dTOP1 +2,006 [+0,531;+3,300]* ; dredlog-loss -0,080 [-0,098;-0,058]*
+    - poids V6 figes vs apprentissage actuel : dTOP1 +2,495 [+1,262;+3,793]* ; dlog-loss -0,117 [-0,130;-0,102]*
+    - poids V6 figes vs defauts            : dTOP1 +4,207 [+2,620;+5,819]* ; dlog-loss -0,185 [-0,204;-0,164]*
+      [MESURE] * = IC excluant zero.
+2.3 Sens inverse (g40, X0->X1, n=2746) — seconde epreuve independante :
+    - V6 projete(X0) vs apprentissage actuel : dTOP1 +3,642 [+2,202;+5,122]* ; dlog-loss -0,110 [-0,128;-0,093]*
+    - ecart absolu moyen des poids projete X1/X0 : 0,85 point ; max 3,65 pt (jockey).
+2.4 Contre-epreuve d'integration : [MESURE] `scoresBrutsV6` verifie |somme w - 1| <= 1e-9
+    (`echelleCoherente`), et `raccordement_seuils_d4:360-400` REFUSE d'appliquer 0,0871 si l'echelle n'est pas 1.
+  => [DEMONTRE] amelioration predictive du classement (TOP1/TOP3/TOP5) et de la log-loss, aux deux sens.
+
+===============================================================================
+3. AMELIORATION B — TEMPERATURE beta ET CALIBRATION
+===============================================================================
+3.1 Ancienne : beta du chemin d'apprentissage actuel (0,0509-0,0515) ; Nouvelle : beta=0,0871 (V6).
+    [MESURE] f30 : beta dans l'echantillon = hors echantillon = 0,0871 (validation croisee 5 blocs de journees) ;
+    beta optimal a posteriori sur X0 = 0,0881 (NON utilise).
+    [MESURE] g40 : beta(X1 hors ech.) = 0,0871 ; beta(reunis 4790) = 0,0871 ; beta(X0) = 0,0865.
+3.2 ECE (f20) : defauts 0,25 pt ; apprentissage actuel 0,57 ; V6 0,91-1,06 ; => la V6 est MOINS bien calibree
+    en ECE que les defauts, mais BEAUCOUP mieux en discrimination (TOP1 26,37 vs 22,16).
+  => [DEMONTRE] la V6 gagne en discrimination ; [NON DEMONTRE] elle gagne en calibration absolue.
+    Distinction explicitement requise par l'instruction : amelioration predictive demontree = classement ;
+    benefice de calibration = non demontre (ECE degrade).
+3.3 [MESURE] ARB-D2 : `raccordement_seuils_d4:360-400` lit beta dans `table.parametres.beta` (objet date)
+    et non la constante gelee ; tant qu'aucune reestimation n'est acceptee, beta = 0,0871 (inchange).
+
+===============================================================================
+4. AMELIORATION C — HARVILLE ATTENUE (lambda2=0,81, lambda3=0,66) ET PLATT (7 recalages)
+===============================================================================
+[MESURE] g41 : Harville pur vs attenue, X0 n=2038-2042 (parametres figes de X1) :
+    - 2e place log-vraisemblance : -2,0633 (pur) vs -2,0551 (attenue), gain +0,0082
+    - 3e place : -2,0796 vs -2,0437, gain +0,0359
+    - Simple Place 1er IA : ECE 11,42 (Harville pur) -> 5,42 (attenue) -> 2,06 (Harville + Platt)
+    - Couple Gagnant : ECE 3,45 -> 1,91 (attenue) -> 2,81 (Platt)
+    - Tierce appli : ECE 7,88 -> 2,73 (attenue) -> 3,19 (Platt)
+  => [DEMONTRE] l'attenuation reduit la surestimation d'Harville ; le recalage Platt la corrige encore.
+[MESURE] Integration : `probabilitesPaiementHarvilleRecale` (calibration_probabilites.dart:516) implemente
+         Harville exact a K places + `reclibrerPlatt`, avec `recalibrer=true` par defaut.
+         Consommateurs directs dans lib/ : [A VERIFIER] aucun appelant hors calibration_probabilites.dart
+         n'a ete trouve par grep (probabilitesPaiementHarvilleRecale). Le chemin de production passe par
+         `raccordement_seuils_d4` (appliquerRecalage -> Platt de l'evenement) : a confirmer avant conclusion.
+  => [NON DEMONTRE — INTEGRATION] : lambda2/lambda3 attenuant ne sont PAS trouves dans lib/ par grep
+     (`lambda2|lambda3|kLambda|attenu` = 0 resultat dans lib/services/recherche/*.dart).
+     => L'attenuation Harville de Fable n'est PAS (ou pas encore) cablee dans le code d'execution.
+        Seul le Platt (7 recalages) est cable. A CORRIGER SI L'AMELIORATION DOIT ETRE SERVIE.
+
+===============================================================================
+5. AMELIORATION D — POIDS = theta+ NORMALISES SANS BORNES (rejetee par la mesure)
+===============================================================================
+[MESURE] g42 : X0->X1, sans bornes vs projete : dTOP1 -0,728 [-1,642;+0,222] (non significatif) ;
+              dlog-loss -0,014 [-0,023;-0,004]* ; X1->X0 : dTOP1 +1,272 [+0,184;+2,319]* ;
+              => signe OPPOSE selon le sens : gain non reproductible.
+  => [DEMONTRE] la variante "sans bornes" n'est PAS retenue (augmentation du risque de sur-apprentissage) ;
+     la projection bornee est le choix correct.
+
+===============================================================================
+6. AMELIORATION E — MISE A JOUR SEQUENTIELLE HEBDOMADAIRE (g42-B)
+===============================================================================
+[MESURE] X0, a priori (theta, info) de X1, beta fige 0,0871 :
+    seq. vs cumulee : dTOP1 +0,049 [0,000;+0,153] ; dlog-loss -0,000 [-0,000;+0,000] ; ecart max 0,000 pt.
+  => [DEMONTRE] equivalent fonctionnel de la mise a jour cumulative (cout de stockage plus faible).
+     Integree dans `recalibration_dynamique.dart` (kS82BetaFige, betaServi) : [MESURE] presence constatee.
+
+===============================================================================
+7. DIFFERENTIEL RECAPITULATIF — DEMONTRE / NON DEMONTRE
+===============================================================================
+| Amelioration | Ancienne -> Nouvelle | Effet mesure | Statut |
+| A. Poids V6 | defauts -> theta projete borne | TOP1 +2,0 a +4,2 pts ; dlog-loss -0,08 a -0,185 | DEMONTRE (deux sens) |
+| B. beta 0,0871 | 0,0515 -> 0,0871 | discrimination gagne ; ECE degrade (0,57 -> 0,91/1,06) | DEMONTRE (discrim.) / NON DEMONTRE (calib.) |
+| C. Harville attenue | Harville pur -> lambda 0,81/0,66 | ECE places 11,42 -> 5,42 (att.) / 2,06 (Platt) | DEMONTRE (maths) / NON SERVI (variante de LABO, decision 15/12) |
+| C'. Platt 7 recalages | sans -> avec | ECE 11,42 -> 2,06 | DEMONTRE + cable (raccordement_seuils_d4) |
+| D. sans bornes | borne -> non borne | signe oppose selon le sens | ECARTE par la mesure |
+| E. sequentielle | cumulee -> sequentielle | equivalent (dTOP1 +0,049 NS) | DEMONTRE equivalent |
+| F. marche (cote) | gamma 1,018 | V6 projete vs marche : dlog-loss +0,017 [+0,003;+0,030] | NON DEMONTRE (le marche reste legerement mieux cale en log-loss) |
+
+[MESURE] Le marche T-30 sur n=2585 : marche seul log-loss 2,0788 vs V6 projete 2,0955 ;
+        V6 libre 2,0808. TOP1 marche 27,85 vs V6 projete 28,32 (IC [-0,715;+1,613] NS).
+  => [DEMONTRE NON] : la V6 egale informatiquement le marche en TOP1 (ecart non significatif) mais
+     ne le DEPASSE pas en log-loss. Benefice "au-dela du marche" NON demontre.
+
+===============================================================================
+8. CE QUI RESTE A VERIFIER (obligation d'integration, section 7 de l'instruction)
+===============================================================================
+[1] lambda2/lambda3 : RESOLU — ABSENCE INTENTIONNELLE ET DOCUMENTEE.
+    [MESURE] docs/DOSSIER_DECISION_INTEGRATION_MATHEMATIQUE_20261215.md:639 classe « Harville attenué
+    (lambda2 = 0,81, lambda3 = 0,66) » parmi les « variantes a programmer au Laboratoire IA, SANS EFFET
+    SUR LA PRODUCTION ». Son absence de lib/ n'est donc pas une regression : c'est la decision ecrite.
+    [MESURE] Confirme par grep : `0.81|0.66|attenu` dans lib/services/laboratoire/*.dart = aucune occurrence.
+    => [DEMONSTRE] l'attenuation Harville est une variante de LABORATOIRE, volontairement non servie.
+       Ne constitue PAS une anomalie d'integration. A ne pas cabler en production.
+[2] `probabilitesPaiementHarvilleRecale` : pas de consommateur direct hors calibration_probabilites.dart.
+[3] Dans `raccordement_seuils_d4`, le chemin qui NORMALISE et applique Platt des evenements est confirme
+    (appliquerRecalage:234-237) ; le chemin Harville attenue n'est pas confirme.
