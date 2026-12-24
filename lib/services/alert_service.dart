@@ -2812,6 +2812,43 @@ class AlertService extends ChangeNotifier {
     return '$h:$m';
   }
 
+  /// ★ AUDIT 24/12 — CORRECTION n°74 / n°67 : RETRAIT D'UN FAVORI EN PASSANT
+  ///   PAR LE POINT D'ENREGISTREMENT UNIQUE DU SERVICE.
+  ///
+  ///   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+  ///   `hippique_favorites_v1` était modifié par DEUX widgets qui écrivaient
+  ///   directement dans `SharedPreferences` :
+  ///     · `favori_button.dart::_retirerFavori()`  (n°74) affichait
+  ///       « Retiré des favoris » après un `setString` dont le booléen était
+  ///       jeté — faux succès si le magasin refusait ;
+  ///     · `mes_paris_screen.dart::_supprimer()`   (n°67) retirait la ligne de
+  ///       la liste en RAM puis écrivait sans consulter le booléen ni signaler
+  ///       l'échec — la ligne disparaissait de l'écran alors que le favori
+  ///       restait sur le disque (réapparition au prochain chargement).
+  ///
+  ///   ── POURQUOI CETTE MÉTHODE ICI, ET RIEN DE NOUVEAU ──────────────────
+  ///   `AlertService` possède DÉJÀ la clé (`_favoritesKey`), la barrière
+  ///   (B5c/R21), le helper TG74 (`_ecrireOuRefuser`) et le diagnostic
+  ///   (`derniereErreurEcriture`). Les deux widgets réutilisent donc ce
+  ///   chemin unique au lieu de dupliquer une écriture ou un mécanisme.
+  ///
+  ///   Rend `true` seulement si le magasin a CONFIRMÉ l'écriture. Le booléen
+  ///   est propagé : l'appelant ne peut plus annoncer un retrait qui n'a pas
+  ///   eu lieu.
+  Future<bool> retirerFavori({required int numR, required int numC}) async {
+    // ★ B5c — chemin d'écriture n°3bis : passe par la barrière, comme les
+    //   quatre autres chemins qui touchent `_favoritesKey`.
+    return _ecrireProtege((prefs) async {
+      final raw = prefs.getString(_favoritesKey) ?? '[]';
+      final List<dynamic> list = json.decode(raw) as List<dynamic>;
+      list.removeWhere(
+          (e) => (e as Map)['numR'] == numR && e['numC'] == numC);
+      // TG74 : un refus du magasin devient une exception, que
+      // `_executerEcriture` transforme en `false` et mémorise.
+      await _ecrireOuRefuser(prefs, _favoritesKey, json.encode(list));
+    });
+  }
+
   /// Marque un favori comme "déjà parié" pour éviter les alertes redondantes.
   /// À appeler quand l'utilisateur place un pari sur cette course.
   Future<void> marquerFavoriCommeParI(int numR, int numC) async {

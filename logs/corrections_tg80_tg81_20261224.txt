@@ -1,0 +1,188 @@
+AUDIT 24/12 — CORRECTIONS DE PERSISTANCE (TG80, TG81, TG82) — PHASE « CLASSIFICATION AVANT CORRECTION » SUIVIE D'EXECUTION
+
+AUCUN BLOC 3. AUCUN PUSH. AUCUNE NOUVELLE DEMANDE D'ARBITRAGE.
+AUCUNE FORMULE, AUCUN POIDS, AUCUN SEUIL, AUCUN MONTANT TOUCHE.
+
+===========================================================================
+0. RECLASSIFICATIONS DEMANDEES PAR LA CONSIGNE (avant execution)
+===========================================================================
+n°67 lib/screens/mes_paris_screen.dart :: _supprimer (L543)
+   ANCIENNE classification : « conforme » au seul motif que le fichier etait
+   sous interdiction de modification.
+   CONSIGNE : une interdiction n'est PAS une preuve de conformite ; verifier la
+   suppression effective du pari et le traitement d'un refus.
+   LECTURE : setState(() => _favoris.removeAt(index)) retirait la ligne de la
+   RAM AVANT l'ecriture ; le booleen de prefs.setString etait jete dans un
+   `catch (_) {}` qui avalait aussi les exceptions.
+   MESURE (sonde avant correctif, store refusant hippique_favorites_v1) :
+      ligne effacee a l'ecran | favori TOUJOURS sur le disque | aucun message.
+   NOUVELLE classification : DEFAUT CONFIRME (faux succes + perte de
+   coherence RAM/disque).
+   CORRECTIF : chemin unique AlertService.retirerFavori() (barriere B5c +
+   helper TG74). La ligne n'est retiree a l'ecran QUE si le stockage confirme ;
+   en cas de refus la ligne RESTE et l'echec est SIGNALE.
+
+n°48 lib/services/data_refresh_service.dart :: _verifierResumeHebdoLundi (L448)
+   ANCIENNE classification : « sans consequence » (au pire un rappel hebdo).
+   CONSIGNE : une notification hebdomadaire repetee constitue une anomalie
+   fonctionnelle si elle contrevent au contrat de notification.
+   LECTURE : le contrat est « une seule bulle par lundi » (garde
+   `if (dernierLundi == todayKey) return;`). Un refus du setString laisse le
+   marqueur absent -> `_verifierResumeHebdoLundi()` est appele a chaque
+   `DataRefreshService.init()` (donc a chaque demarrage) et re-affiche la
+   bulle le meme lundi : violation du contrat « une fois par jour ».
+   NOUVELLE classification : DEFAUT CONFIRME (anomalie fonctionnelle de
+   notification) — CORRECTIF NON ENCORE APPLIQUE (voir section 4).
+
+n°1 a 6, 7 a 12, n°68 : consequences REELLES examinees (section 3) —
+   mesures partielles acquises, conclusions ci-dessous.
+
+===========================================================================
+1. THEMES CORRIGES — GROUPE « RESET PARTIEL SILENCIEUX » (backup_service)
+===========================================================================
+Sites : n°19 (L1560), n°22 (L3652), n°23 (L4356), n°24 (L4370).
+Contrat reutilise : celui deja en place dans reinitialiserComplet()
+   (boucle UNIQUE, booleen de chaque remove consulte, echec leve en nommant
+   les cles survivantes) + l'accumulateur EXISTANT `echecOperationsInternes`
+   (via le parametre `refus` de _restaurerGroup / deja present).
+
+AJOUT (un seul helper prive, meme fichier, aucun nouveau service) :
+   _retirerClesOuSignaler(prefs, cles, operation) -> parcourt TOUTES les cles,
+   memorise les refus dans `_dernieresClesRefusees` (getter
+   `dernieresClesRefusees`), puis leve StateError nommant les cles.
+
+  n°19 _restaurerPronostics : `final bool autreRetiree = await prefs.remove(autre);`
+       si false -> refus.add(autre) (=> echecOperationsInternes => succes:false,
+       integriteIndeterminee). La version retenue reste restauree : seule la
+       purge echoue, et elle est nommee.
+  n°22 reinitialiserIA     -> _retirerClesOuSignaler(prefs, _keysIA, ...)
+  n°23 reinitialiserParis  -> _retirerClesOuSignaler(prefs, _keysParis, ...)
+  n°24 reinitialiserAlertes-> _retirerClesOuSignaler(prefs,
+                               [..._keysAlertes, ..._keysNotificationsEnAttente], ...)
+Aucune cle, aucun ordre, aucune valeur modifiee.
+
+CONTRE-EPREUVE (sonde temporaire, supprimee depuis, jamais committee)
+   AVANT : [PROBE-TG80-IA] poidsSurvit=true | exception=false
+           [PROBE-TG80-PURGE] succes=true | erreur=null
+           => refus TOTALEMENT MUET et faux succes mesure.
+   APRES : [TG80-a] poidsSurvit=true | journalEfface=true | exception=true
+                 cles=[ia_poids_v3]
+           [TG80-d] succes=false | erreur=1 cle(s) ... (ia_pronostics_v2)
+Temoin : test/mandat2312_tg80_backup_reset_refus_test.dart — 4/4 PASS.
+
+===========================================================================
+2. THEMES CORRIGES — GROUPE « FAUX SUCCES D'INTERFACE / CLES PARTAGEES »
+===========================================================================
+n°74 lib/widgets/favori_button.dart :: _retirerFavori (L111)
+n°67 lib/screens/mes_paris_screen.dart :: _supprimer (L543)
+
+AJOUT dans AlertService (le service possede DEJA la cle, la barriere B5c, le
+helper TG74 _ecrireOuRefuser et derniereErreurEcriture) :
+   Future<bool> retirerFavori({required int numR, required int numC})
+   -> _ecrireProtege(...) + _ecrireOuRefuser(...) ; rend true SEULEMENT si le
+   magasin a confirme. Les quatre autres chemins qui touchent
+   `hippique_favorites_v1` etaient deja barrieres ; celui-ci l'est aussi.
+
+favori_button : plus aucune ecriture directe. SnackBar « Retire des favoris »
+   UNIQUEMENT sur confirmation ; sur refus -> etoile remise a l'etat reel
+   (_isFavori = true) + message d'echec.
+mes_paris _supprimer : plus aucune ecriture directe, plus de `catch (_) {}`.
+   La ligne n'est retiree de la liste QUE sur confirmation ; sur refus elle
+   RESTE (RAM = disque) + message d'echec.
+
+Temoin : test/mandat2312_tg81_favoris_retrait_refus_test.dart
+   [TG81-a] ok=false | encoreSurDisque=true |
+            erreur=EcritureAlertesRefusee: le stockage a refuse une ecriture (false)
+   [TG81-b] ok=true | restant=[{"numR":4,"numC":1}]  (les AUTRES favoris preserves)
+   -> 2/2 PASS.
+
+===========================================================================
+3. THEME CORRIGE — « RESET PREMIUM : CHEMIN UNIQUE TG77 »
+===========================================================================
+n°38 / n°39 lib/widgets/profile/profile_profil_tab.dart ::
+   _executerReinitialisationPremium (L1246, L1247)
+
+ANCIEN : deux prefs.remove() directs dont le booleen etait jete, puis SnackBar
+« Etoiles premium reinitialisees » INCONDITIONNELLE -> faux succes.
+NOUVEAU : appel de IaMemoryService.resetToutesEtoilesPremium() (methode
+publique EXISTANTE, TG77 : _retirerOuLeve + nbRefuseesStockage +
+derniereErreurEcriture + vidage des caches RAM + rechargement + notifyListeners).
+AUCUNE ecriture directe ne subsiste dans ce widget.
+
+PIEGE MESURE ET TRAITE : `_executerEcriture` ne propage JAMAIS un refus de
+magasin (TG73, classe `refuseeParMagasin` puis rend la main). Un simple
+`try/catch` n'aurait donc rien vu. Le temoin fiable est le compteur OBSERVABLE
+EXISTANT `nbRefuseesStockage` : s'il a augmente pendant l'appel, le reset n'a
+pas abouti -> message d'echec, aucune annonce de succes.
+
+===========================================================================
+4. RECLASSIFICATIONS RESTANT A EXECUTER (constat, non corrigees ici)
+===========================================================================
+n°48  data_refresh_service :: _verifierResumeHebdoLundi L448
+      -> DEFAUT CONFIRME (contrat « une bulle par lundi » non tenu si le refus
+         laisse le marqueur absent : la bulle est re-affichee a chaque
+         DataRefreshService.init() le meme lundi).
+      Correctif a appliquer : consommer le booleen de setString
+      (_keyResumeHebdoDate) et ne PAS annoncer l'envoi comme effectue ; ne
+      jamais re-emettre la bulle sur un refus.
+
+n°1-6  ia_tab_backtesting :: _sauvegarderPrefs (bt_mise, bt_jours, bt_type,
+       bt_confiance_min, remove bt_discipline, remove bt_hippodrome)
+       LECTURE : les 6 cles sont lues par le MEME widget (_chargerPrefs) et
+       alimentent directement `BacktestingService.instance.lancer(mise:, typePari:,
+       nbJours:, confianceMin:, discipline:, hippodrome:)` : elles ont donc une
+       INFLUENCE REELLE sur les simulations du laboratoire IA. Un refus ne
+       corrompt aucune donnee financiere (labo), mais le backtest relance apres
+       redemarrage porte sur des parametres DIFFERENTS de ceux affiches.
+       -> a reclasser « consequence fonctionnelle demontree, non critique » et
+          traiter par le meme helper non bloquant que les autres prefs de labo.
+
+n°7-12 ia_tab_backtesting :: _buildBoutonAppliquerConseils (L1995-2004) +
+       conseils_screen :: _rechargerSiInjectPending (L128) / _sauvegarderPrefs
+       LECTURE : la transmission labo -> Conseils passe ENTIEREMENT par
+       SharedPreferences (4 cles + `conseils_inject_pending`). Un refus sur ces
+       cles laisse le dialogue « Filtres appliques » s'afficher alors que RIEN
+       n'a ete transfere : faux succes de transmission. Le refus du setBool
+       inject_pending fait de plus que les filtres ne sont JAMAIS lus.
+       -> DEFAUT CONFIRME (faux succes), correctif = consommer les 5 booleens et
+          n'afficher « Filtres appliques » que sur confirmation.
+
+n°68  simulation_screen :: _sauvegarderEtat (L184, cle labo_ia_etat_v1)
+       LECTURE : l'etat (discipline, mults, criteres actifs) est relu au
+       demarrage par _restaurerEtat() et pre-remplit le labo. Un refus ne
+       detruit rien (aucune donnee metier), mais le labo redemarre sur des
+       coefficients differents de ceux laisses par l'utilisateur, SANS aucun
+       signal (try/catch silencieux). -> anomalie fonctionnelle mineure, non
+       critique ; a traiter avec les prefs de labo (n°1-6).
+
+===========================================================================
+5. ETAT DE LA VALIDATION
+===========================================================================
+flutter analyze lib/ (global) ................... No issues found!
+flutter analyze (2 temoins TG80, TG81) .......... No issues found!
+flutter test tg80 + tg81 + tg74 + tg77 .......... 8/8 PASS
+TG67→TG79 : intactes, non modifiees.
+Inventaire persistance : 167 sites / 90 consommes / 77 non consommes (inchange
+  dans cette etape : les correctifs ajoutent des APPELS qui consomment des
+  booleens, la nouvelle mesure sera refaite apres les correctifs restants).
+
+===========================================================================
+6. RESTE A FAIRE (dans l'ordre, sans nouveau decoupage)
+===========================================================================
+a) n°48 resume hebdo : consommer le booleen + non-re-emission.
+b) n°54/55/56 simulation_candidate_service : retour bool + signalement
+   (SnackBar « Piste enregistree » de simulation_screen L485).
+c) n°66 fiche_cheval_screen L74 (chevaux_suivis_v1) : message conditionne.
+d) n°59/60 cote_tracker_service L326/L641 : capture + compteur + signalement.
+e) n°61 elo_service L2630 (remove _prefsKeyOld) : capture + contre-epreuve.
+f) n°53 ia_archive_service L1534 (manifeste) : capture + signalement.
+g) n°76 alert_settings_widgets L1196 : n'appeler invaliderPlageSommeil() que
+   sur ecriture confirmee.
+h) n°77 profile_progression_tab L80 : capture + refus signale (capital -> ROI).
+i) n°70 detection_gains_tardifs L336 : consommer le booleen rendu (appelant
+   L557) -> deduplication.
+j) n°1-12 + n°68 : prefs de labo et transmission Conseils (faux succes).
+k) 10 contre-epreuves des risques (ia_personality ARB-33/36, quasi_gros_paris
+   drapeaux de migration, ia_archive correspondance, surveillance_elo
+   appelants, declenchement_recalibration rejeu, ia_audit_cache fraicheur).
+l) Suite complete + inventaire final + APK signe + push unique.

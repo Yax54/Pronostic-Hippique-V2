@@ -1557,7 +1557,29 @@ class BackupService {
     final nb = await _restaurerGroupe(prefs, {conservee: groupeIA![conservee]},
         refus: refus);
     // Sécurité : ne purger qu'APRÈS avoir écrit la version retenue
-    await prefs.remove(autre);
+    //
+    // ★ AUDIT 24/12 — n°19 : LE BOOLÉEN DE CE RETRAIT EST CONSULTÉ.
+    //
+    //   DÉFAUT MESURÉ : `await prefs.remove(autre);` jetait le booléen. Un
+    //   refus du magasin (`false`, sans exception) laissait donc la clé du
+    //   format NON retenu sur le disque, et la restauration s'annonçait
+    //   réussie. Au chargement suivant, les deux formats coexistent : le
+    //   format écarté (potentiellement périmé) redevient candidat, ce qui
+    //   peut faire exploiter des pronostics qui ne sont pas ceux restaurés.
+    //
+    //   Traitement : le refus est remonté par `refus` (accumulateur EXISTANT
+    //   de `restaurerDepuisContenu`, qui alimente `echecOperationsInternes`,
+    //   donc `succes: false` et `integriteIndeterminee`) — aucun mécanisme
+    //   nouveau n'est introduit. La restauration de la version retenue n'est
+    //   PAS annulée : elle a bien eu lieu, seule la purge a échoué.
+    final bool autreRetiree = await prefs.remove(autre);
+    if (!autreRetiree) {
+      refus?.add(autre);
+      if (kDebugMode) {
+        debugPrint('[Backup] ⛔ purge du format écarté REFUSÉE : $autre '
+            '(les deux formats coexistent désormais)');
+      }
+    }
     return nb;
   }
 
@@ -3648,12 +3670,53 @@ class BackupService {
   /// En attendant cette décision, l'archive est préservée par tout reset.
   Future<void> reinitialiserIA() async {
     final prefs = await SharedPreferences.getInstance();
-    for (final key in _keysIA) {
-      await prefs.remove(key);
-    }
+    // ★ AUDIT 24/12 — n°22 : LE BOOLÉEN DE CHAQUE `remove` EST CONSULTÉ.
+    //
+    //   DÉFAUT MESURÉ : la boucle `await prefs.remove(key);` jetait le booléen
+    //   rendu par le magasin. Un refus (`false`, SANS exception) produisait donc
+    //   un reset PARTIEL SILENCIEUX : les clés refusées SURVIVAIENT sur le
+    //   disque pendant que le service annonçait « IA réinitialisée ».
+    //
+    //   Traitement : même contrat que `reinitialiserComplet()` (déjà en place
+    //   dans ce fichier) — la boucle reste UNIQUE et parcourt TOUTES les clés
+    //   pour donner un diagnostic complet, puis l'échec est LEVÉ en nommant
+    //   les clés encore présentes. Aucune clé, aucun ordre n'est modifié.
+    await _retirerClesOuSignaler(prefs, _keysIA, 'reinitialiserIA');
     if (kDebugMode) {
       debugPrint('[Backup] IA reinitialisee (${_keysIA.length} cles effacees) '
           '— archive historique préservée (décision reportée à E4)');
+    }
+  }
+
+  /// Dernières clés dont le retrait a été REFUSÉ par le magasin.
+  /// Vide quand la dernière opération a abouti.
+  List<String> _dernieresClesRefusees = const <String>[];
+  List<String> get dernieresClesRefusees => _dernieresClesRefusees;
+
+  /// Retire [cles] en CONSULTANT le booléen de chaque `remove`.
+  ///
+  /// Les refus ne sont jamais avalés : ils sont mémorisés dans
+  /// [dernieresClesRefusees] puis l'échec est levé (même contrat que
+  /// `reinitialiserComplet()`, qui lève une `StateError` en nommant les clés
+  /// survivantes). La boucle reste UNIQUE et ne s'arrête pas au premier refus :
+  /// le diagnostic porte sur l'ensemble des clés.
+  Future<void> _retirerClesOuSignaler(
+      SharedPreferences prefs, List<String> cles, String operation) async {
+    final echecs = <String>[];
+    for (final key in cles) {
+      final bool ok = await prefs.remove(key);
+      if (!ok) echecs.add(key);
+    }
+    _dernieresClesRefusees = List<String>.unmodifiable(echecs);
+    if (echecs.isNotEmpty) {
+      if (kDebugMode) {
+        debugPrint('[Backup] ⛔ $operation INCOMPLET : ${echecs.length} '
+            'suppression(s) refusée(s) sur ${cles.length} — ${echecs.join(', ')}');
+      }
+      throw StateError('$operation INCOMPLET : ${echecs.length} '
+          'suppression(s) refusée(s) par le stockage sur ${cles.length} — '
+          'clés encore présentes sur le disque : ${echecs.join(', ')}. '
+          'Les suppressions déjà réussies ne sont PAS annulées.');
     }
   }
 
@@ -4352,9 +4415,10 @@ class BackupService {
   /// Efface uniquement les paris utilisateur (conserve la memoire IA)
   Future<void> reinitialiserParis() async {
     final prefs = await SharedPreferences.getInstance();
-    for (final key in _keysParis) {
-      await prefs.remove(key);
-    }
+    // ★ AUDIT 24/12 — n°23 : booléen de chaque `remove` CONSULTÉ (même contrat
+    //   que `reinitialiserIA`/`reinitialiserComplet` : refus remonté, jamais
+    //   un reset partiel annoncé comme réussi). Aucune clé, aucun ordre change.
+    await _retirerClesOuSignaler(prefs, _keysParis, 'reinitialiserParis');
     if (kDebugMode) {
       debugPrint(
           '[Backup] Paris reinitialises (${_keysParis.length} cles effacees)');
@@ -4366,9 +4430,13 @@ class BackupService {
     final prefs = await SharedPreferences.getInstance();
     // ★ B5c R-13 : la file de notifications natives fait partie des données
     //   d'alertes. Elle est traitée ici en plus de `reinitialiserComplet()`.
-    for (final key in [..._keysAlertes, ..._keysNotificationsEnAttente]) {
-      await prefs.remove(key);
-    }
+    //
+    // ★ AUDIT 24/12 — n°24 : booléen de chaque `remove` CONSULTÉ. Un refus
+    //   laissait survivre alertes et notifications en attente pendant que le
+    //   reset s'annonçait réussi (risque de ré-émission d'anciennes
+    //   notifications). Le refus est désormais porté par l'exception.
+    await _retirerClesOuSignaler(prefs,
+        [..._keysAlertes, ..._keysNotificationsEnAttente], 'reinitialiserAlertes');
     if (kDebugMode) {
       debugPrint('[Backup] Alertes reinitialisees '
           '(${_keysAlertes.length + _keysNotificationsEnAttente.length} '

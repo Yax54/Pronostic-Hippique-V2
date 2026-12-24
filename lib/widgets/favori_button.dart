@@ -101,26 +101,49 @@ class _FavoriButtonState extends State<FavoriButton>
     }
   }
 
+  /// ★ AUDIT 24/12 — CORRECTION n°74 : LE RETRAIT EST CONFIRMÉ PAR LE STOCKAGE.
+  ///
+  ///   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+  ///   `await prefs.setString(_prefsKey, …)` jetait le booléen rendu par le
+  ///   magasin. Un refus (`false`, SANS exception) passait donc inaperçu : la
+  ///   SnackBar « Retiré des favoris » s'affichait alors que la clé n'avait
+  ///   pas été réécrite — le favori restait sur le disque et réapparaissait au
+  ///   prochain chargement. Faux succès d'interface, alors que la clé est
+  ///   PARTAGÉE avec `AlertService` (qui possède DÉJÀ le mécanisme TG74).
+  ///
+  ///   ── LE CORRECTIF ─────────────────────────────────────────────────────
+  ///   Réutilisation du chemin unique `AlertService.retirerFavori()` (barrière
+  ///   B5c + helper TG74 `_ecrireOuRefuser`) : AUCUN mécanisme nouveau, aucune
+  ///   duplication d'écriture. Le message n'est affiché QUE si l'écriture a été
+  ///   confirmée ; sinon l'étoile est remise à son état réel et le refus est
+  ///   signalé.
   Future<void> _retirerFavori() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_prefsKey) ?? '[]';
-      final list = json.decode(raw) as List<dynamic>;
-      list.removeWhere((e) =>
-          (e as Map)['numR'] == widget.numR && e['numC'] == widget.numC);
-      await prefs.setString(_prefsKey, json.encode(list));
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: const Text('Retiré des favoris'),
-          backgroundColor: const Color(0xFF1A1A2E),
-          duration: const Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ));
-      }
-    } catch (_) {
-      if (mounted) setState(() => _isFavori = true);
+    final bool ok = await AlertService.instance.retirerFavori(
+      numR: widget.numR,
+      numC: widget.numC,
+    );
+    if (!mounted) return;
+    if (!ok) {
+      // Refus du magasin : le favori est TOUJOURS enregistré → l'étoile doit
+      // le refléter (la RAM reste cohérente avec le disque).
+      setState(() => _isFavori = true);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Text(
+            '⚠️ Le favori n\'a pas pu être retiré (stockage indisponible).'),
+        backgroundColor: const Color(0xFFB71C1C),
+        duration: const Duration(seconds: 4),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ));
+      return;
     }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: const Text('Retiré des favoris'),
+      backgroundColor: const Color(0xFF1A1A2E),
+      duration: const Duration(seconds: 2),
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    ));
   }
 
   void _showFavoriSheet() {

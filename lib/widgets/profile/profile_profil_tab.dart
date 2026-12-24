@@ -1239,15 +1239,54 @@ class ProfileProfilTabState extends State<ProfileProfilTab> {
     );
   }
 
+  /// ★ AUDIT 24/12 — CORRECTION n°38 / n°39 : RÉUTILISATION DU CHEMIN UNIQUE
+  ///   TG77 AU LIEU D'UNE ÉCRITURE DIRECTE DONT LE BOOLÉEN ÉTAIT JETÉ.
+  ///
+  ///   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+  ///   Ce widget supprimait `ia_premium_historique_v1` et
+  ///   `ia_premium_du_jour_v1` par DEUX `prefs.remove()` directs dont le
+  ///   booléen n'était jamais consulté, puis affichait inconditionnellement
+  ///   « ✅ Étoiles premium réinitialisées ». Un refus du magasin (`false`,
+  ///   sans exception) laissait donc les étoiles SUR LE DISQUE pendant que
+  ///   l'écran annonçait leur réinitialisation : faux succès.
+  ///
+  ///   ── POURQUOI CE CORRECTIF NE CRÉE RIEN ──────────────────────────────
+  ///   `IaMemoryService` possède DÉJÀ, depuis TG77, la méthode publique
+  ///   `resetToutesEtoilesPremium()` : elle capte le booléen de chaque
+  ///   `remove` (`_retirerOuLeve`), compte le refus (`nbRefuseesStockage`),
+  ///   le mémorise (`derniereErreurEcriture`), vide les caches RAM, recharge
+  ///   l'état et PROPAGE l'erreur (`propagerErreur: true`). Le widget se
+  ///   contente donc de l'appeler ; il n'y a plus AUCUNE écriture directe ici.
+  ///
+  ///   ⚠️ Les données premium ne sont NI recalculées NI reconstituées : un
+  ///   refus laisse l'état inchangé et le dit.
   Future<void> _executerReinitialisationPremium() async {
-    const keyHistorique = 'ia_premium_historique_v1';
-    const keyDuJour     = 'ia_premium_du_jour_v1';
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(keyHistorique);
-    await prefs.remove(keyDuJour);
-    // Forcer le rechargement des données premium en mémoire
-    await IaMemoryService.instance.rechargerDonneesPremium();
+    final mem = IaMemoryService.instance;
+    // ★ TG73 : un refus du MAGASIN n'est jamais propagé par `_ecrireProtege`
+    //   (il est compté et mémorisé, mais rend la main sans lever). Le témoin
+    //   fiable est donc le compteur observable `nbRefuseesStockage` : s'il a
+    //   augmenté pendant l'appel, le reset n'a PAS abouti.
+    final int refusAvant = mem.nbRefuseesStockage;
+    bool echec = false;
+    try {
+      await mem.resetToutesEtoilesPremium();
+    } catch (_) {
+      echec = true;
+    }
+    if (mem.nbRefuseesStockage > refusAvant) echec = true;
     if (!mounted) return;
+    if (echec) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+              '⚠️ Les étoiles premium n\'ont PAS pu être réinitialisées '
+              '(stockage indisponible). Elles sont toujours enregistrées.'),
+          backgroundColor: const Color(0xFFB71C1C),
+          duration: const Duration(seconds: 4),
+        ),
+      );
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('✅ Étoiles premium réinitialisées'),

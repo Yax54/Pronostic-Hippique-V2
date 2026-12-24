@@ -529,19 +529,50 @@ class _FavorisTabState extends State<_FavorisTab> {
     }
   }
 
+  /// ★ AUDIT 24/12 — CORRECTION n°67 : LE RETRAIT EST CONFIRMÉ PAR LE STOCKAGE.
+  ///
+  ///   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+  ///   Le retrait se faisait en DEUX TEMPS SÉPARÉS : `setState(() =>
+  ///   _favoris.removeAt(index))` retirait la ligne de l'écran, puis un
+  ///   `prefs.setString(_prefsKey, …)` dont le booléen était JETÉ tentait
+  ///   l'écriture, le tout sous un `catch (_) {}` qui avalait les exceptions.
+  ///   Un refus du magasin (`false`, sans exception) laissait donc le favori
+  ///   SUR LE DISQUE pendant que l'écran l'avait déjà effacé : la ligne
+  ///   disparaissait puis réapparaissait au prochain chargement, sans le
+  ///   moindre message. Aucune suppression effective n'était donc garantie.
+  ///
+  ///   ── LE CORRECTIF ─────────────────────────────────────────────────────
+  ///   L'écriture passe par le POINT D'ENREGISTREMENT UNIQUE du service
+  ///   (`AlertService.retirerFavori`, barrière B5c + helper TG74) qui rend un
+  ///   `bool` fiable. La liste n'est retirée à l'écran QUE si le stockage a
+  ///   CONFIRMÉ ; en cas de refus, la ligne RESTE affichée (la RAM reflète le
+  ///   disque) et l'échec est SIGNALÉ.
+  ///
+  ///   ⚠️ Aucun montant, aucun ticket, aucune règle financière n'est touché :
+  ///   il ne s'agit que de la liste d'onglet « Mes favoris ».
   Future<void> _supprimer(int index) async {
     final fav = _favoris[index];
+    final bool ok = await AlertService.instance.retirerFavori(
+      numR: (fav['numR'] as num?)?.toInt() ?? -1,
+      numC: (fav['numC'] as num?)?.toInt() ?? -1,
+    );
+    if (!mounted) return;
+    if (!ok) {
+      // Le magasin a REFUSÉ : la donnée est toujours sur le disque, la RAM
+      // doit rester cohérente avec lui (aucune disparition trompeuse).
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              '⚠️ Le favori n\'a pas pu être supprimé (stockage indisponible). '
+              'Il est toujours enregistré.'),
+          backgroundColor: Color(0xFFB71C1C),
+          duration: Duration(seconds: 4),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     setState(() => _favoris.removeAt(index));
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_prefsKey) ?? '[]';
-      final list = (json.decode(raw) as List<dynamic>)
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
-      list.removeWhere((e) =>
-          e['numR'] == fav['numR'] && e['numC'] == fav['numC']);
-      await prefs.setString(_prefsKey, json.encode(list));
-    } catch (_) {}
   }
 
   @override
