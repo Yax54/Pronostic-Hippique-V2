@@ -34,6 +34,10 @@ import 'adaptateur_identite_t0.dart';
 import 'admissibilite_temporelle_r.dart';
 import 'decision_persistee_course.dart' show deciderOuLire;
 import 'recommandation_pari_service.dart' show RecommandationPari;
+// ★ AUDIT 24/12 — BLOC 1, famille « catégorie silencieusement exclue ».
+//   Prédicat canonique d'appartenance au galop (Plat ∪ Haies ∪ Steeple ∪ Cross).
+//   Remplace deux copies divergentes de la même liste dans ce fichier.
+import '../utils/discipline_utils.dart' show estDisciplineGalop;
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  CHANTIER 56 / LOT 2 / É5 — CONTRÔLE À PARAMÈTRES FIGÉS
@@ -1641,9 +1645,24 @@ class IaPronosticEngine {
 
     // ★ v9.0 ── P. POIDS PORTÉ RELATIF ───────────────────────────────
     // Ne s'applique qu'au galop (plat + obstacles)
-    final isGalopCourse = course.type.toLowerCase().contains('plat') ||
-                          course.type.toLowerCase().contains('haie') ||
-                          course.type.toLowerCase().contains('steeple');
+    //
+    // ★ AUDIT 24/12 — BLOC 1, famille « catégorie silencieusement exclue ».
+    //
+    //   ── CE QUI ÉTAIT FAUX (erreur de RECONNAISSANCE, pas de formule) ────
+    //   La classification métier est : Galop = Plat ∪ Obstacle, avec
+    //   Obstacle = Haies ∪ Steeple-chase ∪ Cross. Or `_pmuDisciplineToZt`
+    //   (zone_turf_service.dart:3227) produit SIX libellés, dont « Cross »
+    //   et « Steeple Chase ». Le test sur 'steeple' couvrait « Steeple
+    //   Chase » ; « Cross » n'était reconnu par AUCUNE branche : la course
+    //   recevait `scorePoids = 50.0` (neutre) alors qu'elle est du galop.
+    //
+    //   ── CE QUI N'EST PAS TOUCHÉ ────────────────────────────────────────
+    //   · la FORMULE `scorePoids` (barème delta → 85/73/62/50/38/27/15) ;
+    //   · le poids `poidsRel` (0,03) et la table effective V6 ;
+    //   · la neutralité hors galop (50.0) et le cas Trot.
+    //   Seule l'appartenance au galop est corrigée, par UN prédicat unique
+    //   (avant : deux copies divergentes de la même liste).
+    final isGalopCourse = estDisciplineGalop(course.type);
     final poidsMoyen = isGalopCourse && course.partants.isNotEmpty
         ? course.partants
               .where((pp) => pp.poids > 0)
@@ -1860,9 +1879,10 @@ class IaPronosticEngine {
     }
     if (distCourse > 0 && p.recordEnSecondes > 0 && p.recordEnSecondes < 9999) {
       final vitesse    = distCourse / p.recordEnSecondes;
-      final isGalop    = course.type.toLowerCase().contains('plat') ||
-                         course.type.toLowerCase().contains('haie') ||
-                         course.type.toLowerCase().contains('steeple');
+      // ★ AUDIT 24/12 — même correctif de RECONNAISSANCE que le critère P
+      //   (voir `estDisciplineGalop`). Le seuil de vitesse (13,0 galop /
+      //   8,5 trot) est INCHANGÉ ; seule l'appartenance au galop l'est.
+      final isGalop    = estDisciplineGalop(course.type);
       final vitesseMin = isGalop ? 13.0 : 8.5;
       if (vitesse >= vitesseMin) return (p.scoreForme * 1.15).clamp(0.0, 100.0);
     }

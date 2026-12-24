@@ -66,3 +66,46 @@ String normaliserDisciplineUI(String raw) {
   // Permet de détecter de nouvelles disciplines sans masquer des données.
   return raw.trim();
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★ AUDIT 24/12 — CLASSIFICATION MÉTIER GALOP (une seule règle)
+//
+//  Classification métier (consigne du 24/12) :
+//    · Galop      = Plat ∪ Obstacle
+//    · Obstacle   = Haies ∪ Steeple-chase ∪ Cross
+//    · Trot       = Attelé ∪ Monté
+//
+//  ── POURQUOI CE PRÉDICAT EXISTE ─────────────────────────────────────────
+//  `lib/services/ia_pronostic_engine.dart` portait DEUX copies divergentes
+//  de la même liste, toutes deux écrites :
+//      contains('plat') || contains('haie') || contains('steeple')
+//  `ZoneTurfService._pmuDisciplineToZt` (l.3227) produit SIX libellés :
+//  « Plat », « Haies », « Steeple Chase », « Attelé », « Monté », « Cross ».
+//  « Steeple Chase » était donc reconnu (il contient « steeple »), mais
+//  « Cross » ne l'était par AUCUNE branche : une course de cross-country
+//  recevait la neutralité (50,0) du critère `poidsRel` et le seuil de vitesse
+//  du trot — alors qu'elle appartient au galop.
+//
+//  C'est une erreur de RECONNAISSANCE DE DISCIPLINE, non une question de
+//  pertinence mathématique : ni le barème de `scorePoids`, ni le poids
+//  `poidsRel` (0,03), ni le seuil de vitesse (13,0 / 8,5) ne sont changés.
+//
+//  ⚠️ FONCTION PURE ET TOTALE : aucune lecture, aucune écriture, aucune
+//     horloge. Un libellé non reconnu rend `false` (comportement inchangé :
+//     neutralité), jamais une devinette.
+// ═══════════════════════════════════════════════════════════════════════════
+bool estDisciplineGalop(String? discipline) {
+  if (discipline == null) return false;
+  final String d = discipline.toLowerCase();
+  if (d.trim().isEmpty) return false;
+  // Obstacle (haies, steeple-chase, cross, obstacle générique)
+  if (d.contains('haie') ||
+      d.contains('steeple') ||
+      d.contains('cross') ||
+      d.contains('obstacle')) {
+    return true;
+  }
+  // Plat
+  if (d.contains('plat')) return true;
+  return false;
+}
