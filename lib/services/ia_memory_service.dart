@@ -9968,11 +9968,11 @@ class IaMemoryService extends ChangeNotifier {
             final entries = decoded['entries'] as Map<String, dynamic>? ?? {};
             entries.remove(keyDate);
             decoded['entries'] = entries;
-            await prefs.setString(_premiumHistoriqueKey, jsonEncode(decoded));
+            await _ecrireOuLeve(prefs, _premiumHistoriqueKey, jsonEncode(decoded));
           } else {
             // Format plat {date: [...]} (compat)
             decoded.remove(keyDate);
-            await prefs.setString(_premiumHistoriqueKey, jsonEncode(decoded));
+            await _ecrireOuLeve(prefs, _premiumHistoriqueKey, jsonEncode(decoded));
           }
         } catch (_) {
           // Parsing échoué → on laisse tel quel, pas de crash
@@ -9982,7 +9982,14 @@ class IaMemoryService extends ChangeNotifier {
       // 2. Si c'est aujourd'hui → supprimer aussi ia_premium_du_jour_v1
       final todayKey = _todayKey();
       if (keyDate == todayKey) {
-        await prefs.remove(_premiumDuJourKey);
+        final bool retire = await prefs.remove(_premiumDuJourKey);
+        if (!retire) {
+          if (kDebugMode) {
+            debugPrint('[IaMemory] ⚠️ retrait REFUSÉ par le magasin : '
+                '$_premiumDuJourKey');
+          }
+          throw _EcritureRefuseeParMagasin(_premiumDuJourKey);
+        }
         _premiumCourseKeys = {};
       }
     }, propagerErreur: true);

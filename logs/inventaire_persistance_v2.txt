@@ -3,25 +3,25 @@ INVENTAIRE EXHAUSTIF — SITES D'ÉCRITURE SharedPreferences (lib/, production)
 Date : 2026-12-24 — v2 (recalcul machine, même méthode que le 23/12)
 ================================================================================
 
-Sites recensés : 194
-  booléen consommé     (à vérifier au cas par cas) : 81
-  booléen NON consommé (à classer)                 : 113
+Sites recensés : 185
+  booléen consommé     (à vérifier au cas par cas) : 83
+  booléen NON consommé (à classer)                 : 102
 
 Par méthode :
-  setString        85
+  setString        77
   remove           50
-  setStringList    28
+  setStringList    27
   setBool          17
   setInt            8
   setDouble         6
 
 Par fichier :
-    37  lib/services/ia_memory_service.dart
+    35  lib/services/ia_memory_service.dart
     23  lib/services/backup_service.dart
-    14  lib/services/alert_service.dart
     13  lib/widgets/ia/ia_tab_backtesting.dart
      7  lib/screens/conseils_screen.dart
      7  lib/screens/roi_value_screen.dart
+     7  lib/services/alert_service.dart
      7  lib/services/data_refresh_service.dart
      7  lib/services/elo_service.dart
      6  lib/data/connaissances/_sauvegarde/transaction_globale.dart
@@ -120,22 +120,15 @@ lib/screens/simulation_screen.dart  (1 site(s))
   L184    [NON_CONSOMME] setString     | await prefs.setString(_kEtatLabo, json.encode(etat));
 
 --------------------------------------------------------------------------------
-lib/services/alert_service.dart  (14 site(s))
+lib/services/alert_service.dart  (7 site(s))
 --------------------------------------------------------------------------------
-  L1265   [NON_CONSOMME] setString     | await p.setString(_favoritesKey, json.encode(list));
-  L1458   [CONSOMME    ] setString     | await prefs.setString(_configKey, json.encode(_config.toJson()));
-  L1460   [CONSOMME    ] setStringList | final alertsEcrit = await prefs.setStringList(_alertsKey, alertsToSave);
-  L1462   [CONSOMME    ] setStringList | final trackedEcrit = await prefs.setStringList(_trackedKey, trackedToSave);
-  L1465   [CONSOMME    ] setStringList | final sentEcrit = await prefs.setStringList(_sentIdsKey, sentToSave);
-  L1469   [CONSOMME    ] setStringList | await prefs.setStringList(_resultatsKey, resultatsToSave);
-  L2448   [NON_CONSOMME] setString     | await prefs.setString(kCleLogiqueFileNotifs, jsonEncode(pending));
-  L2737   [NON_CONSOMME] setString     | await prefs.setString(_favoritesKey, json.encode(trimmed));
-  L2793   [NON_CONSOMME] setString     | await prefs.setString(_favoritesKey, json.encode(list));
-  L2808   [NON_CONSOMME] setString     | await prefs.setString(_favoritesKey, json.encode(list));
-  L3350   [NON_CONSOMME] setStringList | await prefs.setStringList(_conseilIANotifiesKey, _conseilIANotifies.toList());
-  L3369   [NON_CONSOMME] setString     | await prefs.setString('${_conseilIANotifiesKey}_date', todayKey);
-  L3370   [NON_CONSOMME] setStringList | await prefs.setStringList(_conseilIANotifiesKey, _conseilIANotifies.toList());
-  L3398   [NON_CONSOMME] setString     | await prefs.setString(_conseilIAResumeDateKey, todayKey);
+  L1434   [CONSOMME    ] setString     | final bool ok = await prefs.setString(cle, valeur);
+  L1448   [CONSOMME    ] setStringList | final bool ok = await prefs.setStringList(cle, valeur);
+  L1492   [CONSOMME    ] setString     | await prefs.setString(_configKey, json.encode(_config.toJson()));
+  L1494   [CONSOMME    ] setStringList | final alertsEcrit = await prefs.setStringList(_alertsKey, alertsToSave);
+  L1496   [CONSOMME    ] setStringList | final trackedEcrit = await prefs.setStringList(_trackedKey, trackedToSave);
+  L1499   [CONSOMME    ] setStringList | final sentEcrit = await prefs.setStringList(_sentIdsKey, sentToSave);
+  L1503   [CONSOMME    ] setStringList | await prefs.setStringList(_resultatsKey, resultatsToSave);
 
 --------------------------------------------------------------------------------
 lib/services/arrivee_officielle_service.dart  (5 site(s))
@@ -243,7 +236,7 @@ lib/services/ia_badges_service.dart  (1 site(s))
   L328    [CONSOMME    ] setString     | final bool ok = await sp.setString(_key, jsonEncode(map));
 
 --------------------------------------------------------------------------------
-lib/services/ia_memory_service.dart  (37 site(s))
+lib/services/ia_memory_service.dart  (35 site(s))
 --------------------------------------------------------------------------------
   L1232   [NON_CONSOMME] setBool       | (prefs) => prefs.setBool(_migrationSuiteIAClassiqueKey, true),
   L3527   [NON_CONSOMME] setBool       | (p) => p.setBool('ia_precision_migrated_v3', true),
@@ -276,12 +269,10 @@ lib/services/ia_memory_service.dart  (37 site(s))
   L8228   [CONSOMME    ] remove        | final bool retire = await p.remove(_statsTypesKey);
   L9455   [CONSOMME    ] remove        | valeur == null ? prefs.remove(cle) : prefs.setString(cle, valeur);
   L9455   [CONSOMME    ] setString     | valeur == null ? prefs.remove(cle) : prefs.setString(cle, valeur);
-  L9971   [NON_CONSOMME] setString     | await prefs.setString(_premiumHistoriqueKey, jsonEncode(decoded));
-  L9975   [NON_CONSOMME] setString     | await prefs.setString(_premiumHistoriqueKey, jsonEncode(decoded));
-  L9985   [CONSOMME    ] remove        | await prefs.remove(_premiumDuJourKey);
-  L10036  [NON_CONSOMME] remove        | await prefs.remove(_premiumHistoriqueKey);
-  L10037  [NON_CONSOMME] remove        | await prefs.remove(_premiumDuJourKey);
-  L10166  [NON_CONSOMME] setString     | (prefs) => prefs.setString(premiumWidgetsSelectionKey, jsonEncode(root)),
+  L9985   [CONSOMME    ] remove        | final bool retire = await prefs.remove(_premiumDuJourKey);
+  L10043  [NON_CONSOMME] remove        | await prefs.remove(_premiumHistoriqueKey);
+  L10044  [NON_CONSOMME] remove        | await prefs.remove(_premiumDuJourKey);
+  L10173  [NON_CONSOMME] setString     | (prefs) => prefs.setString(premiumWidgetsSelectionKey, jsonEncode(root)),
 
 --------------------------------------------------------------------------------
 lib/services/ia_narrative_memory_service.dart  (6 site(s))
