@@ -1,0 +1,104 @@
+================================================================================
+AUDIT EXHAUSTIF DES REFUS D'ECRITURE ET DE PERSISTANCE — TG76
+Date : 2026-12-23
+Branche : main (LOCAL UNIQUEMENT — aucun push intermediaire)
+Commit precedent : ac3346b (TG75)
+================================================================================
+
+1. FAMILLE
+   « Ecriture dont le booleen de retour est jete » (apres TG69..TG75).
+   Dernier gisement de la famille : les 13 ecritures faites DANS le corps de
+   `_ecrireProtege` appele par `IaMemoryService._save()`.
+
+2. DEFAUT
+   Dans `_save()`, `prefs.setString(...)`, `prefs.setStringList(...)` et
+   `prefs.remove(...)` etaient appeles sans consommer le booleen rendu.
+   Un refus du magasin (`false`, SANS exception) etait donc TOTALEMENT
+   INVISIBLE : aucune trace, aucun compteur, aucun drapeau.
+   -> succes muet d'une sauvegarde partiellement refusee.
+
+3. POLITIQUE RETENUE (volontairement DIFFERENTE de TG73/TG75)
+   `_save()` est une sauvegarde d'ENSEMBLE. Un refus sur UNE cle ne doit PAS
+   empecher d'ecrire les cles suivantes : geler la sauvegarde amputerait
+   l'apprentissage. On ne leve donc pas. On :
+     - COMPTE        -> `_nbRefuseesStockage++`
+     - TRACE         -> debugPrint (kDebugMode)
+     - MEMENT        -> `_derniereErreurEcriture = _EcritureRefuseeParMagasin(cle)`
+     - RESYNCHRONISE -> `_refusEcritureObserve = true` (existant, l.3141)
+   Le comportement d'ecriture (toutes les ecritures tentees, ordre inchange)
+   est PRESERVE A L'IDENTIQUE. Aucune signature publique modifiee.
+
+4. CORRECTIF APPLIQUE (lib/services/ia_memory_service.dart)
+   Trois helpers NON BLOQUANTS inseres avant `Future<void> _save()` :
+     - `_ecrireOuSignaler(prefs, cle, valeur)      -> Future<bool>`  (setString)
+     - `_ecrireListeOuSignaler(prefs, cle, valeur) -> Future<bool>`  (setStringList)
+     - `_retirerOuSignaler(prefs, cle)             -> Future<bool>`  (remove)
+   13 sites migres dans `_save()` :
+     l.4034  _poidsKey                 (ia_poids_v3)
+     l.4064  _compressionKey           (ia_pronostics_v2_gz)
+     l.4065  remove _pronosticsKey     (ia_pronostics_v2)
+     l.4067  _pronosticsKey            (ia_pronostics_v2)
+     l.4069  remove _compressionKey
+     l.4076  _journalKey               (ia_journal_v2)
+     l.4079  _rapportsKey              (ia_rapports_v1)
+     l.4082  _bilansSemaineKey         (ia_bilans_semaine_v1)
+     l.4084  _bilansMoisKey            (ia_bilans_mois_v1)
+     l.4307  _precisionIAKey           (ia_precision_v2)
+     l.4351  _seuilsKey                (ia_seuils_v1)
+     l.4372  _santeApprentissageKey    (ia_apprentissage_sante_v1)
+     l.4382  _statsLabelsKey           (ia_stats_labels_v1)
+   NON migres (deja conformes, booleen deja consomme) :
+     - paire ventilation/agregat (l.4166/4212/4227/4264) : booleens deja
+       captures et traites (G6, G6-D, C2, §4.1/§4.3)
+     - temoins de preservation (l.4011, l.4336) : ecrits dans un try/catch
+       de diagnostic, jamais bloquant
+     - reset V6 (l.9506) : `appliquer()` retourne deja le booleen et leve
+     - premium (l.10036/10094/10095/10224) : traites en TG73/TG75
+     - l.1232 et l.3527 : `setBool` de marqueur de migration
+
+5. CONTRE-EPREUVE (execution reelle)
+   Temoin : test/mandat2312_tg76_iamemory_save_refus_test.dart
+   Scenario : magasin refuse `ia_poids_v3` ; appel `annulerJourneeAtypique()`
+   (qui fait `_load()` puis `_save()`).
+
+   AVANT correctif (git stash du service) :
+     [TG76] poidsSurDisque=false | journalSurDisque=true
+            | refuseesAvant=0 | refuseesApres=0
+     -> ECHEC : Expected: a value greater than <0> / Actual: <0>
+        Le refus etait donc invisible (compteur a 0).
+
+   APRES correctif :
+     [TG76] poidsSurDisque=false | journalSurDisque=true
+            | refuseesAvant=0 | refuseesApres=1
+     -> 1/1 PASS
+     -> `journalSurDisque=true` : NON-BLOCAGE demontre, les cles suivantes
+        sont bien ecrites malgre le refus.
+
+6. VALIDATIONS
+   - Analyse statique ciblee :
+     flutter analyze lib/services/ia_memory_service.dart
+     flutter analyze test/mandat2312_tg76_iamemory_save_refus_test.dart
+     -> « No issues found! »
+   - Non-regression directement concernee (3 fichiers) : 14/14 PASS
+     v26_b5c_reset_ia_memory, mandat2312_tg73_iamemory_refus,
+     mandat2312_tg76_iamemory_save_refus
+   - Non-regression elargie (5 fichiers) : 50/50 PASS
+     v15_e5_premium_conservation, mandat2312_paire_atomique,
+     mandat2312_ventilation_garanties, mandat2312_ventilation_persistante,
+     mandat2312_chaine_paire_cycle_de_vie
+
+7. PERIMETRE NON TOUCHE (verifie)
+   - aucune formule, aucun poids, aucun seuil, aucune decision;
+   - 19 criteres, poids bruts, V6, TOP3 Learning, 7 seuils D4, cascade
+     de decision uniques, chantier 56 (beta=1, lambda=0) : intacts;
+   - `kPurgeE1CActivee`, `_maxPronostics=600`, `_maxPronosticsAge=90`,
+     ELO, moteurs financiers PMU, notifications, deadlines T0/T-10,
+     archives T0, R-13.1 : intacts;
+   - `mes_paris_screen.dart` / `paris_detail_screen.dart` : non touches;
+   - `analyseJourneeComplete()` : non modifiee.
+
+8. FICHIERS
+   M lib/services/ia_memory_service.dart   (+3 helpers, 13 sites migres)
+   A test/mandat2312_tg76_iamemory_save_refus_test.dart
+   A logs/corrections_tg76_20261223.txt
+================================================================================

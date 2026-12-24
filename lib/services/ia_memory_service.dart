@@ -3897,6 +3897,59 @@ class IaMemoryService extends ChangeNotifier {
     }
   }
 
+  /// ★ TG76 — variantes NON BLOQUANTES pour `_save()`.
+  ///
+  ///   MÊME FAMILLE QUE TG73/TG75 (booléen jeté), mais la politique diffère :
+  ///   dans `_save()`, un refus sur une clé ne doit PAS empêcher d'écrire les
+  ///   suivantes. Le comportement actuel (toutes les écritures tentées) est
+  ///   donc PRÉSERVÉ à l'identique ; seule la visibilité du refus est ajoutée
+  ///   (compteur + trace + `_refusEcritureObserve` pour la resynchronisation).
+  ///
+  ///   Rend `true` si l'écriture a été acceptée par le magasin.
+  Future<bool> _ecrireOuSignaler(
+      SharedPreferences prefs, String cle, String valeur) async {
+    final bool ok = await prefs.setString(cle, valeur);
+    if (!ok) {
+      _nbRefuseesStockage++;
+      _refusEcritureObserve = true;
+      _derniereErreurEcriture = _EcritureRefuseeParMagasin(cle);
+      if (kDebugMode) {
+        debugPrint('[IaMemory] ⚠️ écriture REFUSÉE par le magasin : « $cle » '
+            '(refus n°$_nbRefuseesStockage)');
+      }
+    }
+    return ok;
+  }
+
+  Future<bool> _ecrireListeOuSignaler(
+      SharedPreferences prefs, String cle, List<String> valeur) async {
+    final bool ok = await prefs.setStringList(cle, valeur);
+    if (!ok) {
+      _nbRefuseesStockage++;
+      _refusEcritureObserve = true;
+      _derniereErreurEcriture = _EcritureRefuseeParMagasin(cle);
+      if (kDebugMode) {
+        debugPrint('[IaMemory] ⚠️ écriture REFUSÉE par le magasin : « $cle » '
+            '(refus n°$_nbRefuseesStockage)');
+      }
+    }
+    return ok;
+  }
+
+  Future<bool> _retirerOuSignaler(SharedPreferences prefs, String cle) async {
+    final bool ok = await prefs.remove(cle);
+    if (!ok) {
+      _nbRefuseesStockage++;
+      _refusEcritureObserve = true;
+      _derniereErreurEcriture = _EcritureRefuseeParMagasin(cle);
+      if (kDebugMode) {
+        debugPrint('[IaMemory] ⚠️ retrait REFUSÉ par le magasin : « $cle » '
+            '(refus n°$_nbRefuseesStockage)');
+      }
+    }
+    return ok;
+  }
+
   Future<void> _save() async {
     try {
       // ★ Lot 4 : Purger les vieux pronostics avant sauvegarde
@@ -3981,7 +4034,7 @@ class IaMemoryService extends ChangeNotifier {
             debugPrint('[IaMemory] ⚠️ préservation du blob fautif échouée : $e');
           }
         }
-        await prefs.setString(_poidsKey, json.encode(_poids.toJson()));
+        await _ecrireOuSignaler(prefs, _poidsKey, json.encode(_poids.toJson()));
         // ★ §4 — persistance de θ V6 (clé distincte, jamais mélangée aux poids)
         // θ, poids et cadence sont publiés ensemble par _publierEtatV6.
         // Ne pas reconstruire cette version lors d'une sauvegarde ordinaire.
@@ -4011,27 +4064,27 @@ class IaMemoryService extends ChangeNotifier {
             final bytes    = utf8.encode(jsonStr);
             final gzipped  = GZipCodec().encode(bytes);
             final b64      = base64Encode(gzipped);
-            await prefs.setString(_compressionKey, b64);
-            await prefs.remove(_pronosticsKey); // supprimer l'ancienne clé non compressée
+            await _ecrireOuSignaler(prefs, _compressionKey, b64);
+            await _retirerOuSignaler(prefs, _pronosticsKey); // supprimer l'ancienne clé non compressée
           } else {
-            await prefs.setStringList(_pronosticsKey,
+            await _ecrireListeOuSignaler(prefs, _pronosticsKey,
                 pronosticsAsSauvegarder.map((p) => json.encode(p.toJson())).toList());
-            await prefs.remove(_compressionKey);
+            await _retirerOuSignaler(prefs, _compressionKey);
           }
         } else if (kDebugMode) {
           debugPrint('[IaMemory] ⏸️ Blob pronostics gelé : '
               '${archive.nbEvictionsNonArchivees} éviction(s) non archivée(s) — '
               'dernière copie disque préservée.');
         }
-        await prefs.setStringList(_journalKey,
+        await _ecrireListeOuSignaler(prefs, _journalKey,
             _journal.take(_maxJournal).map((e) => json.encode(e.toJson())).toList());
         // ★ Sauvegarde des rapports journaliers
-        await prefs.setStringList(_rapportsKey,
+        await _ecrireListeOuSignaler(prefs, _rapportsKey,
             _rapports.take(_maxRapports).map((r) => json.encode(r.toJson())).toList());
         // ★ v9.91 : Sauvegarde des bilans semaine et mois
-        await prefs.setStringList(_bilansSemaineKey,
+        await _ecrireListeOuSignaler(prefs, _bilansSemaineKey,
             _bilansSemaine.map((s) => json.encode(s.toJson())).toList());
-        await prefs.setStringList(_bilansMoisKey,
+        await _ecrireListeOuSignaler(prefs, _bilansMoisKey,
             _bilansMois.map((m) => json.encode(m.toJson())).toList());
         // ★ MANDAT 23/12 (suite) — VENTILATION PAR PRODUCTEUR, PERSISTÉE.
         //
@@ -4254,7 +4307,7 @@ class IaMemoryService extends ChangeNotifier {
           }
         });
         // ★ Sauvegarde de la précision IA par type de pari
-        await prefs.setString(_precisionIAKey, json.encode(
+        await _ecrireOuSignaler(prefs, _precisionIAKey, json.encode(
             _precisionParType.map((k, v) => MapEntry(k, v.toJson()))));
         // ★ Sauvegarde des seuils de confiance adaptatifs
         // ★ R21 §3 (D18) — PRÉSERVER LES SEUILS ILLISIBLES AVANT ÉCRASEMENT.
@@ -4298,7 +4351,7 @@ class IaMemoryService extends ChangeNotifier {
             debugPrint('[IaMemory] ⚠️ préservation des seuils échouée : $e');
           }
         }
-        await prefs.setString(_seuilsKey, json.encode(_seuils.toJson()));
+        await _ecrireOuSignaler(prefs, _seuilsKey, json.encode(_seuils.toJson()));
 
         // ★ R21 §3 (D18) — PERSISTER L'ÉTAT D'INTÉGRITÉ DE L'APPRENTISSAGE.
         //
@@ -4319,7 +4372,8 @@ class IaMemoryService extends ChangeNotifier {
         //   Aucune règle de récupération n'est appliquée automatiquement : les
         //   options restent à arbitrer. Ce champ rend seulement la situation
         //   observable et non contournable.
-        await prefs.setString(
+        await _ecrireOuSignaler(
+          prefs,
           _santeApprentissageKey,
           json.encode(<String, dynamic>{
             'secours': _apprentissageSurDonneesDeSecours,
@@ -4328,7 +4382,7 @@ class IaMemoryService extends ChangeNotifier {
           }),
         );
         // ★ v9.0 : Sauvegarde des stats par label IA
-        await prefs.setString(_statsLabelsKey, json.encode(
+        await _ecrireOuSignaler(prefs, _statsLabelsKey, json.encode(
             _statsLabels.map((k, v) => MapEntry(k, v.toJson()))));
       });
 
