@@ -8074,6 +8074,12 @@ class IaMemoryService extends ChangeNotifier {
     try {
       final dynamic racine = json.decode(brut);
       if (racine is! Map<String, dynamic>) return false;
+      // ★ AUDIT 24/12/2026 — CONSTAT A05, contrôle de VERSION du format.
+      //   Le format écrit porte `'v': 1`. Une version DIFFÉRENTE est un format
+      //   inconnu : on refuse de l'interpréter (retour false ⇒ l'appelant
+      //   retombe sur l'agrégat hérité) plutôt que de deviner des champs.
+      final dynamic version = racine['v'];
+      if (version is! num || version.toInt() != 1) return false;
       final dynamic src = racine['sources'];
       if (src is! Map<String, dynamic>) return false;
       for (final MapEntry<String, dynamic> entree in src.entries) {
@@ -8086,10 +8092,22 @@ class IaMemoryService extends ChangeNotifier {
           if (tp is! String || tp.isEmpty) continue;
           final dynamic gn = e['gn'];
           if (gn is! num) continue;
+          // ★ AUDIT 24/12/2026 — MANDAT RÉSIDUEL, CONSTAT A05.
+          //   « (e['ok'] as num?)?.toInt() != 0 » rendait `true` quand `ok`
+          //   était ABSENT ou NUL (null != 0 est vrai en Dart) : une entrée
+          //   sans résultat était donc relue comme une RÉUSSITE.
+          //   Ici, seule une valeur réellement égale à 1 est une réussite et
+          //   seule une valeur réellement égale à 0 est une défaite ; toute
+          //   autre valeur (absente, nulle, non numérique, hors 0/1) est
+          //   IGNORÉE — on ne fabrique ni réussite ni défaite.
+          final dynamic ok = e['ok'];
+          if (ok is! num) continue;
+          final int okInt = ok.toInt();
+          if (okInt != 0 && okInt != 1) continue;
           final dynamic ci = e['ci'];
           contributions.add(_EntreeStatType(
             typePari: tp,
-            isCorrect: (e['ok'] as num?)?.toInt() != 0,
+            isCorrect: okInt == 1,
             gainNet: gn.toDouble(),
             cleIdentite: ci is String ? ci : null,
           ));
