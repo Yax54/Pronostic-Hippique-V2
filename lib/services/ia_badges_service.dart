@@ -186,8 +186,23 @@ class IaBadgesService extends ChangeNotifier {
     }
 
     try {
+      final DateTime? avant = _debloques[id];
       _debloques[id] = DateTime.now();
-      await _sauvegarder();
+      // ★★ TG70 : si le magasin REFUSE, le badge n'est pas persisté.
+      final bool ecrite = await _sauvegarder();
+      if (!ecrite) {
+        // Remise à l'état d'avant : celui que porte réellement le disque.
+        if (avant == null) {
+          _debloques.remove(id);
+        } else {
+          _debloques[id] = avant;
+        }
+        if (kDebugMode) {
+          debugPrint('[IaBadges] ⛔ écriture REFUSÉE — badge « $id » NON '
+              'débloqué (RAM remise à l\'état du disque)');
+        }
+        return false;
+      }
     } finally {
       // Libérée APRÈS l'écriture : la période de vol couvre l'`await` réel.
       CoordinationRestauration.instance.terminerEcriture();
@@ -292,16 +307,50 @@ class IaBadgesService extends ChangeNotifier {
   //     mais l'ambiguïté est réelle et ici documentée.
   // ══════════════════════════════════════════════════════════════════════
 
-  Future<void> _sauvegarder() async {
+  /// ★★ AUDIT EXHAUSTIF 23/12 — TG70 : LE BOOLÉEN EST CONSULTÉ ET RENDU.
+  ///
+  /// DÉFAUT MESURÉ : `await sp.setString(_key, ...);` jetait le booléen
+  /// (`false` = refus du magasin, SANS exception) et `debloquer()` rendait
+  /// `true` juste après. Mesure AVANT correction (témoin TG70) :
+  ///     [TG70] rendu=true | enRam=true | surDisque=false
+  /// Le badge était annoncé débloqué, absent du disque, perdu au redémarrage.
+  ///
+  /// MÊME FAMILLE que TG69 (`PronosticResultatsRepository._sauvegarder`) :
+  /// le retour est désormais PROPAGÉ ; l'appelant remet la RAM à l'état du
+  /// disque et n'annonce pas un succès non persisté.
+  Future<bool> _sauvegarder() async {
     // L'autorisation a été PRISE par l'appelant (`debloquer`) sur le MÊME
     // objet `_debloques` lu ici, sans frontière asynchrone entre la mutation
     // et cet appel. L'écriture est donc cohérente avec la RAM.
-    final sp = await SharedPreferences.getInstance();
-    final map = _debloques.map((k, v) => MapEntry(k, v.toIso8601String()));
-    await sp.setString(_key, jsonEncode(map));
+    try {
+      final sp = await SharedPreferences.getInstance();
+      final map = _debloques.map((k, v) => MapEntry(k, v.toIso8601String()));
+      final bool ok = await sp.setString(_key, jsonEncode(map));
+      if (!ok) {
+        _nbRefuseesStockage++;
+        if (kDebugMode) {
+          debugPrint('[IaBadges] ⚠️ Sauvegarde REFUSÉE par le stockage sur '
+              '`$_key` — persistance NON CONFIRMÉE');
+        }
+      }
+      return ok;
+    } catch (e) {
+      _derniereErreurEcriture = e;
+      if (kDebugMode) {
+        debugPrint('[IaBadges] ⚠️ Exception pendant la sauvegarde : $e');
+      }
+      return false;
+    }
     // Libération dans le `debloquer()` appelant, APRÈS cet `await` : la
     // période de vol couvre réellement l'écriture.
   }
+
+  /// Nombre de refus d'écriture du magasin constatés sur `_sauvegarder()`.
+  int _nbRefuseesStockage = 0;
+  int get nbRefuseesStockage => _nbRefuseesStockage;
+
+  Object? _derniereErreurEcriture;
+  Object? get derniereErreurEcriture => _derniereErreurEcriture;
 
   // ══════════════════════════════════════════════════════════════════════
   //  ★ B5c — Vidage RAM pour reset complet

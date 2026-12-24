@@ -1,0 +1,57 @@
+================================================================================
+PROCÈS-VERBAL — DÉFAUT TG70 : `IaBadgesService._sauvegarder()` JETAIT LE BOOLÉEN
+Date : 2026-12-23 — jeton c4038227412d — audit exhaustif
+FAMILLE : « _sauvegarder() de service rend void — booléen jeté » (comme TG69)
+================================================================================
+
+1. DÉFAUT MESURÉ (AVANT)
+--------------------------------------------------------------------------------
+Témoin : test/mandat2312_tg70_badges_refus_test.dart
+Harnais partagé créé : test/support/store_refuseur.dart (StoreRefuseur)
+
+  Mesure AVANT :
+    [TG70] rendu=true | enRam=true | surDisque=false
+
+  `debloquer('premiere_analyse')` rendait `true`, le badge était en RAM,
+  ABSENT du disque → perdu au redémarrage, sans signalement.
+
+2. CAUSE RACINE
+--------------------------------------------------------------------------------
+lib/services/ia_badges_service.dart:295-304
+    await sp.setString(_key, jsonEncode(map));   // booléen jeté
+et `debloquer()` (l.190) faisait `await _sauvegarder();` puis `return true`.
+
+3. CORRECTION
+--------------------------------------------------------------------------------
+  a) `_sauvegarder()` rend `Future<bool>` : capture le booléen, incrémente
+     `_nbRefuseesStockage`, mémorise `_derniereErreurEcriture`, rend `false`
+     sur exception.
+  b) Observables ajoutés : `nbRefuseesStockage`, `derniereErreurEcriture`
+     (patron `EtatPersistanceElo`).
+  c) `debloquer()` : mémorise l'entrée précédente, et si `!ecrite` remet la
+     RAM à l'état du disque et rend `false` (pas de notifyListeners, pas de
+     callback de bulle).
+  Signature de `_sauvegarder()` PRIVÉE, 1 appelant interne. Aucune interface
+  publique modifiée, aucun test modifié.
+
+4. TÉMOIN APRÈS
+--------------------------------------------------------------------------------
+    [IaBadges] ⚠️ Sauvegarde REFUSÉE par le stockage sur `ia_badges_v1`
+    [IaBadges] ⛔ écriture REFUSÉE — badge « premiere_analyse » NON débloqué
+    [TG70] rendu=false | enRam=false | surDisque=false
+    00:06 +1: All tests passed!
+
+5. NON-RÉGRESSION (famille badges / coordination)
+--------------------------------------------------------------------------------
+  test/v22_b5c_reset_badges_test.dart
+  test/services/e4_b4_arb30_ecritures_concurrentes_test.dart
+  test/data/connaissances/e4_b4_arb39_app_ouverte_test.dart
+  test/services/e4_b4_arb29_composition_rechargement_test.dart
+  → 00:04 +43: All tests passed!
+
+  flutter analyze lib/services/ia_badges_service.dart -> No issues found!
+
+6. STATUT
+--------------------------------------------------------------------------------
+  TG70 : CORRIGÉ ET DÉMONTRÉ. Commit LOCAL uniquement. Aucun BLOC 3.
+================================================================================
