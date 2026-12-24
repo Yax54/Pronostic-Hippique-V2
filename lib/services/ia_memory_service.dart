@@ -3893,6 +3893,17 @@ class IaMemoryService extends ChangeNotifier {
     final bool ok = await prefs.setString(cle, valeur);
     if (!ok) {
       _nbRefuseesStockage++;
+      // ★ MANDAT 24/12 — CONSTAT A02 : un refus laisse le CACHE du greffon
+      //   porteur de la valeur refusée (`_setValue` écrit le cache AVANT le
+      //   magasin). Sans ce marqueur, la relecture suivante de la même clé
+      //   (`prefs.getString`) lit le cache et croit l'écriture réussie : la
+      //   préservation croyait le témoin déjà conservé (`ajoutee == false`),
+      //   n'écrivait rien, puis remettait `_blobPoidsFautif = null` — le
+      //   témoin disparaissait sans avoir jamais été persisté. Marquer le
+      //   refus réactive la resynchronisation déjà prévue au chargement
+      //   (`_resynchroniserCachePrefs`, TG79) : aucune nouvelle architecture.
+      _refusEcritureObserve = true;
+      _derniereErreurEcriture = _EcritureRefuseeParMagasin(cle);
       if (kDebugMode) {
         debugPrint('[IaMemory] ⚠️ écriture REFUSÉE par le magasin : « $cle » '
             '(refus n°$_nbRefuseesStockage)');
@@ -4030,6 +4041,17 @@ class IaMemoryService extends ChangeNotifier {
             //       remplacement automatique, AUCUNE récupération automatique.
             //   Aucun poids, aucun seuil, aucune formule n'est concerné : cette
             //   clé n'est jamais relue par l'IA.
+            // ★ MANDAT 24/12 — CONSTAT A02 : un refus ANTÉRIEUR a laissé le
+            //   cache du greffon porteur de la valeur refusée. Relire ici
+            //   `prefs.getString(_poidsFautifKey)` sans resynchroniser ferait
+            //   croire le témoin déjà conservé (`ajoutee == false`), donc
+            //   aucune écriture, puis `_blobPoidsFautif = null` — perte
+            //   silencieuse. On relit donc le STOCKAGE (mécanisme existant
+            //   `_resynchroniserCachePrefs`), uniquement si un refus a été
+            //   observé : aucun `getAll` supplémentaire dans le cas nominal.
+            if (_refusEcritureObserve) {
+              await _resynchroniserCachePrefs(prefs);
+            }
             final List<EntreePreservation> deja =
                 decoderPreservation(prefs.getString(_poidsFautifKey), _poidsKey) ??
                     <EntreePreservation>[];
@@ -4042,8 +4064,17 @@ class IaMemoryService extends ChangeNotifier {
             );
             final ResultatPreservation res = ajouterSansEcraser(deja, entree);
             if (res.ajoutee) {
-              await prefs.setString(
-                  _poidsFautifKey, encoderPreservation(res.entrees));
+              // ★ MANDAT 24/12 — CONSTAT A02 (occurrence résiduelle) :
+              //   `prefs.setString` RENDAIT `false` SANS LEVER. Le booléen
+              //   n'était pas vérifié : un refus du magasin faisait passer
+              //   l'écriture pour réussie, puis `_blobPoidsFautif = null`
+              //   effaçait le témoin de la RAM. Le témoin était donc PERDU
+              //   — exactement « une compensation refusée laisse un état
+              //   incohérent ». `_ecrireOuLeve` LÈVE sur refus ; le `catch`
+              //   ci-dessous garde alors le témoin en mémoire pour le cycle
+              //   suivant, comme le contrat l'exige.
+              await _ecrireOuLeve(
+                  prefs, _poidsFautifKey, encoderPreservation(res.entrees));
               if (kDebugMode) {
                 debugPrint('[IaMemory] 🛟 témoin de poids préservé dans '
                     '`$_poidsFautifKey` avant écrasement '
@@ -4353,6 +4384,17 @@ class IaMemoryService extends ChangeNotifier {
         final String? blobSeuilsFautif = _blobSeuilsFautif;
         if (blobSeuilsFautif != null) {
           try {
+            // ★ MANDAT 24/12 — CONSTAT A02 : un refus ANTÉRIEUR a laissé le
+            //   cache du greffon porteur de la valeur refusée. Relire ici
+            //   `prefs.getString(_seuilsFautifKey)` sans resynchroniser ferait
+            //   croire le témoin déjà conservé (`ajoutee == false`), donc
+            //   aucune écriture, puis `_blobSeuilsFautif = null` — perte
+            //   silencieuse. On relit donc le STOCKAGE (mécanisme existant
+            //   `_resynchroniserCachePrefs`), uniquement si un refus a été
+            //   observé : aucun `getAll` supplémentaire dans le cas nominal.
+            if (_refusEcritureObserve) {
+              await _resynchroniserCachePrefs(prefs);
+            }
             final List<EntreePreservation> dejaS = decoderPreservation(
                     prefs.getString(_seuilsFautifKey), _seuilsKey) ??
                 <EntreePreservation>[];
@@ -4367,8 +4409,13 @@ class IaMemoryService extends ChangeNotifier {
               ),
             );
             if (resS.ajoutee) {
-              await prefs.setString(
-                  _seuilsFautifKey, encoderPreservation(resS.entrees));
+              // ★ MANDAT 24/12 — CONSTAT A02 (occurrence résiduelle) :
+              //   même défaut que pour les poids — le booléen de
+              //   `prefs.setString` était jeté, et `_blobSeuilsFautif = null`
+              //   effaçait le témoin malgré le refus. `_ecrireOuLeve` lève :
+              //   le témoin reste alors en mémoire.
+              await _ecrireOuLeve(
+                  prefs, _seuilsFautifKey, encoderPreservation(resS.entrees));
               if (kDebugMode) {
                 debugPrint('[IaMemory] 🛟 témoin de seuils préservé dans '
                     '`$_seuilsFautifKey` avant écrasement '
