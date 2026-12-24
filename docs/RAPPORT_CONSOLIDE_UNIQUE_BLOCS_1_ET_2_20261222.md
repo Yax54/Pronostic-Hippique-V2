@@ -615,3 +615,217 @@ dans le dépôt public ; aucune suppression de preuve, de journal ou de
 sauvegarde ; aucune question d'arbitrage sur une décision déjà prise ;
 **aucune modification de mécanisme IA, mathématique ou financier protégé** ;
 **aucun test affaibli, supprimé ou ignoré**.
+
+---
+
+## 15. CLÔTURE DES INVESTIGATIONS P ET H — MANDAT DU 24 DÉCEMBRE 2026
+
+`[DÉCLARÉ]` Section **exclusivement documentaire**, ajoutée **en ajout seul**.
+Aucun fichier de `lib/` n'a été modifié par les investigations P et H.
+Aucun seuil, multiplicateur, poids ni barème du critère H n'a été touché.
+Aucune réécriture d'ancienne version n'a été produite. Les deux sondes
+temporaires de rejeu (`test/_rejeu_h_test.dart`, `test/_ech_h.json`) ont été
+**supprimées** ; elles n'ont jamais été commitées.
+
+### 15.1 CRITÈRE P — qualification des mesures (poids effectifs réellement servis)
+
+`[MESURÉ]` **Explication des deux concordances apparemment contradictoires**
+
+Les deux valeurs proviennent du **même** calcul `concordance(x, M, Y)` de
+`outils/recherche_math/rm_lib.py` (P(gagnant > perdant) + 0,5·P(égalité), IC 95 %
+par grappes de jours), sur des **périmètres différents** :
+
+| Périmètre | Courses | Concordance `poidsRel` | IC 95 % |
+|---|---|---|---|
+| **Toutes courses** | 2 534 | **0,4707** | [0,4618 ; 0,4796] |
+| **Galop seul** | 1 242 | **0,4402** | [0,4234 ; 0,4576] |
+| **Trot seul** | 1 292 | 0,5000 | [0,5000 ; 0,5000] |
+
+`[MESURÉ]` Le **trot** est **exactement neutre** (0,5000, IC dégénéré) : le
+critère y est **constant à 50,0** (poids porté non renseigné au trot). La valeur
+0,471 de `10_criteres.log` est la concordance **toutes courses** ; 0,440 est la
+même mesure **restreinte au galop**. Détail par période (galop : 0,4474
+apprentissage / 0,4249 épreuve ; toutes courses : 0,4737 / 0,4645).
+**Aucune contradiction** : deux périmètres, une seule mesure.
+
+`[MESURÉ]` **Coefficient θ V6 négatif**
+
+`IaMemoryService.kThetaInitialV6` (l.5926) :
+`poidsRel = -0,005533`, `distSpec = -0,003694` — estimés sur le corpus X1.
+
+`[MESURÉ]` **Poids effectif 0,005224 et mécanisme exact du plancher**
+
+Enchaînement mesuré (4 étapes, aucune interprétation) :
+
+1. **θ appris négatif** : `kThetaInitialV6['poidsRel'] = -0,005533`.
+2. **Projection positive normalisée** : `poidsPositifsNormalises`
+   (`v6_estimateur.dart:462`, `variantes_mathematiques.dart:221`) applique
+   `c > 0 ? c : 0.0` → le critère tombe à **0** (annulé, pas négatif).
+3. **Plancher de projection** : `IaPoidsAdaptatifs.projeter()`
+   (`ia_memory_models.dart:1279`) clip sur `bornesIndividuelles()`
+   (`poidsRel [0,005 ; 0,07]`, `distSpec [0,005 ; 0,18]`) → **plancher 0,005**,
+   tracé `NÉGATIF … → plancher`.
+4. **Renormalisation** (`_remplirGroupe`, budgets `kPartEnrichieMin..Max`) →
+   poids **effectivement servi** : **`poidsRel = distSpec = 0,005224`**
+   (somme des 19 poids = 1,000000 ; `cote = 0,349998`, `elo = 0,100000`,
+   `forme = 0,064819`).
+
+`[DÉMONTRÉ]` **Réponse à la question posée** : la réduction de l'influence du
+critère résulte de **leur combinaison** — (a) **l'apprentissage V6** produit un
+θ **négatif**, (b) la **normalisation positive** l'annule, (c) le **plancher de
+projection** lui rend 0,005, (d) la **renormalisation** le porte à 0,005224.
+Aucune des trois étapes prise seule ne suffit.
+
+`[MESURÉ]` **Distinction coefficient initial de référence ↔ poids effectif servi**
+
+| Grandeur | `poidsRel` | `distSpec` | Nature |
+|---|---|---|---|
+| Poids brut `defaut()` | 0,030000 | 0,080000 | table brute historique (Σ = 1,26) |
+| Poids enregistré dans `criteres.jsonl` | **0,021818** | **0,058182** | instantané d'extraction (Σ = 1,00, **une seule empreinte** sur 2 534 courses) |
+| Coefficient θ V6 | −0,005533 | −0,003694 | estimation, **non servi** |
+| **Poids effectif servi** | **0,005224** | **0,005224** | ce que le moteur utilise réellement |
+
+`[MESURÉ]` **Gain de neutralisation avec les poids effectifs de production**
+
+| Comparaison (épreuve) | Δ log-loss | IC 95 % | Verdict |
+|---|---|---|---|
+| Neutraliser (50 partout) vs production — **847 courses** | **−0,00012** | [−0,00036 ; +0,00011] | **IC inclut zéro** |
+| Idem, galop seul (400) | −0,00031 | [−0,00071 ; +0,00016] | IC inclut zéro |
+| Inverser vs production | −0,00023 | [−0,00070 ; +0,00025] | IC inclut zéro |
+| Inverser vs neutraliser | −0,00011 | [−0,00034 ; +0,00013] | IC inclut zéro |
+
+`[MESURÉ]` ΔTOP1 = **+0,00 pt**. À comparer à l'ancien chiffre −0,00094
+[−0,00166 ; −0,00021] obtenu avec le poids du corpus (0,02182) : avec le poids
+**réellement servi** (0,005224), **la neutralisation n'apporte aucun gain
+significatif**.
+
+`[DÉCLARÉ]` **Décision** : en l'absence de gain supplémentaire démontré, le
+**mécanisme de production actuel est conservé** — aucune modification.
+
+### 15.2 CRITÈRE H — rejeu ciblé, branches effectives et limite de traçabilité
+
+`[MESURÉ]` **Aucun extrait ne conserve la branche empruntée**
+
+| Source | Champs présents | Branche H |
+|---|---|---|
+| `corpus/extraits/criteres.jsonl` (2 534 lignes) | `categorie, distance, key, partants, piste, poids, type` + partant : `num, nom, cote, musique, record, gains, poidsKg, placeDepart, joursRepos, statsJockey, statsHippo, statsEntr, eloRating, eloNb, musDist, scoreIA, rang, crit` | **absent** (0 clé de branche) |
+| `corpus/extraits/jeu.json` (30 378 partants) | idem sans `musDist` | **absent** |
+| `corpus/admissible/manifest.json` (2 614 entrées, 24 clés) | métadonnées course | **aucune version ni SHA de moteur** |
+
+`[MESURÉ]` **Aucune métadonnée de version/SHA du moteur d'extraction** :
+ni `manifest.json`, ni `resultats/04_extraction.log`, ni
+`test/recherche/extraction_corpus_recherche_test.dart` n'en écrivent. Le
+dossier `corpus/extraits/` ne porte que des empreintes de **fichiers**
+(`criteres.jsonl` = `0225f584…`), pas de code. **La provenance exacte du
+moteur ayant produit `criteres.jsonl` n'est donc pas identifiable.**
+
+`[MESURÉ]` **Branches effectives (rejeu fidèle de la règle sur les 30 378 partants)**
+
+| Branche | Effectif | Part |
+|---|---|---|
+| **1 — musique distance spécifique** (±100 m) | **22 324** | **73,49 %** |
+| **2 — record → vitesse** | **0** | **0,0000 %** |
+| **fallback — `scoreForme × 0,90`** | **8 054** | **26,51 %** |
+
+`[DÉMONTRÉ]` **La branche vitesse est théoriquement accessible mais jamais
+utilisée sur ce corpus** : `record` n'existe **jamais** sans `musDist`
+(10 391 « les deux », 0 « record seul ») et, parmi les 10 391 partants portant
+un record, la **branche 1 est prise dans 100,00 %** des cas. Répartition
+branche 1 : Plat 7 206, Haies 1 357, Steeple Chase 704, Attelé 10 955,
+Monté 2 001, Cross 101.
+
+`[MESURÉ]` **Seuils de vitesse par discipline** (`criteres.jsonl`, `record` parsé)
+
+| Discipline | n | médiane (m/s) | ≥ 13,0 | ≥ 8,5 |
+|---|---|---|---|---|
+| Plat | 4 766 | 15,99 | **100,0 %** | 100 % |
+| Haies | 699 | 13,83 | 93,3 % | 100 % |
+| Attelé | 3 727 | 13,30 | 76,1 % | 100 % |
+| Monté | 786 | 13,33 | 80,3 % | 100 % |
+| Steeple Chase | 365 | 13,23 | 66,6 % | 100 % |
+| Cross | 48 | 12,78 | 33,3 % | 100 % |
+
+`[DÉCLARÉ]` **Les cinq partants précédemment cités ne sont pas représentatifs** :
+la branche vitesse n'ayant été prise **aucune fois** sur 30 378 partants, il
+n'existe pas d'« utilisateurs de la branche vitesse » à échantillonner.
+
+`[MESURÉ]` **Rejeu par le moteur réel** (`IaPronosticEngine.extraireScoresCriteres`,
+échantillon 600 partants : 400 avec `musDist`, 200 sans)
+
+| Rejeu | Scores reproduits | Écarts |
+|---|---|---|
+| **Moteur actuel (V-M3)** | **425 / 600** | **175** |
+| **Lecture historique figée v9.92** (`lecture_musique_v992.dart`) | **404 / 600** | 196 |
+
+`[MESURÉ]` **Ni l'une ni l'autre lecture ne reproduit intégralement les scores
+historiques.** Exemples d'écarts (moteur actuel) : `01102026_R4C1` md
+`2400:4p,2400:1p,2400:0p` obtenu 65,5620 / attendu 80,2222 ; `01102026_R1C1`
+md `3500:5s,3700:2s` obtenu 72,2222 / attendu 40,0000.
+
+`[HYPOTHÈSE]` **Non démontrée** : l'écart pourrait relever d'une lecture de
+musique ou d'un barème différents au moment de l'extraction, d'une
+ré-extraction contemporaine de `musDist` (le champ conservé n'est pas
+nécessairement celui utilisé au scoring), ou d'un autre état de poids. **Le
+rapport ne conclut à aucune de ces causes.** Le seul élément **mesuré** est
+que le vecteur de poids **enregistré** dans `criteres.jsonl` (une seule
+empreinte sur 2 534 courses : `distSpec = 0,058182`, `poidsRel = 0,021818`,
+Σ = 1,00) **diffère** du vecteur **effectivement servi** aujourd'hui
+(`distSpec = poidsRel = 0,005224`) — ce qui établit que l'extraction a eu lieu
+dans un **état de poids antérieur**, sans permettre d'identifier la formule.
+
+`[DÉCLARÉ]` **Limite scientifique documentée et clôture**
+
+- **Impossibilité de valider intégralement le rejeu historique** : ni la
+  branche, ni la version de moteur, ni le `musDist` tel qu'utilisé au scoring
+  ne sont conservés. Le rejeu **ne peut pas** être opposé aux scores historiques.
+- **Données nécessaires à une future expérimentation reproductible** (à
+  consigner dès l'extraction, sans nouvelle architecture de stockage) :
+  1. `brancheH` effectivement empruntée par partant (`1` / `2` / `fallback`) ;
+  2. `musiqueDistanceSpecifique` **telle qu'extraite au moment du scoring**
+     (et non une ré-extraction contemporaine) ;
+  3. `distanceUtilisee`, `vitesseCalculee`, `seuilApplicable`,
+     `multiplicateurApplique`, `scoreHFinal` ;
+  4. provenance et admissibilité temporelle de chaque entrée de musique ;
+  5. **SHA du commit** et `versionFormule` du moteur au moment de l'extraction.
+- **Aucune reconstruction artificielle** n'a été produite. **Aucun seuil,
+  multiplicateur, poids ni barème du critère H n'a été modifié.**
+- `[DÉCLARÉ]` **Le moteur actuel n'est pas déclaré erroné** par cette limite :
+  elle est une limite de **traçabilité**, pas une preuve d'erreur.
+- `[DÉCLARÉ]` Ces constats sont **conservés** pour la contre-expertise de janvier.
+
+### 15.3 Qualification des derniers consommateurs statistiques internes
+
+`[MESURÉ]` Recherche exhaustive (0 occurrence en dehors des sites listés) :
+
+| Grandeur | Occurrences | Consommateurs | Conséquence |
+|---|---|---|---|
+| `precisionIA` | 31 dans `lib/` — **0 dans `lib/screens/` et `lib/widgets/`** | écriture (`ia_memory_service.dart` 4556, 4859, 4977, 5343, 5518, 7405, 9132) ; lecture `l.8455` (copie) ; sérialisation `l.522/573` | **aucune décision** : 0 comparaison, 0 seuil, 0 `if`, 0 `clamp` sur `precisionIA`. **Innocuité démontrée** |
+| `bestScore` | local à chaque fonction (4 sites `ia_memory_service`, 6 `home_screen`) | alimente `scoreCriteres` de `calculerPrecision` et un tri d'affichage | **aucun effet de bord** ; simple max locale |
+| `_tauxReussite` (`ia_personality_service.dart`) | 4 sites | `forme` (l.349-352) → affichage `profile_profil_tab.dart:117` | **affichage dérivé** : `IaForme` change de libellé, jamais la décision de paris |
+| `tauxFavoriGagnant` (`IaStats`) | 9 sites | `IaForme`, tuiles `ia_performance_screen` 1620, bandeau 1140 (gardé `hasData` → `~33 %`), `ia_tab_stats.dart:197` | **gardé** (`hasData` / `coursesAvecResultat == 0 ? 0 : …`) |
+
+`[MESURÉ]` Réserve **déjà consignée** et **sans effet sur une décision** :
+`ia_personality_service.mettreAJourStats` est appelé depuis
+`profile_profil_tab.dart:122` **sans garde** — à 0 course résolue,
+`_tauxReussite = 0` donne `IaForme.prudente` (« Prudente 🤔 ») dans le profil.
+`[DÉCLARÉ]` Ce point est **cosmétique** (libellé d'humeur), **n'entre dans
+aucune décision**, et n'a **pas** été modifié dans ce mandat (aucune
+modification de `lib/` pour P/H). Il est consigné pour un mandat ultérieur.
+
+### 15.4 Laboratoire IA — distinction panneau expérimental ↔ simulations comparatives complètes
+
+`[MESURÉ]` Deux objets distincts, souvent confondus :
+
+| Objet | Ce qui est prouvé | Preuves |
+|---|---|---|
+| **Panneau de variantes expérimentales** (4 variantes : ELO centré, positions musique, proba victoire, proba placé) | Il est **atteignable** depuis l'écran, il **affiche la sortie directe** du module de recherche, les paramètres saisis sont **consommés**, il **n'écrit aucun poids/seuil**, et **aucun service de décision n'importe** `variantes_mathematiques` | `mandat2312_tg98_variantes_experimentales_test.dart` (V3, V4) ; `mandat2312_tg101_labo_variantes_raccordement_reel_test.dart` (R1→R5) |
+| **Simulations comparatives complètes** (6 blocs = avant/après × 3 périodes : total, 30 j, 7 j) | Les 6 blocs sont **toujours produits**, la référence « avant » est **recalculée à multiplicateurs neutres** (NA-14), TOP3/TOP5 = part des n premiers arrivés dans les n places (NA-15), le filtre de confiance du backtesting reste utilisable | `test/services/e10_pc11_laboratoire_test.dart` (L-01→L-06, NA-14, NA-15) ; `s7_filtre_confiance_temporalite_test.dart` §7.4/§7.5 (6 blocs × 3 périodes, capacités préservées) ; `e10_pc10_effectifs_test.dart` (EF-01→EF-04) ; `mandat2312_tg102_labo_filtre_obstacle_test.dart` (a→f) |
+
+`[DÉCLARÉ]` **La validation du panneau expérimental (TG98/TG101) ne vaut pas
+validation des simulations comparatives complètes**, et réciproquement : les
+preuves sont distinctes, portées par des fichiers distincts. Les deux familles
+sont **toutes vertes** dans la suite complète (voir §16).
+
+`[MESURÉ]` Le module de recherche (`recherche/variantes_mathematiques.dart`,
+`v6_estimateur.dart`) est **isolé** : aucun service de décision ne l'importe
+(garde TG98-V4 / TG101-R5, vérifiée).
