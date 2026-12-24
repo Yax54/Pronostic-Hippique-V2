@@ -550,13 +550,67 @@ class _FavorisTabState extends State<_FavorisTab> {
   ///
   ///   ⚠️ Aucun montant, aucun ticket, aucune règle financière n'est touché :
   ///   il ne s'agit que de la liste d'onglet « Mes favoris ».
-  Future<void> _supprimer(int index) async {
-    final fav = _favoris[index];
+  ///
+  /// ★ AUDIT 24/12 — CORRECTION n°95 : DEUX DÉFAUTS MESURÉS, UN SEUL CORRECTIF.
+  ///
+  ///   ── DÉFAUT n°95-A — `Dismissible` DÉMIS RECONSTRUIT APRÈS UN `await` ──
+  ///   MESURÉ (`test/mandat2312_tg95_dismissible_favori_asynchrone_test.dart`,
+  ///   TG95-T1/T2) : l'écriture suspendue par un `Completer` dans
+  ///   `StoreRefuseur`, un rebuild de production survenu pendant l'attente
+  ///   (le `Timer.periodic(30 s)` de `_MesPariScreenState`, l.90-92) reconstruit
+  ///   le `Dismissible` démis encore présent dans `_favoris`. Flutter lève
+  ///   alors, en mode debug :
+  ///       « A dismissed Dismissible widget is still part of the tree.
+  ///         Make sure to implement the onDismissed handler and to immediately
+  ///         remove the Dismissible widget from the application once that
+  ///         handler has fired. »
+  ///   (`dismissible.dart:627`). La ligne restait en place PENDANT toute
+  ///   l'écriture, c'est-à-dire aussi longtemps que le magasin tardait.
+  ///
+  ///   ── DÉFAUT n°95-B — `removeAt(index)` PÉRIMÉ APRÈS UN `await` ─────────
+  ///   MESURÉ (TG95-T3) : pendant l'attente, `FavoriButton.syncNotifier`
+  ///   (incrémenté par toute étoile ⭐ d'une autre page,
+  ///   `favori_button.dart:100` et `:180`) déclenche `_onFavoriChange` →
+  ///   `_charger()`, qui RELIT le disque et RETRIE la liste. Or
+  ///   `SharedPreferences.setString` met son cache à jour AVANT d'écrire :
+  ///   le rechargement lit donc une liste DÉJÀ AMPUTÉE du favori retiré
+  ///   (`_favoris` = `[PRIX A]` au lieu de `[PRIX B, PRIX A]`). Au retour de
+  ///   l'attente, `removeAt(0)` retirait alors la ligne occupant l'ancien
+  ///   index, c'est-à-dire « PRIX A » — la MAUVAISE — alors que le disque,
+  ///   lui, conservait « PRIX A » et n'avait plus « PRIX B » :
+  ///       mesure : `apresLiberation=[] | disque=[PRIX A]`
+  ///   L'écran effaçait une ligne qui était toujours enregistrée et cessait
+  ///   d'afficher une ligne qui avait bien été retirée.
+  ///
+  ///   ── LE CORRECTIF, LOCAL, SANS MÉCANISME NOUVEAU ───────────────────────
+  ///   (1) L'attente est portée par `confirmDismiss` — le point prévu par
+  ///       Flutter pour « give the application an opportunity to confirm or
+  ///       veto a dismiss gesture » — et non par `onDismissed`. `onDismissed`
+  ///       ne fait plus QUE du synchrone : retirer la ligne déjà confirmée.
+  ///       Le `Dismissible` n'est ainsi jamais reconstruit en état démis.
+  ///   (2) Le retrait se fonde sur l'IDENTITÉ STABLE du favori
+  ///       (`_identiteFavori`, soit le couple `numR`/`numC` déjà inscrit sur
+  ///       le disque), JAMAIS sur l'index capturé avant l'attente.
+  ///   (3) En cas de refus, le même chemin signale l'échec et ne retire RIEN.
+  ///
+  ///   ⚠️ Le stockage, la clé, les montants, les tickets et toutes les règles
+  ///      financières restent INCHANGÉS : seul cet onglet est concerné.
+  static String _identiteFavori(Map<String, dynamic> fav) =>
+      '${(fav['numR'] as num?)?.toInt() ?? -1}'
+      '|${(fav['numC'] as num?)?.toInt() ?? -1}';
+
+  /// Confirmation AVANT dissociation du `Dismissible` (chemin `confirmDismiss`).
+  ///
+  /// Rend `true` seulement si le magasin a CONFIRMÉ l'écriture : le
+  /// `Dismissible` achève alors sa réduction et `onDismissed` retire la ligne
+  /// en synchrone. Rend `false` si le magasin a REFUSÉ (ou si l'écran a été
+  /// démonté) : le `Dismissible` revient en place, rien n'est retiré.
+  Future<bool> _confirmerRetrait(Map<String, dynamic> fav) async {
     final bool ok = await AlertService.instance.retirerFavori(
       numR: (fav['numR'] as num?)?.toInt() ?? -1,
       numC: (fav['numC'] as num?)?.toInt() ?? -1,
     );
-    if (!mounted) return;
+    if (!mounted) return false;
     if (!ok) {
       // Le magasin a REFUSÉ : la donnée est toujours sur le disque, la RAM
       // doit rester cohérente avec lui (aucune disparition trompeuse).
@@ -570,9 +624,31 @@ class _FavorisTabState extends State<_FavorisTab> {
           behavior: SnackBarBehavior.floating,
         ),
       );
-      return;
+      return false;
     }
-    setState(() => _favoris.removeAt(index));
+    return true;
+  }
+
+  /// Retrait SYNCHRONE de la ligne, par IDENTITÉ (jamais par index).
+  ///
+  /// Appelé par `onDismissed`, donc APRÈS confirmation du magasin : ici rien
+  /// n'est suspendu, la ligne disparaît dans le même tour de boucle que la fin
+  /// de l'animation de réduction. La recherche par identité couvre le cas où
+  /// `_charger()` a rechargé et RETRIÉ la liste pendant l'attente.
+  ///
+  /// ★ T5 MESURÉ : `retirerFavori` retire TOUTES les entrées de cette identité
+  ///   (`removeWhere`, alert_service.dart:2716 et suiv.) — l'écran doit refléter
+  ///   le disque et donc retirer TOUTES les lignes de cette identité. N'en
+  ///   retirer qu'une laissait, en cas de doublon hérité, un `Dismissible`
+  ///   démis dans l'arbre (`A dismissed Dismissible widget is still part of
+  ///   the tree.` mesuré). La production ne crée pas de doublon
+  ///   (`ajouterFavoriPourWorker` déduplique avant d'ajouter), mais la
+  ///   cohérence écran/disque est ici rendue exacte dans les deux sens.
+  void _retirerParIdentite(String identite) {
+    if (!mounted) return;
+    setState(() {
+      _favoris.removeWhere((f) => _identiteFavori(f) == identite);
+    });
   }
 
   @override
@@ -639,6 +715,9 @@ class _FavorisTabState extends State<_FavorisTab> {
     ));
   }
 
+  /// ★ n°95 : le paramètre `index` n'est PLUS utilisé par le retrait. Il est
+  ///   conservé dans la signature (appelants inchangés) et n'est plus qu'une
+  ///   position d'affichage — jamais une clé de retrait.
   Widget _buildFavoriCard(BuildContext context, Map<String, dynamic> fav, int index) {
     final nomCourse  = fav['nomCourse']  as String? ?? 'Course';
     final hippodrome = fav['hippodrome'] as String? ?? '';
@@ -651,6 +730,10 @@ class _FavorisTabState extends State<_FavorisTab> {
     return Dismissible(
       key: Key('fav_${numR}_$numC'),
       direction: DismissDirection.endToStart,
+      // ★ n°95 : l'ATTENTE est portée ici (`confirmDismiss`), pas après la
+      //   dissociation (`onDismissed`). Flutter ne laisse donc jamais un
+      //   `Dismissible` démis en place pendant une écriture asynchrone.
+      confirmDismiss: (DismissDirection _) => _confirmerRetrait(fav),
       background: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 20),
@@ -669,7 +752,11 @@ class _FavorisTabState extends State<_FavorisTab> {
           ],
         ),
       ),
-      onDismissed: (_) => _supprimer(index),
+      // ★ n°95 : sortie de `Dismissible` purement SYNCHRONE. La ligne est
+      //   retrouvée par son IDENTITÉ (`numR`/`numC`) et non par l'`index`
+      //   capturé avant l'attente — `_charger()` a pu recharger et retrier
+      //   `_favoris` pendant la confirmation.
+      onDismissed: (_) => _retirerParIdentite(_identiteFavori(fav)),
       child: GestureDetector(
         onTap: () => _ouvrirCours(context, numR, numC),
         child: Container(
