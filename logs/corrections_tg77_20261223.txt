@@ -1,0 +1,92 @@
+================================================================================
+AUDIT EXHAUSTIF DES REFUS D'ECRITURE ET DE PERSISTANCE — TG77
+Date : 2026-12-23
+Branche : main (LOCAL UNIQUEMENT — aucun push intermediaire)
+Commit precedent : 7146cb2 (TG76)
+================================================================================
+
+1. FAMILLE
+   « Ecriture dont le booleen de retour est jete », variante
+   « lambda passee a `_ecrireProtege` » (suite directe de TG73/TG75/TG76).
+
+2. DEFAUT
+   `_ecrireProtege((prefs) => prefs.setString(...))` : la lambda rend
+   `Future<bool>` la ou `Future<void>` est attendu -> le booleen est PERDU.
+   `_executerEcriture` rend alors `ResultatEcriture.ecrite` meme quand le
+   magasin a REFUSE (`setString`/`setBool`/`remove` -> `false`, SANS lever).
+   -> succes muet d'une ecriture non persistee.
+
+   TG73 avait migre 2 sites (`_sauvegarderPremiumHistorique`,
+   `_sauvegarderPremiumDuJour`). SIX sites restaient dans la meme famille.
+
+3. CORRECTIF APPLIQUE (lib/services/ia_memory_service.dart)
+   Deux helpers BLOQUANTS (meme contrat que `_ecrireOuLeve` de TG73) :
+     - `_ecrireBoolOuLeve(prefs, cle, valeur)`  -> setBool, LEVE si refus
+     - `_retirerOuLeve(prefs, cle)`             -> remove,  LEVE si refus
+   Ils comptent (`_nbRefuseesStockage++`), tracent (debugPrint,
+   kDebugMode) et levent `_EcritureRefuseeParMagasin`, que
+   `_executerEcriture` classe en `ResultatEcriture.refuseeParMagasin`
+   (jamais propage — TG73).
+
+   6 sites migres :
+     L1232  setBool  _migrationSuiteIAClassiqueKey   (migration suite IA)
+     L3527  setBool  'ia_precision_migrated_v3'      (marqueur migration)
+     L5757  setBool  _marqueurArchiveV6Key           (marqueur d'archive V6)
+     L10097 remove   _premiumHistoriqueKey           (resetToutesEtoilesPremium)
+     L10098 remove   _premiumDuJourKey               (resetToutesEtoilesPremium)
+     L10227 setString premiumWidgetsSelectionKey     (figeage widget premium)
+
+   Contrat metier INCHANGE : meme valeur, meme format, meme ordre d'ecriture.
+   Seul le compte-rendu de l'ecriture change (refus visible au lieu de muet).
+
+4. CONTRE-EPREUVE (execution reelle)
+   Temoin : test/mandat2312_tg77_iamemory_lambda_refus_test.dart
+   Scenario : cle `ia_premium_historique_v1` pre-presente, magasin la refuse
+   en retrait ; appel `resetToutesEtoilesPremium()`.
+
+   AVANT correctif (git stash du service) :
+     [TG77] encoreSurDisque=true | refuseesAvant=0 | refuseesApres=0
+            | erreur=null
+     -> ECHEC : Expected: a value greater than <0> / Actual: <0>
+
+   APRES correctif :
+     [TG77] encoreSurDisque=true | refuseesAvant=0 | refuseesApres=1
+            | erreur=ecriture refusee par le magasin pour la cle
+              « ia_premium_historique_v1 »
+     -> 1/1 PASS
+     -> aucune exception propagee jusqu'a l'appelant (contrat TG73 respecte).
+
+5. VALIDATIONS
+   - Analyse statique ciblee : flutter analyze lib/services/ia_memory_service.dart
+     -> « No issues found! »
+   - Non-regression directement concernee (6 fichiers) : 59/59 PASS
+     v26_b5c_reset_ia_memory, v36_a2_premium_date_reelle,
+     v15_e5_premium_conservation, mandat2312_tg73_iamemory_refus,
+     mandat2312_tg76_iamemory_save_refus, mandat2312_tg77_iamemory_lambda_refus
+
+6. PERIMETRE NON TOUCHE (verifie)
+   - aucune formule, aucun poids, aucun seuil, aucune decision ;
+   - 19 criteres, poids bruts, V6, TOP3 Learning, 7 seuils D4, cascade de
+     decision unique, chantier 56 (beta=1, lambda=0) : intacts ;
+   - `kPurgeE1CActivee`, `_maxPronostics=600`, `_maxPronosticsAge=90`, ELO,
+     moteurs financiers PMU, notifications, deadlines T0/T-10, archives T0,
+     R-13.1 : intacts ;
+   - `mes_paris_screen.dart` / `paris_detail_screen.dart` : non touches ;
+   - `analyseJourneeComplete()` : non modifiee.
+
+7. FICHIERS
+   M lib/services/ia_memory_service.dart  (+2 helpers, 6 sites migres)
+   A test/mandat2312_tg77_iamemory_lambda_refus_test.dart
+   A logs/corrections_tg77_20261223.txt
+
+8. DECOMPTE DE LA FAMILLE « booleen jete » APRES TG77
+   ia_memory_service.dart : 10 sites restants dans l'inventaire machine,
+   dont 4 FAUX POSITIFS demontres (bool deja capture) :
+     L4169 ventilationEcrite = await prefs.setString(...)   -> CONSOMME
+     L4230 await prefs.setStringList(_statsTypesKey, ...)   -> booleen capture l.4231
+     L4215 / L4267 ternaires `? await prefs.remove(...)`     -> resultat dans
+                    `final bool remise` / `final bool restauree`, puis teste
+     L4014 / L4339 temoins de preservation : try/catch de diagnostic
+   Restent a qualifier : L9509 (reset V6, `appliquer()` rend deja le bool et
+   leve), L5757 (traite ici), L10097/10098/10227 (traites ici).
+================================================================================

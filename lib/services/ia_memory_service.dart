@@ -1229,7 +1229,7 @@ class IaMemoryService extends ChangeNotifier {
     // ★ B5c-C2 : propagation historique rétablie — avant P2, l'exception de
     //   `prefs.setBool` remontait. Un refus par reset ne lève jamais.
     await _ecrireProtege(
-        (prefs) => prefs.setBool(_migrationSuiteIAClassiqueKey, true),
+        (prefs) => _ecrireBoolOuLeve(prefs, _migrationSuiteIAClassiqueKey, true),
         propagerErreur: true);
 
     if (kDebugMode) {
@@ -3524,7 +3524,7 @@ class IaMemoryService extends ChangeNotifier {
         //   `_loadCompleter?.completeError(e)`. Les appelants suspendus sur le
         //   chargement sont donc de nouveau avertis d'une panne réelle.
         await _ecrireProtege(
-            (p) => p.setBool('ia_precision_migrated_v3', true),
+            (p) => _ecrireBoolOuLeve(p, 'ia_precision_migrated_v3', true),
             propagerErreur: true);
         if (kDebugMode) {
           debugPrint('[IaMemory] ✅ Flag ia_precision_migrated_v3 posé.');
@@ -3891,6 +3891,33 @@ class IaMemoryService extends ChangeNotifier {
       _nbRefuseesStockage++;
       if (kDebugMode) {
         debugPrint('[IaMemory] ⚠️ écriture REFUSÉE par le magasin : « $cle » '
+            '(refus n°$_nbRefuseesStockage)');
+      }
+      throw _EcritureRefuseeParMagasin(cle);
+    }
+  }
+
+  /// ★ TG77 — variante `bool` de [_ecrireOuLeve] (même famille, même contrat).
+  Future<void> _ecrireBoolOuLeve(
+      SharedPreferences prefs, String cle, bool valeur) async {
+    final bool ok = await prefs.setBool(cle, valeur);
+    if (!ok) {
+      _nbRefuseesStockage++;
+      if (kDebugMode) {
+        debugPrint('[IaMemory] ⚠️ écriture bool REFUSÉE par le magasin : « $cle » '
+            '(refus n°$_nbRefuseesStockage)');
+      }
+      throw _EcritureRefuseeParMagasin(cle);
+    }
+  }
+
+  /// ★ TG77 — variante `remove` de [_ecrireOuLeve] (même famille, même contrat).
+  Future<void> _retirerOuLeve(SharedPreferences prefs, String cle) async {
+    final bool ok = await prefs.remove(cle);
+    if (!ok) {
+      _nbRefuseesStockage++;
+      if (kDebugMode) {
+        debugPrint('[IaMemory] ⚠️ retrait REFUSÉ par le magasin : « $cle » '
             '(refus n°$_nbRefuseesStockage)');
       }
       throw _EcritureRefuseeParMagasin(cle);
@@ -5754,7 +5781,7 @@ class IaMemoryService extends ChangeNotifier {
     _archiveDejaAlimentee = true;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_marqueurArchiveV6Key, true);
+      await _ecrireBoolOuLeve(prefs, _marqueurArchiveV6Key, true);
     } catch (e) {
       // Un échec d'écriture du marqueur ne doit rien bloquer : le pire cas est
       // de ne pas pouvoir distinguer une perte d'une absence au prochain
@@ -10094,8 +10121,8 @@ class IaMemoryService extends ChangeNotifier {
     // ★ B5c-C2 : propagation historique rétablie — avant P2, l'exception
     //   remontait avant le vidage des caches RAM et `notifyListeners()`.
     await _ecrireProtege((prefs) async {
-      await prefs.remove(_premiumHistoriqueKey);
-      await prefs.remove(_premiumDuJourKey);
+      await _retirerOuLeve(prefs, _premiumHistoriqueKey);
+      await _retirerOuLeve(prefs, _premiumDuJourKey);
     }, propagerErreur: true);
     // Vider les caches mémoire
     _premiumHistorique = {};
@@ -10224,7 +10251,8 @@ class IaMemoryService extends ChangeNotifier {
       //   avale l'exception comme avant P2 et RÉÉMET le log « ❌ Erreur
       //   sauvegarde » qui avait disparu en P2.
       await _ecrireProtege(
-          (prefs) => prefs.setString(premiumWidgetsSelectionKey, jsonEncode(root)),
+          (prefs) => _ecrireOuLeve(
+              prefs, premiumWidgetsSelectionKey, jsonEncode(root)),
           propagerErreur: true);
       if (kDebugMode) {
         debugPrint('[PremiumFigeage] 💾 Sauvegardé — ${selection.sourceWidget} '
