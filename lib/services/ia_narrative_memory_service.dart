@@ -56,6 +56,52 @@ class IaNarrativeAccueilResult {
 class IaNarrativeMemoryService {
   static const _key = 'ia_narrative_memory_v1';
 
+  // ★ TG78 — observabilité des refus d'écriture du magasin.
+  //
+  //   DÉFAUT : `prefs.setString(...)` et `prefs.remove(...)` rendent un booléen
+  //   (`false` = le magasin a REFUSÉ, SANS lever). Ce booléen était jeté aux
+  //   6 sites d'écriture du service : un refus était donc un succès muet.
+  //
+  //   POLITIQUE RETENUE : ce service est SECONDAIRE (mémoire de phrases, cache
+  //   anti-rebuild). Conformément à ARB-40, on n'impose donc AUCUNE suspension
+  //   ni exception : le flux narratif ne doit jamais être bloqué. On COMPTE,
+  //   on TRACE et on MÉMORISE — le refus devient visible au lieu d'être muet.
+  //   Aucune signature publique modifiée, aucun format modifié.
+  int _nbRefuseesStockage = 0;
+  int get nbRefuseesStockage => _nbRefuseesStockage;
+
+  Object? _derniereErreurEcritureNarrative;
+  Object? get derniereErreurEcritureNarrative => _derniereErreurEcritureNarrative;
+
+  Future<bool> _ecrireSignale(
+      SharedPreferences prefs, String cle, String valeur) async {
+    final bool ok = await prefs.setString(cle, valeur);
+    if (!ok) {
+      _nbRefuseesStockage++;
+      _derniereErreurEcritureNarrative =
+          StateError('écriture refusée par le magasin pour « $cle »');
+      if (kDebugMode) {
+        debugPrint('[NarrativeMemory] ⚠️ écriture REFUSÉE par le magasin : '
+            '« $cle » (refus n°$_nbRefuseesStockage)');
+      }
+    }
+    return ok;
+  }
+
+  Future<bool> _retirerSignale(SharedPreferences prefs, String cle) async {
+    final bool ok = await prefs.remove(cle);
+    if (!ok) {
+      _nbRefuseesStockage++;
+      _derniereErreurEcritureNarrative =
+          StateError('retrait refusé par le magasin pour « $cle »');
+      if (kDebugMode) {
+        debugPrint('[NarrativeMemory] ⚠️ retrait REFUSÉ par le magasin : '
+            '« $cle » (refus n°$_nbRefuseesStockage)');
+      }
+    }
+    return ok;
+  }
+
   // ── Chargement ────────────────────────────────────────────────────────────
   /// Charge la mémoire narrative depuis SharedPreferences.
   /// Retourne une mémoire vide si absente ou corrompue (jamais d'exception).
@@ -108,7 +154,7 @@ class IaNarrativeMemoryService {
       );
 
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_key, jsonEncode(next.toJson()));
+      await _ecrireSignale(prefs, _key, jsonEncode(next.toJson()));
     } catch (e) {
       // Silencieux : ne jamais crasher pour une mémoire de phrases
       if (kDebugMode) {
@@ -138,7 +184,7 @@ class IaNarrativeMemoryService {
       );
 
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_key, jsonEncode(next.toJson()));
+      await _ecrireSignale(prefs, _key, jsonEncode(next.toJson()));
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[NarrativeMemory] Erreur sauvegarde multiple (ignorée) : $e');
@@ -151,7 +197,7 @@ class IaNarrativeMemoryService {
   Future<void> reinitialiser() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_key);
+      await _retirerSignale(prefs, _key);
     } catch (_) {}
   }
 
@@ -193,7 +239,7 @@ class IaNarrativeMemoryService {
             }
           } catch (e) {
             // Cache corrompu → reset propre uniquement (ne bloque pas)
-            await prefs.remove(iaNarrativeDailyCacheKey);
+            await _retirerSignale(prefs, iaNarrativeDailyCacheKey);
             if (kDebugMode) {
               debugPrint('[NarrativeCache] Cache corrompu → reset : $e');
             }
@@ -211,7 +257,8 @@ class IaNarrativeMemoryService {
       // ── Sauvegarder le cache journalier ───────────────────────────────────
       if (result.message.isNotEmpty) {
         try {
-          await prefs.setString(
+          await _ecrireSignale(
+            prefs,
             iaNarrativeDailyCacheKey,
             jsonEncode(IaNarrativeDailyCache(
               dateKey    : dateKey,
@@ -247,7 +294,7 @@ class IaNarrativeMemoryService {
   Future<void> reinitialiserCache() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(iaNarrativeDailyCacheKey);
+      await _retirerSignale(prefs, iaNarrativeDailyCacheKey);
     } catch (_) {}
   }
 

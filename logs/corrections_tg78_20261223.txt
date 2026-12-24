@@ -1,0 +1,81 @@
+================================================================================
+AUDIT EXHAUSTIF DES REFUS D'ECRITURE ET DE PERSISTANCE — TG78
+Date : 2026-12-23
+Branche : main (LOCAL UNIQUEMENT — aucun push intermediaire)
+Commit precedent : afeb6fc (TG77)
+================================================================================
+
+1. FAMILLE / PRIORITE
+   « Ecriture dont le booleen de retour est jete » — priorite 2
+   (memoire IA : memoire narrative anti-repetition + cache journalier).
+
+2. DEFAUT (lib/services/ia_narrative_memory_service.dart, 6 sites)
+   `prefs.setString(...)` et `prefs.remove(...)` rendent un booleen
+   (`false` = le magasin a REFUSE, SANS lever). Ce booleen etait jete :
+     L111 sauvegarderTemplate          setString _key
+     L141 sauvegarderTemplates         setString _key
+     L154 reinitialiser                remove   _key
+     L196 obtenirOuGenererNarratifDuJour  remove iaNarrativeDailyCacheKey
+                                          (cache corrompu -> reset)
+     L214 ecriture du cache journalier  setString iaNarrativeDailyCacheKey
+     L250 reinitialiserCache           remove   iaNarrativeDailyCacheKey
+   -> succes muet : la memoire narrative (anti-repetition, max 8) et le cache
+      journalier annoncaient implicitement une ecriture non persistee.
+
+3. POLITIQUE RETENUE (ARB-40 respecte)
+   Service SECONDAIRE (phrases, cache anti-rebuild). Aucune suspension, aucune
+   exception : la narration ne doit JAMAIS bloquer le flux. On :
+     - COMPTE    -> `_nbRefuseesStockage++`   (getter `nbRefuseesStockage`)
+     - MEMENT    -> `_derniereErreurEcritureNarrative`
+                    (getter `derniereErreurEcritureNarrative`)
+     - TRACE     -> debugPrint (kDebugMode)
+   Deux helpers prives : `_ecrireSignale(prefs, cle, valeur) -> Future<bool>`
+   et `_retirerSignale(prefs, cle) -> Future<bool>`.
+   Aucune signature publique modifiee, aucun format de donnee modifie,
+   aucun ordre d'ecriture modifie.
+
+4. CONTRE-EPREUVE (execution reelle)
+   Temoin : test/mandat2312_tg78_narrative_refus_test.dart (2 tests)
+
+   AVANT correctif (service en stash) — sonde d'execution
+   (test/tmp_probe_tg78_test.dart, cree puis SUPPRIME, non commite) :
+     [PROBE-TG78] surDisque=false | exception=null
+        -> le refus etait TOTALEMENT MUET : rien sur disque, aucune exception,
+           aucune API d'observabilite. (La version avec getters ne compilait
+           pas avant correctif : `nbRefuseesStockage` / 
+           `derniereErreurEcritureNarrative` n'existaient pas.)
+
+   APRES correctif :
+     [TG78]   surDisque=false | refuseesAvant=0 | refuseesApres=1
+              | erreur=Bad state: ecriture refusee par le magasin pour
+                « ia_narrative_memory_v1 »                              -> PASS
+     [TG78-b] encoreSurDisque=true | refusees=1                          -> PASS
+     -> 2/2 PASS
+     -> aucune exception propagee : le contrat « ne jamais bloquer » est tenu.
+
+5. VALIDATIONS
+   - Analyse statique ciblee : flutter analyze lib/services/ia_narrative_memory_service.dart
+     -> « No issues found! »
+   - Analyse du temoin -> « No issues found! »
+   - Aucun test preexistant ne couvre ce service (grep test/ : 0 occurrence).
+     Aucune non-regression preexistante disponible ; le temoin TG78 (2 tests)
+     est donc le seul filet, avec les 6 suites narrative-adjacentes du cycle
+     complet qui seront executees au jalot de famille.
+
+6. PERIMETRE NON TOUCHE (verifie)
+   - aucune formule, aucun poids, aucun seuil, aucune decision ;
+   - 19 criteres, poids bruts, V6, TOP3 Learning, 7 seuils D4, cascade de
+     decision unique, chantier 56 (beta=1, lambda=0) : intacts ;
+   - `kPurgeE1CActivee`, `_maxPronostics=600`, `_maxPronosticsAge=90`, ELO,
+     moteurs financiers PMU, notifications, deadlines T0/T-10, archives T0,
+     R-13.1 : intacts ;
+   - `mes_paris_screen.dart` / `paris_detail_screen.dart` : non touches ;
+   - `analyseJourneeComplete()` : non modifiee ;
+   - logique `_calculerImportance` (LOI D4 de rarete) : non modifiee.
+
+7. FICHIERS
+   M lib/services/ia_narrative_memory_service.dart (+2 helpers, 6 sites, 2 getters)
+   A test/mandat2312_tg78_narrative_refus_test.dart
+   A logs/corrections_tg78_20261223.txt
+   (test/tmp_probe_tg78_test.dart : cree puis SUPPRIME — sonde de mesure)
+================================================================================
