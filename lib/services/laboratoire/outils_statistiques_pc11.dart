@@ -78,6 +78,21 @@ const String kMotifAucuneObservation = 'aucune_observation';
 /// pas. On le refuse au lieu d'inventer une valeur.
 const String kMotifDenominateurNul = 'denominateur_nul';
 
+/// Motif : une ou plusieurs observations n'ont pas de valeur finie (NaN ou
+/// infini), donc la grandeur n'est pas mesurable.
+///
+/// ★ MANDAT 24/12 — CONSTAT A13 : DÉFAUT MESURÉ. `intervalleConfianceMoyenne`
+///   rendait un intervalle `estDisponible == true` alors que ses grandeurs
+///   étaient NaN ou infinies :
+///     · observation `NaN`  → disponible=true, moyenne=NaN, borneHaute=NaN
+///     · observation infinie → disponible=true, moyenne=Infinity
+///   Une protection sur la taille, l'effectif et le niveau existait, mais
+///   AUCUNE sur la FINITUDE des observations. Une donnée invalide produisait
+///   donc un résultat APPAREMENT valide — exactement ce que le constat
+///   interdit. Le refus se fait ici, AVANT tout calcul : aucune borne n'est
+///   fabriquée, aucun « 0 » de repli n'est inventé.
+const String kMotifValeurNonFinie = 'valeur_non_finie';
+
 // ═══════════════════════════════════════════════════════════════════════════
 //  ① INTERVALLE DE CONFIANCE PAR BOOTSTRAP
 // ═══════════════════════════════════════════════════════════════════════════
@@ -153,6 +168,21 @@ IntervalleConfiance intervalleConfianceMoyenne({
       motifIndisponibilite: 'niveau_hors_bornes',
       effectif: observations.length,
     );
+  }
+  // ★ MANDAT 24/12 — CONSTAT A13 : UNE OBSERVATION NON FINIE N'EST PAS UNE
+  //   MESURE. Défaut mesuré : sans cette garde, une seule observation NaN
+  //   suffisait à publier `estDisponible == true` avec moyenne=NaN,
+  //   borneHaute=NaN (et moyenne=Infinity pour un infini). Une valeur non
+  //   mesurable devenait donc un résultat apparemment numérique valide.
+  //   Le refus a lieu AVANT tout calcul : aucune borne de repli n'est
+  //   inventée et aucun zéro n'est substitué.
+  for (final double o in observations) {
+    if (!o.isFinite) {
+      return IntervalleConfiance.indisponible(
+        motifIndisponibilite: kMotifValeurNonFinie,
+        effectif: observations.length,
+      );
+    }
   }
 
   double somme = 0.0;
@@ -247,6 +277,18 @@ IntervalleConfiance intervalleConfianceRapportDeSommes({
       motifIndisponibilite: 'niveau_hors_bornes',
       effectif: numerateurs.length,
     );
+  }
+  // ★ MANDAT 24/12 — CONSTAT A13 : même garde de finitude sur le RAPPORT DE
+  //   SOMMES. Un numérateur ou un dénominateur non fini rendrait le rapport
+  //   NaN/infini : la grandeur n'est pas mesurable, elle est refusée AVANT
+  //   tout calcul (aucune borne inventée, aucun zéro de repli).
+  for (int i = 0; i < numerateurs.length; i++) {
+    if (!numerateurs[i].isFinite || !denominateurs[i].isFinite) {
+      return IntervalleConfiance.indisponible(
+        motifIndisponibilite: kMotifValeurNonFinie,
+        effectif: numerateurs.length,
+      );
+    }
   }
 
   double sommeNum = 0.0;
@@ -395,6 +437,18 @@ ComparaisonAppariee comparerApparie({
       motifIndisponibilite: kMotifEffectifInsuffisant,
       nbPaires: a.length,
     );
+  }
+  // ★ MANDAT 24/12 — CONSTAT A13 : une observation non finie rendrait l'écart
+  //   `a[i] - b[i]` non fini, donc l'écart moyen et son intervalle NaN/infinis.
+  //   La comparaison est refusée AVANT tout calcul : l'appariement est vérifié
+  //   (même longueur) et la finitude l'est aussi. Aucune valeur inventée.
+  for (int i = 0; i < a.length; i++) {
+    if (!a[i].isFinite || !b[i].isFinite) {
+      return ComparaisonAppariee.indisponible(
+        motifIndisponibilite: kMotifValeurNonFinie,
+        nbPaires: math.min(a.length, b.length),
+      );
+    }
   }
 
   final List<double> ecarts = <double>[];
