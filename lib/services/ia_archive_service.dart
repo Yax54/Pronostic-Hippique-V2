@@ -332,6 +332,15 @@ class IaArchiveService extends ChangeNotifier {
   String? derniereErreurArchive;
   int cyclesEchecConsecutifs = 0;
   bool alerteMemoireArchive = false;
+
+  /// ★ n°96 — issue de la DERNIÈRE écriture du manifeste d'archive.
+  ///
+  /// Alimentée par `_ecrireManifeste()` à chacun de ses retours. Elle existe
+  /// pour que `persisterEnAttente()` ne réarme plus `dernierArchivageConfirme`
+  /// alors que le manifeste vient d'être REFUSÉ. Ce n'est pas un état nouveau
+  /// du stockage : c'est le booléen qui existait déjà et qui était jeté.
+  bool _manifesteConfirme = true;
+  bool get manifesteConfirme => _manifesteConfirme;
   VerificationArchive? derniereVerificationArchive;
 
   int get nbEvictionsNonArchivees => _evictionsNonArchivees.length;
@@ -601,6 +610,7 @@ class IaArchiveService extends ChangeNotifier {
     dernierArchivageConfirme = true;
     derniereErreurArchive = null;
     cyclesEchecConsecutifs = 0;
+    _manifesteConfirme = true; // ★ n°96 : même remise à zéro que les drapeaux
     alerteMemoireArchive = false;
     derniereVerificationArchive = null;
     // ★ E2 : l'erreur de chargement fait partie de l'état RAM remis à zéro.
@@ -1126,13 +1136,23 @@ class IaArchiveService extends ChangeNotifier {
 
       if (toutEcrit &&
           _evictionsNonArchivees.isEmpty &&
-          _moisARepersister.isEmpty) {
+          _moisARepersister.isEmpty &&
+          // ★ n°96 — L'ARCHIVAGE N'EST DÉCLARÉ CONFIRMÉ QUE SI LE MANIFESTE
+          //   AUSSI A ÉTÉ CONFIRMÉ. Avant ce correctif, `_ecrireManifeste()`
+          //   rendait `false` dans le vide : `dernierArchivageConfirme`
+          //   repassait à `true` et `cyclesEchecConsecutifs` à `0` alors que
+          //   la dernière écriture de l'archive était le manifeste REFUSÉ.
+          //   Aucune donnée n'est perdue pour autant : le manifeste est
+          //   reconstructible (§530) et le shard est bien écrit — c'est la
+          //   SIGNALISATION qui redevient exacte.
+          _manifesteConfirme) {
         dernierArchivageConfirme = true;
         cyclesEchecConsecutifs = 0;
       } else {
         _signalerEchec('persisterEnAttente : '
             '${_evictionsNonArchivees.length} éviction(s) non confirmée(s), '
-            '${_moisARepersister.length} mois non confirmé(s)');
+            '${_moisARepersister.length} mois non confirmé(s), '
+            'manifeste ${_manifesteConfirme ? 'confirmé' : 'NON confirmé'}');
       }
       return _evictionsNonArchivees.isEmpty && _moisARepersister.isEmpty;
     } catch (e) {
@@ -1176,6 +1196,25 @@ class IaArchiveService extends ChangeNotifier {
     return completer.future;
   }
 
+  /// ★ AUDIT 24/12 — CORRECTION n°96 : L'ISSUE DU MANIFESTE REDESCEND.
+  ///
+  ///   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+  ///   `_ecrireShardMois` rendait le booléen de l'écriture du SHARD (`ok`), et
+  ///   l'appel `await _ecrireManifeste()` juste en dessous JETAIT le sien.
+  ///   `persisterEnAttente()` ne consultait donc que les shards : après un
+  ///   refus du manifeste il réarmait `dernierArchivageConfirme = true` et
+  ///   remettait `cyclesEchecConsecutifs = 0`, effaçant le signal d'échec que
+  ///   `_ecrireManifeste()` venait d'écrire (mesure TG86-i).
+  ///
+  ///   ── CE QUI EST CHANGÉ, ET RIEN DE PLUS ──────────────────────────────
+  ///   L'écriture du SHARD reste jugée par elle-même (`okShard`) : un shard
+  ///   écrit dont le manifeste a été refusé N'EST PAS déclaré en échec (le
+  ///   shard est durable, le manifeste est reconstructible §530).
+  ///   L'issue du manifeste est seulement REMONTÉE jusqu'à la condition de
+  ///   confirmation de `persisterEnAttente()`, qui ne réarme donc plus les
+  ///   drapeaux tant que le manifeste n'a pas été confirmé.
+  ///   Aucune clé, aucune structure de shard, aucun mécanisme de stockage n'est
+  ///   modifié : seul le chemin du BOOLÉEN change.
   Future<bool> _ecrireShardMois(String mois) async {
     final versions = _shards[mois];
     if (versions == null || versions.isEmpty) return true;
@@ -1185,8 +1224,10 @@ class IaArchiveService extends ChangeNotifier {
     final ok = await prefs.setString('$_kShardPrefix$mois', b64);
     if (ok) {
       _clesShardsConnues.add('$_kShardPrefix$mois');
+      // ★ n°96 : l'issue du manifeste est CONSERVÉE (dans `_manifesteConfirme`,
+      //   alimenté par `_ecrireManifeste`), plus jetée.
       await _ecrireManifeste();
-      // Miroir consultable — voir la documentation de _mirroirSegmentes.
+      // Miroir consultable — voir la documentation de _miroirSegmentes.
       await _mirroirSegmentes(mois, versions);
     }
     return ok;
@@ -1572,6 +1613,9 @@ class IaArchiveService extends ChangeNotifier {
           '($kIaArchiveManifestKey) — ${mois.length} mois resteront hors '
           'manifeste jusqu\'à la prochaine reconstruction');
     }
+    // ★ n°96 : l'issue est CONSERVÉE pour que `persisterEnAttente()` cesse de
+    //   réarmer la confirmation d'archivage sur un manifeste refusé.
+    _manifesteConfirme = ok;
     return ok;
   }
 
