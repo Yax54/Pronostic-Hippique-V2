@@ -218,6 +218,11 @@ class SurveillanceEloService {
     final Map<String, ChevalSurveille> out = <String, ChevalSurveille>{};
     try {
       final prefs = await SharedPreferences.getInstance();
+      // ★ AUDIT 24/12 — TG86-g (PIÈGE G6-E) : le cache statique du greffon est
+      //   mis à jour AVANT le magasin. Après un refus, `getString` rendrait la
+      //   valeur REFUSÉE au lieu de ce que porte réellement le disque.
+      //   `reload()` relit le stockage : la lecture reflète le DISQUE.
+      await prefs.reload();
       final brut = prefs.getString(kCleLogique);
       if (brut == null || brut.isEmpty) return out;
       final Object? decode = json.decode(brut);

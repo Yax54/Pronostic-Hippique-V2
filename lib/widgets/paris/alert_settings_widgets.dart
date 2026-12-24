@@ -1176,8 +1176,30 @@ class _ModeSommeilWidgetState extends State<_ModeSommeilWidget> {
 
   Future<void> _charger() async {
     final prefs = await SharedPreferences.getInstance();
+    // ★ AUDIT 24/12 — TG86-g (PIÈGE G6-E, MESURÉ) : `shared_preferences` met à
+    //   jour son CACHE STATIQUE **avant** d'appeler le magasin. Après un refus,
+    //   `getString` rend donc la valeur REFUSÉE. Réaligner sans `reload()`
+    //   lisait le cache pollué et croyait le disque à jour.
+    //   `reload()` relit le stockage réel : la RAM redevient alors réellement
+    //   identique à ce que porte le disque.
+    await prefs.reload();
     final raw   = prefs.getString(_kCle);
-    if (raw == null) return;
+    // ★ AUDIT 24/12 — TG86-g : LA RAM EST TOUJOURS RÉALIGNÉE SUR LE DISQUE.
+    //
+    //   DÉFAUT RÉSIDUEL MESURÉ PAR LE TÉMOIN TG86-g1 : `if (raw == null) return;`
+    //   laissait l'état mémoire INTACT quand la clé est absente du disque. Or
+    //   `_charger()` est appelée précisément pour réaligner après un REFUS
+    //   d'écriture. Clé absente (première activation refusée) ⇒ l'interrupteur
+    //   restait « Actif » à l'écran alors que le disque ne portait rien :
+    //   l'affichage continuait de mentir après le correctif n°76.
+    //
+    //   Ici : clé absente OU illisible ⇒ retour aux valeurs par DÉFAUT, qui sont
+    //   exactement celles que l'application utilise au démarrage dans ce cas.
+    //   Aucune valeur n'est inventée : on applique le défaut déjà en vigueur.
+    if (raw == null) {
+      _reinitialiserAuxDefauts();
+      return;
+    }
     try {
       final m = jsonDecode(raw) as Map<String, dynamic>;
       if (mounted) {
@@ -1189,7 +1211,23 @@ class _ModeSommeilWidgetState extends State<_ModeSommeilWidget> {
         _minuteFin   = m['minuteFin']   as int?  ?? 0;
       });
       }
-    } catch (_) {}
+    } catch (_) {
+      // Clé illisible : même traitement qu'une clé absente — le démarrage
+      // applique déjà ces défauts dans ce cas.
+      _reinitialiserAuxDefauts();
+    }
+  }
+
+  /// Réaligne l'état mémoire sur ce que le disque porte réellement : rien.
+  void _reinitialiserAuxDefauts() {
+    if (!mounted) return;
+    setState(() {
+      _actif       = false;
+      _heureDebut  = 22;
+      _minuteDebut = 0;
+      _heureFin    = 7;
+      _minuteFin   = 0;
+    });
   }
 
   /// ★ AUDIT 24/12 — CORRECTION n°76 : LE BOOLÉEN EST CONSULTÉ ET L'ÉTAT

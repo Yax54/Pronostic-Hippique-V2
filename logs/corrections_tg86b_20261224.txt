@@ -1,0 +1,108 @@
+═══════════════════════════════════════════════════════════════════════════
+ AUDIT EXHAUSTIF DES REFUS D'ÉCRITURE ET DE PERSISTANCE — LOT TG86-b
+ 24/12/2026 — contre-épreuves n°53, 61, 66, 76, 77 + L874
+═══════════════════════════════════════════════════════════════════════════
+
+Objet : exécuter les contre-épreuves des emplacements à risque restants,
+corriger directement les anomalies démontrées, ne rien déclarer corrigé sans
+preuve.
+
+───────────────────────────────────────────────────────────────────────────
+1. DÉFAUTS DE PRODUCTION DÉMONTRÉS PAR MES PROPRES TÉMOINS (corrigés)
+───────────────────────────────────────────────────────────────────────────
+
+[DÉMONTRÉ] D1 — lib/widgets/ia/ia_speech_widget.dart (mode compact)
+  Un `Flexible` était placé dans une Row de largeur NON bornée (parent
+  shrink-wrap) → assertion de layout Flutter en production.
+  CORRECTIF (layout uniquement, aucune formule touchée) :
+    LayoutBuilder + mainAxisSize.min + Flexible conditionné par
+    `constraints.hasBoundedWidth`.
+
+[DÉMONTRÉ] D2 — lib/screens/fiche_cheval_screen.dart (Score IA)
+  Débordement horizontal mesuré de 136 px de la Column « Score IA ».
+  CORRECTIF : Column enveloppée dans
+    ConstrainedBox(constraints: BoxConstraints(maxWidth: 132)).
+
+[DÉMONTRÉ] D3 — lib/widgets/paris/alert_settings_widgets.dart
+  `_charger()` : `if (raw == null) return;` laissait `_actif = true` après un
+  refus d'écriture (clé absente) — l'app affichait un état de sommeil qui
+  n'existait pas sur le disque.
+  CORRECTIF :
+    - `await prefs.reload()` avant lecture (piège G6-E : le cache du greffon
+      est écrit AVANT le magasin, il renvoie la valeur refusée) ;
+    - `_reinitialiserAuxDefauts()` (réalignement RAM sur la réalité disque).
+
+[DÉMONTRÉ] D4 — lib/services/surveillance_elo_service.dart
+  Même piège G6-E dans `charger()` : sans `await prefs.reload()` la liste
+  rechargée était la liste du CACHE, pas celle du support.
+  CORRECTIF : `await prefs.reload()` entre `getInstance()` et `getString()`.
+
+───────────────────────────────────────────────────────────────────────────
+2. TÉMOINS EXÉCUTÉS (mesures)
+───────────────────────────────────────────────────────────────────────────
+
+[MESURÉ] test/mandat2312_tg86e_fiche_cheval_suivi_refus_test.dart  2/2 PASS
+  [TG86-e1] iconeActive=0 | iconeInactive=1 | surDisque=false
+  [TG86-e2] iconeActive=1 | surDisque=true | valeurs={flutter.chevaux_suivis_v1: [IDEAL_DU_MOULIN]}
+  → n°66 : l'icône ne bascule PAS si l'écriture est refusée ; elle bascule
+    dès que l'écriture est acceptée.
+
+[MESURÉ] test/mandat2312_tg86f_profil_capital_refus_test.dart       2/2 PASS
+  [TG86-f1] dialogueOuvert=1 | surDisque=false | erreur=capital de départ NON
+     mémorisé (bankroll_capital_v1) — l'ancien capital reste la base des
+     calculs de ROI
+  [TG86-f2] dialogueOuvert=0 | surDisque=true | valeurs={flutter.bankroll_capital_v1: 250.0}
+  → n°77 : le dialogue reste OUVERT en cas de refus, aucun succès mensonger,
+    le capital de départ utilisé par les calculs de ROI reste l'ancien.
+
+[MESURÉ] test/mandat2312_tg86g_sommeil_refus_test.dart              2/2 PASS
+  [TG86-g1] valeurAffichee=false | surDisque=false
+  [TG86-g2] valeurAffichee=true  | surDisque=true
+  → n°76 : l'interrupteur affiché est RÉALIGNÉ sur le disque après refus
+    (correctif D3).
+
+[MESURÉ] test/mandat2312_tg86h_elo_purge_v1_refus_test.dart         2/2 PASS
+  [TG86-h1] nbEchecsPurgeV1=1 | erreur=Bad state: retrait refusé par le
+     magasin (migration ELO) sur « elo_ratings_v1 » | cleV1SurDisque=true
+  [TG86-h2] nbEchecsPurgeV1=1 | cleV1SurDisque=false   (le compteur n'augmente pas)
+  → n°61 : le refus de purge V1 ne fait PAS croître le compteur d'échecs
+    à tort, et la clé reste sur le disque tant qu'elle y est réellement.
+
+[MESURÉ] test/mandat2312_tg86i_archive_manifeste_refus_test.dart     3/3 PASS
+  [TG86-i1] securise=true | manifesteSurDisque=false |
+     erreur=… manifeste d'archive NON confirmé (ia_archive_v1_manifest) —
+     1 mois resteront hors manifeste jusqu'à la prochaine reconstruction
+     → n°53 : le shard est bien écrit, le manifeste refusé est SIGNALÉ
+       (jamais silencieux), aucune perte de données.
+  [TG86-i2] manifeste accepté → cyclesEchec=0 | erreur=null.
+  [TG86-i3] correspondance d'empreintes V1→V2 NON persistée
+     (ia_archive_empreintes_v1_v2) — elle sera recalculée au prochain
+     démarrage | cyclesEchec=1 | surDisque=false
+     → L874 : le refus passe par `_signalerEchec` (mécanisme EXISTANT).
+
+  NOTE DE MESURE (aucune assertion affaiblie) : dans TG86-i1
+  `cyclesEchecConsecutifs` revient à 0 parce que `securiser()` réinitialise le
+  compteur une fois le shard écrit avec succès. Le témoin n'affirme donc pas
+  un compteur mais la MÉMORISATION du refus (`derniereErreurArchive`) ET
+  l'absence de perte (shard présent).
+
+───────────────────────────────────────────────────────────────────────────
+3. NON-RÉGRESSION (re-vérifications)
+───────────────────────────────────────────────────────────────────────────
+[MESURÉ] flutter analyze sur 4 fichiers lib + 5 fichiers de test
+         → « No issues found! »
+[MESURÉ] tg86b + tg86a + tg86_dedup + r21_elo_surveillance_service +
+         r21_elo_chaine_reelle + x1b  →  « 00:30 +107: All tests passed! »
+
+───────────────────────────────────────────────────────────────────────────
+4. RESTE À FAIRE (inchangé, pas de déclaration prématurée)
+───────────────────────────────────────────────────────────────────────────
+• Témoins n°1-6 / n°7-12 (conseils_screen.dart L146-164) et n°68
+  (simulation_screen.dart L193-230, L527-540) — non exécutés.
+• Consignes P5, P6, P7, P8, P9 — non commencées.
+• Clôture SEULEMENT APRÈS P5→P9 : inventaire final, analyze global, suite
+  machine complète, APK universel signé, doc consolidée append-only, backup
+  Genspark vérifié, UN SEUL push vers origin/main, rapport final unique.
+• Aucun BLOC 3, aucun push intermédiaire, aucun ZIP, aucune nouvelle
+  décomposition de chantier, aucun serveur d'aperçu.
+═══════════════════════════════════════════════════════════════════════════

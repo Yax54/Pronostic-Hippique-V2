@@ -262,7 +262,19 @@ class _FicheChevalScreenState extends State<FicheChevalScreen>
           ]),
         ),
         // Score IA
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        //
+        // ★ AUDIT 24/12 — TG86-e : LARGEUR BORNÉE OBLIGATOIRE.
+        //   Mesuré par le témoin TG86-e : cette colonne, enfant direct d'un
+        //   `Row` (donc de largeur NON bornée), provoquait
+        //   « A RenderFlex overflowed by 136 pixels on the right » dès que la
+        //   phrase IA (`IaSpeechWidget`, compact) était présente — et une
+        //   assertion de layout avant la correction de ce même widget.
+        //   Correctif : purement de MISE EN PAGE (aucune donnée, aucun score,
+        //   aucune formule). La colonne est bornée en largeur, ce qui rend
+        //   le texte IA tronquable proprement au lieu de déborder.
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 132),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Container(
             padding:
                 const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -299,7 +311,8 @@ class _FicheChevalScreenState extends State<FicheChevalScreen>
               compact: true,
             ),
           ],
-        ]),
+          ]),
+        ),
       ]),
     );
   }
