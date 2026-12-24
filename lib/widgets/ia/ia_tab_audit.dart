@@ -156,9 +156,34 @@ class _IaTabAuditState extends State<IaTabAudit> {
       final ht5 = horsTop5Scores[crit] ?? [];
       if (t3.isEmpty && ht5.isEmpty) continue;
 
-      final moyTop3    = t3.isEmpty  ? 0.0 : t3.reduce((a, b) => a + b) / t3.length;
-      final moyHorsTop5 = ht5.isEmpty ? 0.0 : ht5.reduce((a, b) => a + b) / ht5.length;
-      final delta = moyTop3 - moyHorsTop5;
+      // ★ 24/12 — DÉFAUT MESURÉ : UN GROUPE VIDE N'EST PAS UNE MOYENNE ZÉRO.
+      //
+      //   Avant : `t3.isEmpty ? 0.0 : ...` fabriquait une moyenne `0,0` pour un
+      //   groupe SANS observation, puis `delta = moyTop3 - moyHorsTop5` était
+      //   calculé sur elle. Un critère dont le groupe « hors top 5 » est vide
+      //   (moyenne réelle, disons 70) recevait donc `delta = 0 - 70 = −70`
+      //   ⇒ diagnostic « Trompeur ? » (rouge) ; un critère dont le groupe
+      //   « top 3 » est vide et « hors top 5 » à 30 recevait `delta = 0 − 30`
+      //   ⇒ même conclusion rouge. À l'inverse, un critère sans observation
+      //   d'un côté seulement n'est PAS trompeur : il est INSUFFISANT.
+      //
+      //   La consigne complémentaire du 22/12 (§8.3) l'exige explicitement :
+      //   « Le cas d'un groupe sans données traité comme une moyenne zéro
+      //     nécessite un dénominateur publié et une mention « insuffisant ».
+      //     Une absence de moyenne ne vaut pas une contre-performance. »
+      //
+      //   Correction : `moyenne` nulle (nullable) si le groupe est vide ; le
+      //   delta n'est calculé qu'avec les DEUX moyennes présentes ; le
+      //   diagnostic nommé « Insuffisant » est rendu par `_CritereAudit`.
+      //   Aucun seuil, aucun poids, aucune formule de production modifiés :
+      //   c'est un affichage d'audit, en lecture seule.
+      final double? moyTop3 =
+          t3.isEmpty ? null : t3.reduce((a, b) => a + b) / t3.length;
+      final double? moyHorsTop5 =
+          ht5.isEmpty ? null : ht5.reduce((a, b) => a + b) / ht5.length;
+      final double? delta = (moyTop3 != null && moyHorsTop5 != null)
+          ? moyTop3 - moyHorsTop5
+          : null;
 
       resultats.add(_CritereAudit(
         cle:         crit,
@@ -171,8 +196,13 @@ class _IaTabAuditState extends State<IaTabAudit> {
       ));
     }
 
-    // Tri par delta décroissant
-    resultats.sort((a, b) => b.delta.compareTo(a.delta));
+    // Tri par delta décroissant ; les critères SANS delta mesurable passent
+    // en fin de tableau (ils ne sont ni utiles ni trompeurs).
+    resultats.sort((a, b) {
+      final double da = a.delta ?? double.negativeInfinity;
+      final double db = b.delta ?? double.negativeInfinity;
+      return db.compareTo(da);
+    });
 
     // Mise en cache ★ v10.33
     final String identiteCalcul = IaAuditCacheService.empreinteCohorte(
@@ -432,15 +462,23 @@ class _IaTabAuditState extends State<IaTabAudit> {
             ),
           ),
           const SizedBox(width: 6),
-          // Top3
-          _ValCell(r.moyTop3.toStringAsFixed(1), Colors.white70),
+          // Top3 — ★ 24/12 : « — » quand le groupe est vide (aucune moyenne).
+          _ValCell(
+            r.moyTop3 == null ? '—' : r.moyTop3!.toStringAsFixed(1),
+            Colors.white70,
+          ),
           const SizedBox(width: 6),
           // HorsTop5
-          _ValCell(r.moyHorsTop5.toStringAsFixed(1), Colors.white54),
-          const SizedBox(width: 6),
-          // Delta
           _ValCell(
-            '${r.delta >= 0 ? '+' : ''}${r.delta.toStringAsFixed(1)}',
+            r.moyHorsTop5 == null ? '—' : r.moyHorsTop5!.toStringAsFixed(1),
+            Colors.white54,
+          ),
+          const SizedBox(width: 6),
+          // Delta — ★ 24/12 : « — » quand il n'est pas calculable.
+          _ValCell(
+            r.delta == null
+                ? '—'
+                : '${r.delta! >= 0 ? '+' : ''}${r.delta!.toStringAsFixed(1)}',
             color,
             bold: true,
           ),
@@ -516,9 +554,14 @@ class _ValCell extends StatelessWidget {
 class _CritereAudit {
   final String cle;
   final String label;
-  final double moyTop3;
-  final double moyHorsTop5;
-  final double delta;
+
+  /// ★ 24/12 — NULLABLE : un groupe SANS observation n'a pas de moyenne.
+  /// Auparavant `0.0`, ce qui transformait une absence en contre-performance.
+  final double? moyTop3;
+  final double? moyHorsTop5;
+
+  /// ★ 24/12 — NULLABLE : le delta n'existe que si les DEUX moyennes existent.
+  final double? delta;
   final int    nbTop3;
   final int    nbHorsTop5;
 
@@ -532,34 +575,53 @@ class _CritereAudit {
     required this.nbHorsTop5,
   });
 
-  // ★ v10.33 : sérialisation cache
+  /// Libellé du diagnostic. « Insuffisant » est nommé — jamais « Trompeur » —
+  /// quand un des deux groupes est vide (consigne complémentaire §8.3).
+  static const String kDiagnosticInsuffisant = 'Insuffisant';
+
+  // ★ v10.33 : sérialisation cache — les nuls sont conservés tels quels.
   Map<String, dynamic> toJson() => {
     'cle': cle, 'label': label,
     'moyTop3': moyTop3, 'moyHorsTop5': moyHorsTop5,
     'delta': delta, 'nbTop3': nbTop3, 'nbHorsTop5': nbHorsTop5,
   };
 
-  factory _CritereAudit.fromJson(Map<String, dynamic> j) => _CritereAudit(
-    cle:         j['cle'] as String,
-    label:       j['label'] as String,
-    moyTop3:     (j['moyTop3'] as num).toDouble(),
-    moyHorsTop5: (j['moyHorsTop5'] as num).toDouble(),
-    delta:       (j['delta'] as num).toDouble(),
-    nbTop3:      j['nbTop3'] as int,
-    nbHorsTop5:  j['nbHorsTop5'] as int,
-  );
+  /// Lecture du cache, TOLÉRANTE aux anciennes entrées (qui portaient un
+  /// nombre). Une entrée historique dont un groupe est vide relit un 0,0
+  /// fabriqué : on la reconnaît au compteur `nb* == 0` et on restitue `null`,
+  /// pour ne pas resservir un faux delta.
+  factory _CritereAudit.fromJson(Map<String, dynamic> j) {
+    final int n3 = j['nbTop3'] as int;
+    final int n5 = j['nbHorsTop5'] as int;
+    final double? m3 = n3 == 0 ? null : (j['moyTop3'] as num?)?.toDouble();
+    final double? m5 = n5 == 0 ? null : (j['moyHorsTop5'] as num?)?.toDouble();
+    return _CritereAudit(
+      cle:         j['cle'] as String,
+      label:       j['label'] as String,
+      moyTop3:     m3,
+      moyHorsTop5: m5,
+      delta:       (m3 != null && m5 != null)
+          ? (j['delta'] as num?)?.toDouble()
+          : null,
+      nbTop3:      n3,
+      nbHorsTop5:  n5,
+    );
+  }
 
   String get diagnostic {
+    // ★ 24/12 — un groupe vide annule le verdict.
+    if (delta == null) return kDiagnosticInsuffisant;
     // ★ PC-15 / BL2-A17 — règle COMMUNE (ia_widgets_communs.dart).
     // Avant : comparaisons strictes `>` ; l'onglet Discipline utilisait `>=`.
     // Un delta de 8,0 exact était donc « Utile » ici et « Très utile » là.
     // Les 5 paliers et leurs libellés sont inchangés — seule la comparaison
     // est unifiée (convention `>=`, la plus permissive).
-    return iaDiagnosticUtiliteCritere(delta);
+    return iaDiagnosticUtiliteCritere(delta!);
   }
 
   Color get couleur {
-    return iaCouleurDiagnosticUtiliteCritere(delta);
+    if (delta == null) return Colors.white38;
+    return iaCouleurDiagnosticUtiliteCritere(delta!);
   }
 }
 

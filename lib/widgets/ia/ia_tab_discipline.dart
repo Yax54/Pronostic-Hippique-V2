@@ -11,6 +11,9 @@ import '../../services/ia_memory_service.dart';
 import '../../services/ia_audit_cache_service.dart';
 import '../../services/ia_memory_models.dart';
 import 'ia_tab_audit.dart'; // ← extension ScoresCriteresMap.toMap()
+// ★ AUDIT 24/12 — regroupement de discipline CANONIQUE (une seule règle).
+import '../../services/laboratoire/diagnostic_probabilites_cohorte.dart'
+    show kDisciplineInconnue, normaliserDisciplineCohorte;
 // ★ PC-15 / BL2-A17 — règle diagnostique commune d'utilité d'un critère.
 import 'ia_widgets_communs.dart';
 
@@ -97,12 +100,36 @@ class _IaTabDisciplineState extends State<IaTabDiscipline>
   }
 
   // ── Regroupement type → discipline ───────────────────────────────────────
+  //
+  // ★ AUDIT 24/12 — DÉFAUT MESURÉ : UNE DISCRIPLINE RÉELLE ÉTAIT ÉCARTÉE.
+  //
+  //   L'ancienne table comparait des chaînes EXACTES :
+  //       'Plat' | 'Attelé' | 'Monté' | 'Haies' | 'Steeple'
+  //   Or `ZoneTurfService._pmuDisciplineToZt` (l.3227-3245) produit pour la
+  //   source PMU réelle :
+  //       'PLAT'    → 'Plat'
+  //       'HAIES'   → 'Haies'
+  //       'STEEPLECHASE' / 'STEEPLE' → 'Steeple Chase'   ← JAMAIS reconnu
+  //       'ATTELE'  → 'Attelé'
+  //       'TROT_MONTE' / 'MONTE'     → 'Monté'
+  //       'CROSS'   → 'Cross'                            ← JAMAIS reconnu
+  //   Et ce libellé est celui CONSERVÉ dans `IaPronostic.discipline`
+  //   (`ia_memory_service.dart:4578`, `discipline: course.type`), donc celui
+  //   que lit cet onglet. Toutes les courses de STEEPLE-CHASE et de CROSS
+  //   retournaient `null` et étaient SILENCIEUSEMENT IGNORÉES : l'audit par
+  //   discipline affichait un tableau « Obstacle » amputé sans le dire.
+  //   Le commentaire de `diagnostic_probabilites_cohorte.dart:512` affirmait
+  //   pourtant que les deux regroupements sont « les mêmes ».
+  //
+  //   Le regroupement est désormais délégué à la fonction CANONIQUE
+  //   (`normaliserDisciplineCohorte`), déjà employée par le Laboratoire : une
+  //   seule règle, plus de divergence possible. Elle rend `'inconnue'` pour un
+  //   libellé non reconnu — lequel reste IGNORÉ ici (comportement inchangé
+  //   pour les valeurs inconnues).
   static String? _groupeDisc(String type) {
-    final t = type.trim();
-    if (t == 'Plat')                       return 'Plat';
-    if (t == 'Attelé' || t == 'Monté')    return 'Trot';
-    if (t == 'Haies'  || t == 'Steeple')  return 'Obstacle';
-    return null; // inconnu → ignoré
+    final String g = normaliserDisciplineCohorte(type);
+    if (g == kDisciplineInconnue) return null; // inconnu → ignoré
+    return g;
   }
 
   // ── Calcul principal ──────────────────────────────────────────────────────
@@ -249,19 +276,37 @@ class _IaTabDisciplineState extends State<IaTabDiscipline>
       final t3  = top3Sc[k]    ?? [];
       final ht5 = horsTop5Sc[k] ?? [];
       if (t3.isEmpty && ht5.isEmpty) continue;
-      final moyT3  = t3.isEmpty  ? 0.0 : t3.reduce((a, b)  => a + b) / t3.length;
-      final moyHt5 = ht5.isEmpty ? 0.0 : ht5.reduce((a, b) => a + b) / ht5.length;
+      // ★ 24/12 — DÉFAUT MESURÉ, IDENTIQUE À CELUI DE L'ONGLET AUDIT :
+      //   `t3.isEmpty ? 0.0` / `ht5.isEmpty ? 0.0` fabriquait une moyenne 0,0
+      //   pour un groupe SANS observation, puis un delta sur elle ⇒ un
+      //   critère pouvait être déclaré « Trompeur ? » (ou « Très utile »)
+      //   par fabrication. Consigne complémentaire §8.3 : « Le cas d'un groupe
+      //   sans données traité comme une moyenne zéro nécessite un dénominateur
+      //   publié et une mention « insuffisant ». Une absence de moyenne ne vaut
+      //   pas une contre-performance. »
+      //   Correction identique à `ia_tab_audit.dart` : moyennes nullables, delta
+      //   seulement si les DEUX groupes existent, diagnostic « Insuffisant ».
+      //   Aucun poids, aucun seuil de production touché (affichage seul).
+      final double? moyT3 =
+          t3.isEmpty ? null : t3.reduce((a, b) => a + b) / t3.length;
+      final double? moyHt5 =
+          ht5.isEmpty ? null : ht5.reduce((a, b) => a + b) / ht5.length;
       criteres.add(_CritereDisc(
         cle:   k,
         label: _labels[k]!,
         moyTop3:     moyT3,
         moyHorsTop5: moyHt5,
-        delta:       moyT3 - moyHt5,
+        delta:       (moyT3 != null && moyHt5 != null) ? moyT3 - moyHt5 : null,
         nbTop3:      t3.length,
         nbHorsTop5:  ht5.length,
       ));
     }
-    criteres.sort((a, b) => b.delta.compareTo(a.delta));
+    // Les critères sans delta mesurable passent en fin de tableau.
+    criteres.sort((a, b) {
+      final double da = a.delta ?? double.negativeInfinity;
+      final double db = b.delta ?? double.negativeInfinity;
+      return db.compareTo(da);
+    });
 
     // ── 4. Corrélations Pearson (critères vivants, paires alignées) ───────
     final paires = <_PaireDisc>[];
@@ -597,10 +642,19 @@ class _IaTabDisciplineState extends State<IaTabDiscipline>
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          _TV(c.moyTop3.toStringAsFixed(1),    Colors.white70),
-          _TV(c.moyHorsTop5.toStringAsFixed(1), Colors.white38),
+          // ★ 24/12 — « — » quand le groupe est vide (aucune moyenne).
           _TV(
-            (c.delta >= 0 ? '+' : '') + c.delta.toStringAsFixed(1),
+            c.moyTop3 == null ? '—' : c.moyTop3!.toStringAsFixed(1),
+            Colors.white70,
+          ),
+          _TV(
+            c.moyHorsTop5 == null ? '—' : c.moyHorsTop5!.toStringAsFixed(1),
+            Colors.white38,
+          ),
+          _TV(
+            c.delta == null
+                ? '—'
+                : (c.delta! >= 0 ? '+' : '') + c.delta!.toStringAsFixed(1),
             color,
             bold: true,
           ),
@@ -770,9 +824,13 @@ class _DiscData {
 class _CritereDisc {
   final String cle;
   final String label;
-  final double moyTop3;
-  final double moyHorsTop5;
-  final double delta;
+
+  /// ★ 24/12 — NULLABLE : un groupe sans observation n'a pas de moyenne.
+  final double? moyTop3;
+  final double? moyHorsTop5;
+
+  /// ★ 24/12 — NULLABLE : le delta n'existe que si les DEUX moyennes existent.
+  final double? delta;
   final int    nbTop3;
   final int    nbHorsTop5;
 
@@ -786,29 +844,42 @@ class _CritereDisc {
     required this.nbHorsTop5,
   });
 
-  // ★ v10.33
+  /// Libellé nommé quand un groupe est vide — jamais « Trompeur ».
+  static const String kDiagnosticInsuffisant = 'Insuffisant';
+
+  // ★ v10.33 — les nuls sont conservés tels quels.
   Map<String, dynamic> toJson() => {
     'cle': cle, 'label': label,
     'moyTop3': moyTop3, 'moyHorsTop5': moyHorsTop5,
     'delta': delta, 'nbTop3': nbTop3, 'nbHorsTop5': nbHorsTop5,
   };
-  factory _CritereDisc.fromJson(Map<String, dynamic> j) => _CritereDisc(
-    cle: j['cle'] as String, label: j['label'] as String,
-    moyTop3: (j['moyTop3'] as num).toDouble(),
-    moyHorsTop5: (j['moyHorsTop5'] as num).toDouble(),
-    delta: (j['delta'] as num).toDouble(),
-    nbTop3: j['nbTop3'] as int, nbHorsTop5: j['nbHorsTop5'] as int,
-  );
+  /// Relecture TOLÉRANTE : une entrée écrite par l'ancien code porte un 0,0
+  /// fabriqué là où un groupe était vide ; on la reconnaît au compteur `nb*`.
+  factory _CritereDisc.fromJson(Map<String, dynamic> j) {
+    final int n3 = j['nbTop3'] as int;
+    final int n5 = j['nbHorsTop5'] as int;
+    final double? m3 = n3 == 0 ? null : (j['moyTop3'] as num?)?.toDouble();
+    final double? m5 = n5 == 0 ? null : (j['moyHorsTop5'] as num?)?.toDouble();
+    return _CritereDisc(
+      cle: j['cle'] as String, label: j['label'] as String,
+      moyTop3: m3, moyHorsTop5: m5,
+      delta: (m3 != null && m5 != null) ? (j['delta'] as num?)?.toDouble() : null,
+      nbTop3: n3, nbHorsTop5: n5,
+    );
+  }
 
   String get diagnostic {
+    // ★ 24/12 — un groupe vide annule le verdict.
+    if (delta == null) return kDiagnosticInsuffisant;
     // ★ PC-15 / BL2-A17 — règle COMMUNE (ia_widgets_communs.dart).
     // Les 5 paliers et leurs libellés sont inchangés — seule la comparaison
     // est unifiée avec l'onglet Audit (convention `>=`, la plus permissive).
-    return iaDiagnosticUtiliteCritere(delta);
+    return iaDiagnosticUtiliteCritere(delta!);
   }
 
   Color get couleur {
-    return iaCouleurDiagnosticUtiliteCritere(delta);
+    if (delta == null) return Colors.white38;
+    return iaCouleurDiagnosticUtiliteCritere(delta!);
   }
 }
 
