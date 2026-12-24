@@ -409,9 +409,31 @@ class DataRefreshService extends ChangeNotifier {
   // ── ★ v9.94 Amél. 3 : Résumé hebdomadaire automatique le lundi matin ────────
   static const String _keyResumeHebdoDate = 'data_refresh_resume_hebdo_date';
 
+  /// ★ AUDIT 24/12 — diagnostic du résumé hebdomadaire (voir n°48).
+  /// `null` quand le marqueur d'envoi a été confirmé par le stockage ; sinon
+  /// le motif du refus. Une bulle NON émise n'est jamais annoncée comme envoyée.
+  String? _derniereErreurResumeHebdo;
+  String? get derniereErreurResumeHebdo => _derniereErreurResumeHebdo;
+
+  /// ★ AUDIT 24/12 — CORRECTION n°48 : horloge injectable (même motif que
+  /// `_horlogeCloture`, `null` ⇒ `DateTime.now()` : production inchangée).
+  /// Permet de mesurer le contrat « une seule bulle par lundi » sans attendre
+  /// un vrai lundi.
+  DateTime Function()? _horlogeResumeHebdo;
+
+  @visibleForTesting
+  void injecterHorlogeResumeHebdoPourTest(DateTime Function() horloge) {
+    _horlogeResumeHebdo = horloge;
+  }
+
+  /// Exécute la vérification du résumé hebdomadaire (même chemin que
+  /// `init()`). Réservé aux tests.
+  @visibleForTesting
+  Future<void> verifierResumeHebdoPourTest() => _verifierResumeHebdoLundi();
+
   Future<void> _verifierResumeHebdoLundi() async {
     try {
-      final now = DateTime.now();
+      final now = (_horlogeResumeHebdo ?? DateTime.now)();
       // Uniquement le lundi (weekday == 1)
       if (now.weekday != DateTime.monday) return;
 
@@ -441,11 +463,37 @@ class DataRefreshService extends ChangeNotifier {
         '📊 Bilan semaine — $nbJours jour${nbJours > 1 ? "s" : ""} analysé${nbJours > 1 ? "s" : ""}\n'
         '$nbCourses courses • $tauxStr% gagnant • $top3Str% top3$discStr';
 
+      // ★ AUDIT 24/12 — CORRECTION n°48 : LE MARQUEUR EST ÉCRIT **AVANT**
+      //   L'ÉMISSION, ET SON BOOLÉEN EST CONSULTÉ.
+      //
+      //   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+      //   Le contrat de cette notification est « UNE SEULE bulle par lundi »
+      //   — c'est précisément ce que garde la ligne
+      //   `if (dernierLundi == todayKey) return;`. Or la bulle était émise
+      //   PUIS le marqueur écrit, sans consulter le booléen de `setString`.
+      //   Un refus du magasin (`false`, sans exception) laissait donc le
+      //   marqueur ABSENT : `_verifierResumeHebdoLundi()` — appelé à chaque
+      //   `DataRefreshService.init()`, donc à chaque démarrage — ré-émettait la
+      //   bulle le MÊME lundi, autant de fois que l'application redémarrait.
+      //   Violation mesurée du contrat de notification.
+      //
+      //   ── LE CORRECTIF ─────────────────────────────────────────────────────
+      //   Ordre inversé : on écrit d'abord le marqueur, on ne l'émet QUE si le
+      //   stockage l'a confirmé. Un refus n'émet donc RIEN (jamais de doublon)
+      //   et l'échec reste diagnosticable (`derniereErreurResumeHebdo`).
+      //   Aucune donnée métier n'est touchée : seul l'anti-doublon est écrit.
+      final bool marqueurEcrit = await prefs.setString(_keyResumeHebdoDate, todayKey);
+      if (!marqueurEcrit) {
+        _derniereErreurResumeHebdo =
+            'marqueur d\'envoi REFUSÉ ($_keyResumeHebdoDate) — bulle NON émise '
+            'pour ne pas la répéter à chaque démarrage';
+        debugPrint('[DataRefresh] ⚠️ $_derniereErreurResumeHebdo');
+        return;
+      }
+      _derniereErreurResumeHebdo = null;
+
       // Afficher la bulle résumé (type 'analyse' — bypassse le cooldown)
       IaBubbleOverlayState.afficher(message, type: 'analyse');
-
-      // Marquer comme envoyé ce lundi
-      await prefs.setString(_keyResumeHebdoDate, todayKey);
 
       if (kDebugMode) debugPrint('[DataRefresh] ★ Résumé hebdo lundi envoyé : $message');
     } catch (e) {

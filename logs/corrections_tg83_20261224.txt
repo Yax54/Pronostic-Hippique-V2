@@ -1,0 +1,47 @@
+AUDIT 24/12 — CORRECTION n°48 (resume hebdomadaire du lundi) — TG83
+
+RECLASSIFICATION (consigne du 24/12)
+  ANCIENNE : « sans consequence (au pire un rappel hebdo repete) ».
+  CONSIGNE : une notification hebdomadaire repetee est une ANOMALIE
+  FONCTIONNELLE si elle contrevent au contrat de notification.
+  CONTRAT LISIBLE DANS LE CODE : « UNE SEULE bulle par lundi » — garde
+  `if (dernierLundi == todayKey) return;` (data_refresh_service L423).
+  NOUVELLE CLASSIFICATION : DEFAUT CONFIRME.
+
+DEFECT MESURE (avant)
+  Ordre du code : IaBubbleOverlayState.afficher(...) PUIS
+  `await prefs.setString(_keyResumeHebdoDate, todayKey)` — booleen JETE.
+  `_verifierResumeHebdoLundi()` est appele a chaque
+  `DataRefreshService.init()` (donc a chaque demarrage) :
+  mesure [TG83-a AVANT] : bullesEmises=1 | marqueurSurDisque=false | erreur=null
+  => la bulle etait emise alors que le marqueur n'etait pas ecrit, puis
+     re-emise a chaque redemarrage du MEME lundi.
+
+CORRECTIF (aucun mecanisme nouveau)
+  1) ORDRE INVERSE : le marqueur est ecrit D'ABORD ; la bulle n'est emise QUE
+     si le stockage l'a confirme. Sur refus : AUCUNE emission, et le motif est
+     memorise dans `derniereErreurResumeHebdo` (getter public, diagnostic).
+  2) Horloge injectable `_horlogeResumeHebdo` (meme motif EXISTANT que
+     `_horlogeCloture`, defaut DateTime.now -> production inchangee) +
+     `verifierResumeHebdoPourTest()` pour mesurer le contrat sans attendre un
+     lundi reel.
+  3) Temoin de mesure : compteur `IaBubbleOverlayState.nbDemandesAffichage`
+     (compte la DEMANDE d'affichage, avant tout filtrage de cooldown) +
+     `reinitialiserCompteurAffichagePourTest()`. Aucun comportement modifie.
+
+CONTRE-EPREUVE
+  AVANT : [TG83-a] bullesEmises=1 | marqueurSurDisque=false | erreur=null  -> FAILED
+  APRES : [TG83-a] bullesEmises=0 | marqueurSurDisque=false |
+                  erreur=marqueur d'envoi REFUSE (data_refresh_resume_hebdo_date)
+          [TG83-b] bullesApres1=1 | bullesApres3=1 | marqueur=20261221
+  Temoin : test/mandat2312_tg83_resume_hebdo_refus_test.dart -> 2/2 PASS
+
+VALIDATION
+  flutter analyze lib/ .......... No issues found!
+  (piege corrige dans le temoin : `ia_rapports_v1` est une StringList, pas une
+   String — la premiere version du temoin ne fournissait aucun rapport et
+   n'exercait donc pas le chemin ; corrige avant mesure.)
+
+AUCUNE donnee metier, aucun poids, aucune formule, aucun seuil touche :
+seul l'anti-doublon d'une notification est ecrit.
+AUCUN PUSH, AUCUN BLOC 3.

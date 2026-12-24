@@ -19,6 +19,22 @@ class IaBubbleOverlay extends StatefulWidget {
 class IaBubbleOverlayState extends State<IaBubbleOverlay> {
   static IaBubbleOverlayState? _current;
 
+  /// ★ AUDIT 24/12 — CORRECTION n°48 : COMPTEUR DE DEMANDES D'AFFICHAGE.
+  ///
+  ///   Le contrat de la bulle « bilan hebdo » est « UNE SEULE par lundi ».
+  ///   Sans témoin, une ré-émission passait inaperçue : `afficher()` était une
+  ///   méthode statique sans retour ni trace. Ce compteur rend le contrat
+  ///   MESURABLE (il compte la DEMANDE, avant tout filtrage de cooldown : c'est
+  ///   exactement ce que `_verifierResumeHebdoLundi()` décide d'émettre).
+  ///   Aucun comportement n'est modifié.
+  static int _nbDemandesAffichage = 0;
+  static int get nbDemandesAffichage => _nbDemandesAffichage;
+
+  /// Remet le compteur à zéro (réservé aux tests).
+  static void reinitialiserCompteurAffichagePourTest() {
+    _nbDemandesAffichage = 0;
+  }
+
   OverlayEntry? _entry;
   String _message  = '';
   String _type     = 'info'; // 'info' | 'victoire' | 'defaite' | 'niveau'
@@ -38,6 +54,10 @@ class IaBubbleOverlayState extends State<IaBubbleOverlay> {
 
   /// Afficher un message depuis n'importe où
   static void afficher(String message, {String type = 'info'}) {
+    // ★ AUDIT 24/12 — n°48 : la DEMANDE est comptée ici, avant tout filtrage,
+    //   y compris quand aucun overlay n'est monté : c'est la décision d'émettre
+    //   qui porte le contrat « une bulle par lundi ».
+    _nbDemandesAffichage++;
     _current?._afficher(message, type: type);
   }
 
