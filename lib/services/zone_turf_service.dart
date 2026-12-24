@@ -2297,11 +2297,23 @@ class ZoneTurfService {
           joursRepos = nbJoursAbsence.toInt();
         } else {
           // Priorité 2 : dateDernierePerformance
+          //
+          // ★ AUDIT 24/12/2026 — MANDAT RÉSIDUEL, CONSTAT A16.
+          //   AVANT : `DateTime.now().difference(parsed).inDays.abs()`.
+          //   Deux défauts : (a) la date de référence était « maintenant » et
+          //   non la DATE DE LA COURSE analysée (`heureDt`) ; (b) `.abs()`
+          //   transformait une performance POSTÉRIEURE à la course en durée de
+          //   repos POSITIVE. Un cheval dont la dernière performance est
+          //   datée APRÈS la course étudiée ne doit pas produire de repos :
+          //   c'est une incohérence temporelle, pas un repos de N jours.
+          //   Désormais : différence SIGNÉE depuis `heureDt`, et une date
+          //   postérieure (jours < 0) est REFUSÉE (aucun repos fabriqué).
           final dateDernPerf = pm['dateDernierePerformance'] as String?;
           if (dateDernPerf != null && dateDernPerf.isNotEmpty) {
             try {
               final parsed = DateTime.parse(dateDernPerf);
-              joursRepos = DateTime.now().difference(parsed).inDays.abs();
+              final jours = heureDt.difference(parsed).inDays;
+              if (jours >= 0) joursRepos = jours;
             } catch (_) {}
           }
 
@@ -2343,8 +2355,11 @@ class ZoneTurfService {
                 }
               }
               if (plusRecente != null) {
-                final jours =
-                    DateTime.now().difference(plusRecente).inDays.abs();
+                // ★ AUDIT 24/12/2026 — CONSTAT A16 (même défaut que site 2) :
+                //   référence = `heureDt` (date de la course), différence
+                //   SIGNÉE, `.abs()` supprimé. Une performance postérieure à
+                //   la course donne `jours < 0` et est REFUSÉE.
+                final jours = heureDt.difference(plusRecente).inDays;
                 // Sanity check : entre 1 et 500 jours (évite les dates aberrantes)
                 if (jours >= 1 && jours <= 500) joursRepos = jours;
               }
@@ -2355,7 +2370,8 @@ class ZoneTurfService {
           //   N'écrase jamais une valeur déjà obtenue par une source amont.
           if (joursRepos == 0) {
             final histo = histos[(pm['numPmu'] ?? pm['numero'] ?? 0).toString()];
-            final jours = _joursReposDepuisHistorique(histo);
+            final jours = _joursReposDepuisHistorique(histo,
+                dateReference: heureDt);
             if (jours != null) joursRepos = jours;
           }
         }
@@ -4842,12 +4858,21 @@ class ZoneTurfService {
   ///    `ZtPartant.scoreRepos` traite comme « inconnu ⇒ neutre 50.0 »
   ///    (`if (joursRepos <= 0) return 50.0`). Aucun zéro arbitraire n'est
   ///    fabriqué pour représenter une donnée absente.
-  static int? _joursReposDepuisHistorique(_HistoCheval? histo) {
+  static int? _joursReposDepuisHistorique(
+    _HistoCheval? histo, {
+    DateTime? dateReference,
+  }) {
     final d = histo?.dateDerniereCourse;
     if (d == null) return null;
-    // Bornage de sécurité : une date aberrante (future, ou antérieure à
-    // l'ouverture du service) ne doit pas produire un repos négatif.
-    final jours = DateTime.now().difference(d).inDays;
+    // ★ AUDIT 24/12/2026 — CONSTAT A16 : la référence est la DATE DE LA COURSE
+    //   analysée (`dateReference`), et non `DateTime.now()`. Sans date de
+    //   référence fournie on retombe — par défaut — sur « maintenant »,
+    //   comportement historique conservé pour les appelants qui ne la portent
+    //   pas. Différence SIGNÉE : une course passée datée APRÈS la référence
+    //   donne `jours < 0` et est REFUSÉE (`null`), jamais convertie en repos
+    //   positif par `.abs()`.
+    final ref = dateReference ?? DateTime.now();
+    final jours = ref.difference(d).inDays;
     if (jours < 0 || jours > 2000) return null;
     return jours;
   }
