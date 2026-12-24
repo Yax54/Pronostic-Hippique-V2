@@ -119,11 +119,25 @@ import 'diagnostic_v6.dart';
 /// Trois états distincts, volontairement :
 ///  • [ecrite]            — toutes les opérations disque ont abouti ;
 ///  • [refuseeParReset]   — refusée par la barrière, AUCUNE écriture tentée ;
+///  • [refuseeParMagasin] — ★ TG73 : le MAGASIN a refusé (`setXxx` a rendu
+///                          `false`, sans lever) — AUCUNE écriture persistée ;
 ///  • [echec]             — exception réelle pendant l'action disque.
 ///
 /// Un simple `bool` confondrait « refusée » et « échouée », ce qui
 /// transformerait une erreur réelle de sauvegarde en refus silencieux.
-enum ResultatEcriture { ecrite, refuseeParReset, echec }
+/// ET un booléen non consommé confondrait « refusée par le magasin » et
+/// « écrite » : c'est exactement le défaut TG73.
+enum ResultatEcriture { ecrite, refuseeParReset, refuseeParMagasin, echec }
+
+/// ★ TG73 — marqueur interne : le MAGASIN a refusé l'écriture (`setXxx` a rendu
+/// `false`, sans lever). Distinct d'une exception réelle.
+class _EcritureRefuseeParMagasin implements Exception {
+  _EcritureRefuseeParMagasin(this.cle);
+  final String cle;
+  @override
+  String toString() =>
+      'écriture refusée par le magasin pour la clé « $cle »';
+}
 
 class IaMemoryService extends ChangeNotifier {
   /// Libellé lisible d'une acquisition, pour les messages destinés à l'utilisateur.
@@ -844,6 +858,12 @@ class IaMemoryService extends ChangeNotifier {
   /// Nombre d'écritures refusées par la barrière de reset (jamais des échecs).
   int _nbEcrituresRefuseesParReset = 0;
   int get nbEcrituresRefuseesParReset => _nbEcrituresRefuseesParReset;
+
+  // ★ TG73 — refus du MAGASIN (setXxx rend `false` sans lever). Distinct de
+  //   `nbEcrituresRefuseesParReset` : ici l'écriture a bien été TENTÉE et le
+  //   magasin l'a refusée.
+  int _nbRefuseesStockage = 0;
+  int get nbRefuseesStockage => _nbRefuseesStockage;
 
   IaPoidsAdaptatifs       get poids     => _poids;
   List<IaPronostic>       get pronostics => List.unmodifiable(_pronostics);
@@ -3836,8 +3856,44 @@ class IaMemoryService extends ChangeNotifier {
       if (kDebugMode) {
         debugPrint('IaMemoryService._ecrireProtege error: $e\n$st');
       }
+      // ★ TG73 — un refus du MAGASIN n'est pas une exception imprévue : il est
+      //   classé à part et n'est JAMAIS propagé, même quand `propager` est vrai.
+      //   Sinon un simple refus d'écriture ferait lever jusque dans l'écran
+      //   appelant (`home_screen.dart`, `best_bet_screen.dart`), alors que le
+      //   contrat historique de `propagerErreur` ne couvre que les ERREURS
+      //   réelles (B5c-C2). Le refus reste observable : compté
+      //   (`nbRefuseesStockage`) et mémorisé (`derniereErreurEcriture`).
+      if (e is _EcritureRefuseeParMagasin) {
+        return ResultatEcriture.refuseeParMagasin;
+      }
       if (propager) Error.throwWithStackTrace(e, st);
       return ResultatEcriture.echec;
+    }
+  }
+  /// ★ TG73 — écriture dont le booléen de retour DOIT être consommé.
+  ///
+  ///   MÊME FAMILLE QUE TG69/TG70/TG71/TG72 : les lambdas passées à
+  ///   [_ecrireProtege] rendaient `Future<void>` et jetaient le booléen de
+  ///   `prefs.setXxx` (ex. `_sauvegarderPremiumHistorique`,
+  ///   `return prefs.setString(...)` — le type `Future<bool>` est acceptable
+  ///   là où `Future<void>` est attendu : la valeur est donc perdue).
+  ///
+  ///   Ce helper fait la même écriture, mais LÈVE si le magasin refuse.
+  ///   L'exception est capturée par [_executerEcriture], qui la classe en
+  ///   `echec` et la rend observable dans `_derniereErreurEcriture`. Un refus
+  ///   devient donc VISIBLE au lieu d'être un succès silencieux.
+  ///
+  ///   ⚠️ Aucun changement de contrat métier : la valeur écrite et son format
+  ///   sont identiques ; seul le compte-rendu de l'écriture change.
+  Future<void> _ecrireOuLeve(SharedPreferences prefs, String cle, String valeur) async {
+    final bool ok = await prefs.setString(cle, valeur);
+    if (!ok) {
+      _nbRefuseesStockage++;
+      if (kDebugMode) {
+        debugPrint('[IaMemory] ⚠️ écriture REFUSÉE par le magasin : « $cle » '
+            '(refus n°$_nbRefuseesStockage)');
+      }
+      throw _EcritureRefuseeParMagasin(cle);
     }
   }
 
@@ -9453,10 +9509,10 @@ class IaMemoryService extends ChangeNotifier {
     //   est encadrée. Contenu de la clé et format STRICTEMENT inchangés.
     // ★ B5c-C2 : propagation historique rétablie — avant P2, l'exception de
     //   `prefs.setString` remontait à l'appelant.
-    await _ecrireProtege((prefs) => prefs.setString(
-          _premiumDuJourKey,
-          '$todayKey|${_premiumCourseKeys.join(',')}',
-        ), propagerErreur: true);
+    await _ecrireProtege(
+        (prefs) => _ecrireOuLeve(
+            prefs, _premiumDuJourKey, '$todayKey|${_premiumCourseKeys.join(',')}'),
+        propagerErreur: true);
   }
 
   // ★ v10.38 : Enregistrer les pronostics premium dans l'historique multi-jours
@@ -9574,7 +9630,7 @@ class IaMemoryService extends ChangeNotifier {
         'entries': _premiumHistorique.map((date, items) =>
             MapEntry(date, items.map((p) => p.toJson()).toList())),
       };
-      return prefs.setString(_premiumHistoriqueKey, jsonEncode(json));
+      return _ecrireOuLeve(prefs, _premiumHistoriqueKey, jsonEncode(json));
     }, propagerErreur: true);
   }
 

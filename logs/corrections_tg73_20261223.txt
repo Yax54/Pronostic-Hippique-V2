@@ -1,0 +1,81 @@
+═══════════════════════════════════════════════════════════════════════════
+ TG73 — IaMemoryService._ecrireProtege() : le booléen de setString est CONSOMMÉ
+ Date : 23/12/2026   Mandat : audit exhaustif des refus d'écriture (§3 familles)
+═══════════════════════════════════════════════════════════════════════════
+
+FAMILLE « écriture dont le booléen de retour est jeté »
+  TG69 PronosticResultatsRepository  ✓
+  TG70 IaBadgesService               ✓
+  TG71 IaUserPrefsService            ✓
+  TG72 QuasiGrosParisService         ✓
+  TG73 IaMemoryService               ✓ (ce lot)
+
+1. DÉFAUT — [MESURÉ]
+───────────────────────────────────────────────────────────────────────────
+  `_ecrireProtege(Future<void> Function(SharedPreferences))` accepte une
+  lambda qui rend `Future<bool>` : le booléen est accepté puis PERDU.
+  `_executerEcriture` rend `ResultatEcriture.ecrite` dès que la lambda ne
+  lève pas — or `setString` renvoie `false` SANS lever quand le magasin
+  refuse. Résultat : succès annoncé, rien sur le disque.
+
+  [MESURÉ] AVANT (sonde, store refuseur sur `ia_premium_historique_v1`) :
+      [PROBE-TG73] surDisque=false
+  et aucune trace du refus (ni compteur, ni erreur mémorisée).
+
+2. CORRECTIF (mécanisme commun — 12 sites de `_ecrireProtege`)
+───────────────────────────────────────────────────────────────────────────
+  a) `enum ResultatEcriture { ecrite, refuseeParReset, refuseeParMagasin,
+     echec }` : ajout de `refuseeParMagasin`, DISTINCT de `echec`
+     (refus du magasin ≠ exception réelle).
+  b) classe interne `_EcritureRefuseeParMagasin` (marqueur) qui rend
+     'écriture refusée par le magasin pour la clé « … »'.
+  c) compteur `_nbRefuseesStockage` + getter `nbRefuseesStockage` (distinct
+     de `nbEcrituresRefuseesParReset` : ici l'écriture a été TENTÉE et le
+     magasin l'a refusée).
+  d) helper `_ecrireOuLeve(prefs, clé, valeur)` : fait le `setString`,
+     LÈVE `_EcritureRefuseeParMagasin` si le booléen est `false`, après
+     incrément + log.
+  e) `_executerEcriture` : attrape `_EcritureRefuseeParMagasin` et rend
+     `ResultatEcriture.refuseeParMagasin` ; **jamais propagé**, même quand
+     `propagerErreur: true` (contrat B5c-C2 : la propagation couvre les
+     ERREURS réelles, pas un refus). Le refus reste observable via
+     `derniereErreurEcriture` + compteur.
+  f) sites migrés vers `_ecrireOuLeve` :
+         · `_sauvegarderPremiumHistorique()`   (ia_premium_historique_v1)
+         · `_sauvegarderPremiumDuJour()`       (ia_premium_du_jour_v1
+                                                'todayKey|courseKeys')
+     (les autres sites de `_ecrireProtege` gardent leur code : ils écrivent
+      via `setBool` de flags de migration ou gèrent déjà l'issue.)
+
+  ⚠️ AUCUNE règle métier, aucun format persistant, aucune formule, aucun
+     poids, aucun seuil touché. Aucune interface publique modifiée.
+
+3. CONTRE-ÉPREUVE (test/mandat2312_tg73_iamemory_refus_test.dart)
+───────────────────────────────────────────────────────────────────────────
+  [MESURÉ] APRÈS :
+      [TG73] surDisque=false | refusees=1 |
+             erreur=écriture refusée par le magasin pour la clé
+                    « ia_premium_historique_v1 »
+      1/1 PASS
+  assertions : clé absente ; refus COMPTÉ (≥1) ; refus MÉMORISÉ ;
+  clé absente après redémarrage simulé ; l'appel NE LÈVE PAS (pas de
+  propagation jusqu'à l'écran).
+
+4. VALIDATIONS
+───────────────────────────────────────────────────────────────────────────
+  [MESURÉ] flutter analyze lib/services/ia_memory_service.dart
+           test/mandat2312_tg73_iamemory_refus_test.dart → No issues found!
+  [MESURÉ] Non-régression (4 fichiers, 57 tests) :
+           v26_b5c_reset_ia_memory_test.dart
+           v15_e5_premium_conservation_test.dart
+           v36_a2_premium_date_reelle_test.dart
+           mandat2312_tg73_iamemory_refus_test.dart
+           → 57/57 PASS
+  [MESURÉ] 198 fichiers de test référencent IaMemoryService : la suite
+           complète sera lancée aux jalons cohérents (mandat §5).
+
+5. ÉTAT GIT (local, aucun push intermédiaire)
+───────────────────────────────────────────────────────────────────────────
+  f1a0e7d TG67 → 9245b4e TG68 → e5dc6e1 TG69 → 04c3c73 TG70 → fcc5272 TG71
+  → 9d0e4f6 TG72 → ce commit TG73
+═══════════════════════════════════════════════════════════════════════════
