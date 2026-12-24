@@ -1,0 +1,364 @@
+================================================================================
+INVENTAIRE EXHAUSTIF — SITES D'ÉCRITURE SharedPreferences (lib/, production)
+Date : 2026-12-23 — jeton c4038227412d
+================================================================================
+
+Sites recensés : 200
+  booléen consommé (if/assignation/return/argument/logique) : 11
+  booléen NON consommé (à classer)                         : 189
+
+--------------------------------------------------------------------------------
+lib/services/ia_memory_service.dart  (38 site(s))
+--------------------------------------------------------------------------------
+  L1212  [A-CLASSER] setBool        | (prefs) => prefs.setBool(_migrationSuiteIAClassiqueKey, true),
+  L3507  [A-CLASSER] setBool        | (p) => p.setBool('ia_precision_migrated_v3', true),
+  L3905  [A-CLASSER] setString      | await prefs.setString(
+  L3928  [A-CLASSER] setString      | await prefs.setString(_poidsKey, json.encode(_poids.toJson()));
+  L3958  [A-CLASSER] setString      | await prefs.setString(_compressionKey, b64);
+  L3959  [A-CLASSER] remove         | await prefs.remove(_pronosticsKey); // supprimer l'ancienne clé non compressée
+  L3961  [A-CLASSER] setStringList  | await prefs.setStringList(_pronosticsKey,
+  L3963  [A-CLASSER] remove         | await prefs.remove(_compressionKey);
+  L3970  [A-CLASSER] setStringList  | await prefs.setStringList(_journalKey,
+  L3973  [A-CLASSER] setStringList  | await prefs.setStringList(_rapportsKey,
+  L3976  [A-CLASSER] setStringList  | await prefs.setStringList(_bilansSemaineKey,
+  L3978  [A-CLASSER] setStringList  | await prefs.setStringList(_bilansMoisKey,
+  L4060  [A-CLASSER] setString      | ventilationEcrite = await prefs.setString(
+  L4106  [A-CLASSER] remove         | ? await prefs.remove(_statsTypesSourcesKey)
+  L4121  [A-CLASSER] setStringList  | await prefs.setStringList(_statsTypesKey, agregatAecrire);
+  L4158  [A-CLASSER] remove         | ? await prefs.remove(_statsTypesSourcesKey)
+  L4201  [A-CLASSER] setString      | await prefs.setString(_precisionIAKey, json.encode(
+  L4230  [A-CLASSER] setString      | await prefs.setString(
+  L4245  [A-CLASSER] setString      | await prefs.setString(_seuilsKey, json.encode(_seuils.toJson()));
+  L4266  [A-CLASSER] setString      | await prefs.setString(
+  L4275  [A-CLASSER] setString      | await prefs.setString(_statsLabelsKey, json.encode(
+  L5647  [A-CLASSER] setBool        | await prefs.setBool(_marqueurArchiveV6Key, true);
+  L5897  [A-CLASSER] setString      | final ok = await prefs.setString(_thetaV6Key, texte);
+  L5907  [A-CLASSER] remove         | final retour = avant == null ? await prefs.remove(_thetaV6Key)
+  L5908  [A-CLASSER] setString      | : await prefs.setString(_thetaV6Key, avant);
+  L5921  [A-CLASSER] setString      | if (!await prefs.setString(_derniereReestimationV6Key, date)) {
+  L8148  [A-CLASSER] setStringList  | final bool ecrit = await p.setStringList(_statsTypesKey, agregatRepare);
+  L8172  [A-CLASSER] remove         | final bool retire = await p.remove(_statsTypesKey);
+  L9399  [A-CLASSER] remove         | valeur == null ? prefs.remove(cle) : prefs.setString(cle, valeur);
+  L9399  [A-CLASSER] setString      | valeur == null ? prefs.remove(cle) : prefs.setString(cle, valeur);
+  L9456  [A-CLASSER] setString      | await _ecrireProtege((prefs) => prefs.setString(
+  L9577  [CONSOMME ] setString      | return prefs.setString(_premiumHistoriqueKey, jsonEncode(json));
+  L9915  [A-CLASSER] setString      | await prefs.setString(_premiumHistoriqueKey, jsonEncode(decoded));
+  L9919  [A-CLASSER] setString      | await prefs.setString(_premiumHistoriqueKey, jsonEncode(decoded));
+  L9929  [A-CLASSER] remove         | await prefs.remove(_premiumDuJourKey);
+  L9980  [A-CLASSER] remove         | await prefs.remove(_premiumHistoriqueKey);
+  L9981  [A-CLASSER] remove         | await prefs.remove(_premiumDuJourKey);
+  L10110 [A-CLASSER] setString      | (prefs) => prefs.setString(premiumWidgetsSelectionKey, jsonEncode(root)),
+
+--------------------------------------------------------------------------------
+lib/services/backup_service.dart  (25 site(s))
+--------------------------------------------------------------------------------
+  L1334  [A-CLASSER] setStringList  | ecrite = await prefs.setStringList(key, list);
+  L1336  [A-CLASSER] setString      | ecrite = await prefs.setString(key, val as String);
+  L1339  [A-CLASSER] setInt         | ecrite = await prefs.setInt(key, (val as num).toInt());
+  L1341  [A-CLASSER] setDouble      | ecrite = await prefs.setDouble(key, (val as num).toDouble());
+  L1343  [A-CLASSER] setBool        | ecrite = await prefs.setBool(key, val as bool);
+  L1346  [A-CLASSER] setString      | ecrite = await prefs.setString(key, val.toString());
+  L1361  [A-CLASSER] setStringList  | if (await prefs.setStringList(key, list)) {
+  L1370  [A-CLASSER] setString      | if (await prefs.setString(key, raw)) {
+  L1379  [A-CLASSER] setInt         | if (await prefs.setInt(key, raw)) {
+  L1388  [A-CLASSER] setDouble      | if (await prefs.setDouble(key, raw)) {
+  L1397  [A-CLASSER] setBool        | if (await prefs.setBool(key, raw)) {
+  L1505  [A-CLASSER] remove         | await prefs.remove('ia_pronostics_v2');
+  L1512  [A-CLASSER] remove         | await prefs.remove('ia_pronostics_v2_gz');
+  L1560  [A-CLASSER] remove         | await prefs.remove(autre);
+  L3158  [A-CLASSER] remove         | await prefs.remove('ia_narrative_memory_v1');
+  L3179  [A-CLASSER] remove         | await prefs.remove('ia_narrative_daily_cache_v1');
+  L3312  [A-CLASSER] setString      | await prefs.setString('profil_gmail', gmail.trim().toLowerCase());
+  L3317  [A-CLASSER] remove         | await prefs.remove('profil_gmail');
+  L3652  [A-CLASSER] remove         | await prefs.remove(key);
+  L3958  [A-CLASSER] setString      | //  serait trop tardif : une écriture suspendue dans `prefs.setString()`
+  L4030  [A-CLASSER] remove         | final ok = await prefs.remove(key);
+  L4048  [A-CLASSER] remove         | //  `prefs.remove(key)`, qui ajoute lui-même ce préfixe. Le filtre
+  L4071  [A-CLASSER] remove         | final ok = await prefs.remove(key);
+  L4356  [A-CLASSER] remove         | await prefs.remove(key);
+  L4370  [A-CLASSER] remove         | await prefs.remove(key);
+
+--------------------------------------------------------------------------------
+lib/services/alert_service.dart  (15 site(s))
+--------------------------------------------------------------------------------
+  L1265  [A-CLASSER] setString      | await p.setString(_favoritesKey, json.encode(list));
+  L1458  [A-CLASSER] setString      | await prefs.setString(_configKey, json.encode(_config.toJson()));
+  L1460  [A-CLASSER] setStringList  | final alertsEcrit = await prefs.setStringList(_alertsKey, alertsToSave);
+  L1462  [A-CLASSER] setStringList  | final trackedEcrit = await prefs.setStringList(_trackedKey, trackedToSave);
+  L1465  [A-CLASSER] setStringList  | final sentEcrit = await prefs.setStringList(_sentIdsKey, sentToSave);
+  L1469  [A-CLASSER] setStringList  | await prefs.setStringList(_resultatsKey, resultatsToSave);
+  L2448  [A-CLASSER] setString      | await prefs.setString(kCleLogiqueFileNotifs, jsonEncode(pending));
+  L2737  [A-CLASSER] setString      | await prefs.setString(_favoritesKey, json.encode(trimmed));
+  L2793  [A-CLASSER] setString      | await prefs.setString(_favoritesKey, json.encode(list));
+  L2808  [A-CLASSER] setString      | await prefs.setString(_favoritesKey, json.encode(list));
+  L3350  [A-CLASSER] setStringList  | await prefs.setStringList(_conseilIANotifiesKey, _conseilIANotifies.toList());
+  L3369  [A-CLASSER] setString      | await prefs.setString('${_conseilIANotifiesKey}_date', todayKey);
+  L3370  [A-CLASSER] setStringList  | await prefs.setStringList(_conseilIANotifiesKey, _conseilIANotifies.toList());
+  L3398  [A-CLASSER] setString      | await prefs.setString(_conseilIAResumeDateKey, todayKey);
+  L5386  [A-CLASSER] remove         | /// ⚠️ [supprimerLesCles] ne doit contenir que des `prefs.remove()` : toute
+
+--------------------------------------------------------------------------------
+lib/widgets/ia/ia_tab_backtesting.dart  (13 site(s))
+--------------------------------------------------------------------------------
+  L113   [A-CLASSER] setDouble      | await prefs.setDouble('bt_mise', _btMise);
+  L114   [A-CLASSER] setInt         | await prefs.setInt('bt_jours', _btJours);
+  L115   [A-CLASSER] setString      | await prefs.setString('bt_type', _btType);
+  L116   [A-CLASSER] setDouble      | await prefs.setDouble('bt_confiance_min', _btConfianceMin);
+  L118   [A-CLASSER] setString      | await prefs.setString('bt_discipline', _btDiscipline!);
+  L120   [A-CLASSER] remove         | await prefs.remove('bt_discipline');
+  L123   [A-CLASSER] setString      | await prefs.setString('bt_hippodrome', _btHippodrome!);
+  L125   [A-CLASSER] remove         | await prefs.remove('bt_hippodrome');
+  L1995  [A-CLASSER] setStringList  | await prefs.setStringList(
+  L1997  [A-CLASSER] setStringList  | await prefs.setStringList('conseils_filtres_hippodromes',
+  L1999  [A-CLASSER] setStringList  | await prefs.setStringList('conseils_filtres_disciplines',
+  L2001  [A-CLASSER] setInt         | await prefs.setInt(
+  L2004  [A-CLASSER] setBool        | await prefs.setBool('conseils_inject_pending', true);
+
+--------------------------------------------------------------------------------
+lib/screens/conseils_screen.dart  (7 site(s))
+--------------------------------------------------------------------------------
+  L128   [A-CLASSER] setBool        | await prefs.setBool('conseils_inject_pending', false);
+  L179   [A-CLASSER] setStringList  | await prefs.setStringList(_kTypesParis,   _selectedTypesParis.toList());
+  L180   [A-CLASSER] setStringList  | await prefs.setStringList(_kHippodromes,  _selectedHippodromes.toList());
+  L181   [A-CLASSER] setStringList  | await prefs.setStringList(_kDisciplines,  _selectedDisciplines.toList());
+  L182   [A-CLASSER] setInt         | await prefs.setInt(_kConfianceMin,        _confianceMin);
+  L183   [A-CLASSER] setString      | await prefs.setString(_kTriMode,          _triMode);
+  L184   [A-CLASSER] setBool        | await prefs.setBool(_kFiltresActifs,      _filtresActifs); // ★ v9.93
+
+--------------------------------------------------------------------------------
+lib/screens/roi_value_screen.dart  (7 site(s))
+--------------------------------------------------------------------------------
+  L152   [A-CLASSER] setString      | await prefs.setString(_kFiltreDiscipline, f.discipline);
+  L153   [A-CLASSER] setString      | await prefs.setString(_kFiltrePeriode,    f.periode);
+  L154   [A-CLASSER] setString      | await prefs.setString(_kFiltreTypePari,   f.typePari);
+  L156   [A-CLASSER] setString      | await prefs.setString(
+  L159   [A-CLASSER] remove         | await prefs.remove(_kFiltreDebutPerso);
+  L162   [A-CLASSER] setString      | await prefs.setString(_kFiltreFinPerso, f.finPerso!.toIso8601String());
+  L164   [A-CLASSER] remove         | await prefs.remove(_kFiltreFinPerso);
+
+--------------------------------------------------------------------------------
+lib/services/data_refresh_service.dart  (7 site(s))
+--------------------------------------------------------------------------------
+  L448   [A-CLASSER] setString      | await prefs.setString(_keyResumeHebdoDate, todayKey);
+  L527   [A-CLASSER] setInt         | final okTs = await prefs.setInt(
+  L534   [A-CLASSER] remove         | await prefs.remove('${cle}_ts');
+  L551   [A-CLASSER] setString      | final okJson = await prefs.setString(
+  L557   [A-CLASSER] remove         | await prefs.remove('${cle}_ts');
+  L583   [A-CLASSER] remove         | await prefs.remove(key);
+  L584   [A-CLASSER] remove         | await prefs.remove('${key}_ts');
+
+--------------------------------------------------------------------------------
+lib/services/elo_service.dart  (7 site(s))
+--------------------------------------------------------------------------------
+  L1794  [CONSOMME ] setString      | final Future<bool> future = prefs.setString(kCleRegistreElo, brut);
+  L2630  [A-CLASSER] remove         | await prefs.remove(_prefsKeyOld);
+  L2718  [A-CLASSER] setBool        | await prefs.setBool('elo_orphelins_purges_v1', true);
+  L2993  [A-CLASSER] setString      | await prefs.setString(_prefsKey, jsonEncode(data));
+  L3017  [A-CLASSER] setInt         | final bool okTs = await prefs.setInt(
+  L4118  [CONSOMME ] setString      | final Future<bool> future = prefs.setString(kCleRegistreElo, brut);
+  L4220  [CONSOMME ] setString      | final Future<bool> future = prefs.setString(kCleRegistreElo, registreBrut);
+
+--------------------------------------------------------------------------------
+lib/data/connaissances/_sauvegarde/transaction_globale.dart  (6 site(s))
+--------------------------------------------------------------------------------
+  L140   [CONSOMME ] setStringList  | return prefs.setStringList(
+  L145   [CONSOMME ] setString      | return prefs.setString(cle, valeur.valeur as String);
+  L147   [CONSOMME ] setInt         | return prefs.setInt(cle, (valeur.valeur as num).toInt());
+  L149   [CONSOMME ] setDouble      | return prefs.setDouble(cle, (valeur.valeur as num).toDouble());
+  L151   [CONSOMME ] setBool        | return prefs.setBool(cle, valeur.valeur as bool);
+  L684   [A-CLASSER] remove         | final bool retiree = await prefs.remove(cle);
+
+--------------------------------------------------------------------------------
+lib/services/ia_narrative_memory_service.dart  (6 site(s))
+--------------------------------------------------------------------------------
+  L111   [A-CLASSER] setString      | await prefs.setString(_key, jsonEncode(next.toJson()));
+  L141   [A-CLASSER] setString      | await prefs.setString(_key, jsonEncode(next.toJson()));
+  L154   [A-CLASSER] remove         | await prefs.remove(_key);
+  L196   [A-CLASSER] remove         | await prefs.remove(iaNarrativeDailyCacheKey);
+  L214   [A-CLASSER] setString      | await prefs.setString(
+  L250   [A-CLASSER] remove         | await prefs.remove(iaNarrativeDailyCacheKey);
+
+--------------------------------------------------------------------------------
+lib/services/quasi_gros_paris_service.dart  (6 site(s))
+--------------------------------------------------------------------------------
+  L255   [A-CLASSER] setString      | await prefs.setString(storageKey, json.encode(map));
+  L260   [A-CLASSER] setString      | await prefs.setString(storageKeyGagnants, json.encode(mapG));
+  L372   [A-CLASSER] setBool        | await prefs.setBool(migrationFlagKey, true);
+  L391   [A-CLASSER] setBool        | await prefs.setBool(migrationFlagKey, true);
+  L445   [A-CLASSER] setBool        | await prefs.setBool(migrationStatsFlagKey, true);
+  L496   [A-CLASSER] setBool        | await prefs.setBool(migrationTypesDerivesKey, true);
+
+--------------------------------------------------------------------------------
+lib/screens/ia_performance_screen.dart  (5 site(s))
+--------------------------------------------------------------------------------
+  L193   [A-CLASSER] setBool        | await prefs.setBool(todayKey, true);
+  L244   [A-CLASSER] setString      | await prefs.setString(_kFiltreActif, _filtrePeriode ?? '60j');
+  L248   [A-CLASSER] setString      | await prefs.setString(_kFiltreDebut, _filtreDebut!.toIso8601String());
+  L251   [A-CLASSER] setString      | await prefs.setString(_kFiltreFin, _filtreFin!.toIso8601String());
+  L637   [A-CLASSER] setString      | await prefs.setString('ia_derniere_analyse_heure_v1', dt.toIso8601String());
+
+--------------------------------------------------------------------------------
+lib/services/arrivee_officielle_service.dart  (5 site(s))
+--------------------------------------------------------------------------------
+  L1148  [A-CLASSER] remove         | final ok = await prefs.remove(kArriveePendingKey);
+  L1157  [A-CLASSER] setString      | final ok = await prefs.setString(kArriveePendingKey, b64);
+  L1354  [A-CLASSER] setString      | final ok = await prefs.setString(cle, b64);
+  L1900  [A-CLASSER] remove         | if (await prefs.remove(cle)) effacees++;
+  L1909  [A-CLASSER] remove         | if (await prefs.remove(kArriveePendingKey)) effacees++;
+
+--------------------------------------------------------------------------------
+lib/services/ia_archive_service.dart  (5 site(s))
+--------------------------------------------------------------------------------
+  L391   [A-CLASSER] remove         | await prefs.remove(k);
+  L631   [A-CLASSER] remove         | if (k.startsWith(_kShardPrefix)) await prefs.remove(k);
+  L874   [A-CLASSER] setString      | await prefs.setString(_kCorrespondanceEmpreintesKey, json.encode(charge));
+  L1170  [A-CLASSER] setString      | final ok = await prefs.setString('$_kShardPrefix$mois', b64);
+  L1534  [A-CLASSER] setString      | await prefs.setString(
+
+--------------------------------------------------------------------------------
+lib/services/ia_personality_service.dart  (5 site(s))
+--------------------------------------------------------------------------------
+  L389   [A-CLASSER] setString      | await prefs.setString(_keyDateInstall, maintenant.toIso8601String());
+  L454   [A-CLASSER] setString      | await prefs.setString(_keyPrenom, _prenom);
+  L462   [A-CLASSER] setString      | await prefs.setString(_keyAvatarId, _avatarId);
+  L470   [A-CLASSER] setBool        | await prefs.setBool(_keyBulleActive, active);
+  L484   [A-CLASSER] setString      | await prefs.setString(_keyDerniereBuille, _derniereBulle!.toIso8601String());
+
+--------------------------------------------------------------------------------
+lib/services/resultat_officiel_repository.dart  (5 site(s))
+--------------------------------------------------------------------------------
+  L1028  [CONSOMME ] remove         | return prefs.remove(kResultatOfficielPendingKey);
+  L1053  [CONSOMME ] setString      | return prefs.setString(kResultatOfficielPendingKey, sb.toString());
+  L1512  [A-CLASSER] setString      | final ok = await prefs.setString(cleStockageMois(mois), sb.toString());
+  L1748  [A-CLASSER] remove         | await prefs.remove(cle);
+  L1751  [A-CLASSER] remove         | await prefs.remove(kResultatOfficielPendingKey);
+
+--------------------------------------------------------------------------------
+lib/widgets/profile/profile_profil_tab.dart  (5 site(s))
+--------------------------------------------------------------------------------
+  L103   [A-CLASSER] setString      | await prefs.setString(_keyNom, nom);
+  L109   [A-CLASSER] setString      | await prefs.setString(_keyPhotoPath, path);
+  L888   [A-CLASSER] remove         | await prefs.remove(_keyPhotoPath);
+  L1246  [A-CLASSER] remove         | await prefs.remove(keyHistorique);
+  L1247  [A-CLASSER] remove         | await prefs.remove(keyDuJour);
+
+--------------------------------------------------------------------------------
+lib/services/cote_tracker_service.dart  (3 site(s))
+--------------------------------------------------------------------------------
+  L189   [A-CLASSER] remove         | ///   • aucun `prefs.remove()` — c'est le rôle de `reinitialiserComplet()` ;
+  L326   [A-CLASSER] setString      | await prefs.setString(_prefsKeyMouvements, jsonEncode(data));
+  L641   [A-CLASSER] setString      | await prefs.setString('cote_mouvements_live_v1', json.encode(tous));
+
+--------------------------------------------------------------------------------
+lib/services/recalibration_dynamique_store.dart  (3 site(s))
+--------------------------------------------------------------------------------
+  L319   [A-CLASSER] setString      | final bool ok = await _prefs.setString(
+  L346   [A-CLASSER] remove         | return await _prefs.remove(kClePrefsCalibration);
+  L420   [A-CLASSER] setStringList  | await _prefs.setStringList(kClePrefsCalibrationJournal, courant);
+
+--------------------------------------------------------------------------------
+lib/services/simulation_candidate_service.dart  (3 site(s))
+--------------------------------------------------------------------------------
+  L44    [A-CLASSER] setStringList  | await prefs.setStringList(
+  L56    [A-CLASSER] setStringList  | await prefs.setStringList(
+  L64    [A-CLASSER] remove         | await prefs.remove(_key);
+
+--------------------------------------------------------------------------------
+lib/services/surveillance_elo_service.dart  (3 site(s))
+--------------------------------------------------------------------------------
+  L199   [A-CLASSER] setString      | ///   `prefs.setString(...)`, sans participation au registre d'écritures
+  L242   [A-CLASSER] setString      | return await prefs.setString(
+  L481   [A-CLASSER] remove         | return await prefs.remove(kCleLogique);
+
+--------------------------------------------------------------------------------
+lib/services/gains_tardifs_notifies_store.dart  (2 site(s))
+--------------------------------------------------------------------------------
+  L122   [A-CLASSER] setString      | final ok = await _prefs.setString(clePrefs, jsonEncode(encode));
+  L141   [A-CLASSER] setString      | await _prefs.setString(clePrefs, jsonEncode(<String, dynamic>{...tout}));
+
+--------------------------------------------------------------------------------
+lib/services/ia_audit_cache_service.dart  (2 site(s))
+--------------------------------------------------------------------------------
+  L176   [A-CLASSER] setString      | await prefs.setString(_key, jsonEncode(data));
+  L185   [A-CLASSER] remove         | await prefs.remove(_key);
+
+--------------------------------------------------------------------------------
+lib/utils/conservation_divergences.dart  (2 site(s))
+--------------------------------------------------------------------------------
+  L234   [A-CLASSER] setString      | final ok = await prefs.setString(cleStockage, sb.toString());
+  L277   [A-CLASSER] remove         | if (prefs.getKeys().contains(cleStockage)) await prefs.remove(cleStockage);
+
+--------------------------------------------------------------------------------
+lib/providers/pmu_provider.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L942   [A-CLASSER] setStringList  | return await prefs.setStringList(_prefsKey, raw);
+
+--------------------------------------------------------------------------------
+lib/screens/fiche_cheval_screen.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L74    [A-CLASSER] setStringList  | await prefs.setStringList('chevaux_suivis_v1', suivis.toList());
+
+--------------------------------------------------------------------------------
+lib/screens/mes_paris_screen.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L543   [A-CLASSER] setString      | await prefs.setString(_prefsKey, json.encode(list));
+
+--------------------------------------------------------------------------------
+lib/screens/simulation_screen.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L184   [A-CLASSER] setString      | await prefs.setString(_kEtatLabo, json.encode(etat));
+
+--------------------------------------------------------------------------------
+lib/services/declenchement_recalibration_production.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L663   [A-CLASSER] setString      | await prefs.setString(
+
+--------------------------------------------------------------------------------
+lib/services/depot_journal_regularisations.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L145   [A-CLASSER] setStringList  | final ecrit = await prefs.setStringList(kCleJournalRegularisations, lignes);
+
+--------------------------------------------------------------------------------
+lib/services/detection_gains_tardifs.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L336   [A-CLASSER] setString      | return await _prefs.setString(clePrefs, jsonEncode(encode));
+
+--------------------------------------------------------------------------------
+lib/services/ia_badges_service.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L301   [A-CLASSER] setString      | await sp.setString(_key, jsonEncode(map));
+
+--------------------------------------------------------------------------------
+lib/services/ia_user_prefs_service.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L176   [A-CLASSER] setString      | await sp.setString(_key, jsonEncode(_prefs.toJson()));
+
+--------------------------------------------------------------------------------
+lib/services/identification_installation.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L420   [A-CLASSER] setBool        | aPose = await prefs.setBool(kCleMarqueurInstallation, true);
+
+--------------------------------------------------------------------------------
+lib/services/pronostic_resultats_repository.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L87    [A-CLASSER] setString      | await prefs.setString(storageKey, encoded);
+
+--------------------------------------------------------------------------------
+lib/widgets/favori_button.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L111   [A-CLASSER] setString      | await prefs.setString(_prefsKey, json.encode(list));
+
+--------------------------------------------------------------------------------
+lib/widgets/ia/ia_calendrier_tab.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L248   [A-CLASSER] setString      | await prefs.setString(
+
+--------------------------------------------------------------------------------
+lib/widgets/paris/alert_settings_widgets.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L1196  [A-CLASSER] setString      | await prefs.setString(_kCle, jsonEncode({
+
+--------------------------------------------------------------------------------
+lib/widgets/profile/profile_progression_tab.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L80    [A-CLASSER] setDouble      | await prefs.setDouble(_keyCapital, val);

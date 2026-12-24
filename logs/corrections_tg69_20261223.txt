@@ -1,0 +1,136 @@
+================================================================================
+PROCÈS-VERBAL — DÉFAUT TG69 : `PronosticResultatsRepository._sauvegarder()`
+JETAIT LE BOOLÉEN — PERTE SILENCIEUSE D'UN RÉSULTAT REFUSÉ
+Date : 2026-12-23
+Jeton d'intervention : c4038227412d
+Audit exhaustif — PRIORITÉ 1 (intégrité financière / résultats)
+================================================================================
+
+0. CLARIFICATION PRÉALABLE — L'« ERREUR DE COMPILATION » N'EXISTAIT PAS
+--------------------------------------------------------------------------------
+  Le message « loading ... [E] » observé au tour précédent venait d'un CHEMIN
+  DE FICHIER ERRONÉ dans ma commande de test
+  (`test/services/e4_b4_arb40_interface_continuite_test.dart` au lieu de
+  `test/data/connaissances/e4_b4_arb40_interface_continuite_test.dart`).
+
+  MESURÉ :
+    flutter analyze test/data/connaissances/e4_b4_arb40_interface_continuite_test.dart
+        -> No issues found!
+    Suite (10 fichiers, 111 tests) -> 00:11 +111: All tests passed!
+    flutter analyze (global) -> 0 erreur
+
+  => AUCUNE incompatibilité réelle. Aucun test modifié. Le changement de
+     signature n'avait aucun effet de bord.
+
+  Seul avertissement global corrigé : import inutilisé dans
+  test/mandat2312_serialisation_interzones_test.dart (mon propre fichier).
+
+1. DÉFAUT MESURÉ (AVANT CORRECTION)
+--------------------------------------------------------------------------------
+Témoin : test/mandat2312_tg69_repo_resultats_refus_test.dart
+
+  Store en mémoire `_StoreRefuse` rendant `false` (sans lever) pour la clé du
+  repository. Un résultat est ajouté ; le magasin refuse ; on simule un
+  redémarrage (mémoire vidée + `SharedPreferences.resetStatic()` + `charger()`).
+
+  Mesure AVANT :
+    [TG69] enRam=true | surDisque=false | tous=1
+    [TG69] après redémarrage simulé : tous=0
+  → Le résultat était annoncé PRÉSENT (RAM), ABSENT du disque, et disparaissait
+    au redémarrage SANS AUCUN SIGNALEMENT. Perte silencieuse.
+
+2. CAUSE RACINE — DÉMONTRÉE
+--------------------------------------------------------------------------------
+lib/services/pronostic_resultats_repository.dart
+
+    Future<void> _sauvegarder() async {
+      ...
+      await prefs.setString(storageKey, encoded);   // ← booléen JETÉ
+    }
+
+  `ajouterOuRemplacer()` mute la RAM puis appelle `_sauvegarder()` sans pouvoir
+  savoir si l'écriture a été acceptée : la méthode rendait `void`.
+
+  NOTE : ARB-34 couvre le refus **par la coordination** (restauration en cours,
+  test K1) mais PAS le refus **du magasin** (`setString` → `false`).
+  Ce sont deux mécanismes distincts ; TG69 est le second.
+
+3. CORRECTION APPLIQUÉE
+--------------------------------------------------------------------------------
+lib/services/pronostic_resultats_repository.dart
+
+  a) `_sauvegarder()` rend `Future<bool>` :
+       final bool ok = await prefs.setString(storageKey, encoded);
+       if (!ok) { _nbRefuseesStockage++; debugPrint(...); }
+       return ok;
+     et l'exception rend `false` (jamais un succès silencieux), en mémorisant
+     `_derniereErreurEcriture`.
+
+  b) Deux observables ajoutés (patron `EtatPersistanceElo` d'`EloService`) :
+       int get nbRefuseesStockage
+       Object? get derniereErreurEcriture
+
+  c) `ajouterOuRemplacer()` : instantané RAM `avant` AVANT la mutation, puis
+     `final bool ecrite = await _sauvegarder();`
+     si `!ecrite` → RAM remise à `avant` (état du disque) et retour.
+     => RAM = disque ; aucune donnée fantôme ; le refus est COMPTÉ et OBSERVABLE.
+
+  d) `_executerRestaurationDepuisBackup()` : le retour est consommé et journalisé
+     (`(⚠️ ÉCRITURE REFUSÉE)`), sans changer son comportement.
+
+  ⚠️ INTERFACES : `_sauvegarder()` est PRIVÉE, 2 appelants internes, tous deux
+     adaptés. Aucune interface publique modifiée. Aucun test modifié.
+     Vérifié par `flutter analyze` global (0 erreur).
+
+4. TÉMOIN APRÈS CORRECTION
+--------------------------------------------------------------------------------
+    [PronosticRepo] ⚠️ Sauvegarde REFUSÉE par le stockage sur
+        `pronostic_resultats_repository_v2` — persistance NON CONFIRMÉE
+    [PronosticRepo] ⛔ écriture REFUSÉE — RAM remise à l'état du disque
+        (0 résultat(s)) : R1C1_01012026 Simple NON ajouté
+    [TG69] tous=0 | nbRefuseesStockage=1 | surDisque=false
+    00:03 +1: All tests passed!
+
+  Le témoin asserte 5 points :
+    1. RAM vide après refus (aucun résultat fantôme) ;
+    2. `nbRefuseesStockage == 1` (le refus est compté) ;
+    3. la clé n'est PAS sur le disque ;
+    4. après redémarrage simulé, la relecture confirme 0 (RAM = disque) ;
+    5. après levée du refus, l'ajout redevient possible et PERSISTE (1).
+
+5. NON-RÉGRESSION — FAMILLE « REPOSITORY RÉSULTATS / QGP »
+--------------------------------------------------------------------------------
+  test/services/e4_b4_arb34_producteurs_test.dart
+  test/services/e4_b4_s4_repository_source_test.dart
+  test/services/e4_b4_arb31_qgp_repo_test.dart
+  test/v20_b5c_reset_repository_test.dart
+  test/v35_b5c_rdr03_resultats_test.dart
+  test/v48_a2_priorite_autorite_test.dart
+  test/v39_a42_resultat_archive_test.dart
+  test/data/connaissances/e4_b4_arb40_interface_continuite_test.dart
+  test/services/e4_b4_arb40_controle_valeurs_persistance_test.dart
+  test/services/e4_b4_arb40_jeton_portee_test.dart
+  → 00:11 +111: All tests passed!
+
+  IZ (sérialisation inter-zones, correctif §4.1) : 4/4 PASS après retrait de
+  l'import inutilisé.
+
+6. INVARIANTS VÉRIFIÉS
+--------------------------------------------------------------------------------
+  - Aucune formule de production modifiée (19 critères, poids Σ=1,26→1,00,
+    V6, TOP3 Learning, 7 seuils D4, cascade de décision, chantier 56,
+    18 coefficients externes, kPurgeE1CActivee=false, _maxPronostics=600,
+    _maxPronosticsAge=90, ELO, moteurs financiers PMU, notifications + dedup
+    + R21, échéances T0/T−10, compatibilité sauvegardes, formules de gain,
+    plancher 2 000, archives T0, liste R-13.1).
+  - Aucun test affaibli, ignoré ni retiré.
+  - lib/screens/mes_paris_screen.dart / paris_detail_screen.dart NON MODIFIÉS.
+  - analyseJourneeComplete() NON MODIFIÉE.
+  - Fichiers READ-ONLY intacts.
+
+7. STATUT
+--------------------------------------------------------------------------------
+  TG69 : CORRIGÉ ET DÉMONTRÉ.
+  Commit LOCAL uniquement — AUCUN PUSH INTERMÉDIAIRE. Aucun BLOC 3.
+
+================================================================================

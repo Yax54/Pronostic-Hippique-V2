@@ -79,16 +79,48 @@ class PronosticResultatsRepository {
     }
   }
 
-  Future<void> _sauvegarder() async {
+  /// ★★ MANDAT 23/12 (audit exhaustif, priorité 1) — TG69.
+  ///
+  /// DÉFAUT MESURÉ : `await prefs.setString(storageKey, encoded);` jetait le
+  /// booléen rendu par le magasin (`false` = refus, SANS exception) et
+  /// `_sauvegarder()` rendait `void`. Conséquence mesurée (témoin TG69) :
+  ///     [TG69] enRam=true | surDisque=false | tous=1
+  ///     [TG69] après redémarrage simulé : tous=0
+  /// Le résultat était annoncé présent, absent du disque, et disparaissait au
+  /// redémarrage SANS aucun signalement — perte silencieuse.
+  ///
+  /// CORRECTION : le booléen est CONSULTÉ et RENDU. L'appelant décide (ici :
+  /// remise de la RAM à l'état d'avant la mutation, qui est celui du disque,
+  /// et incrément d'un compteur observable). Même patron que
+  /// `EloService._executerSauvegarde` (`EtatPersistanceElo`).
+  Future<bool> _sauvegarder() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final encoded = json.encode(
           _items.map((e) => e.toJson()).toList());
-      await prefs.setString(storageKey, encoded);
+      final bool ok = await prefs.setString(storageKey, encoded);
+      if (!ok) {
+        _nbRefuseesStockage++;
+        if (kDebugMode) {
+          debugPrint('[PronosticRepo] ⚠️ Sauvegarde REFUSÉE par le stockage '
+              'sur `$storageKey` — persistance NON CONFIRMÉE');
+        }
+      }
+      return ok;
     } catch (e) {
+      _derniereErreurEcriture = e;
       if (kDebugMode) debugPrint('[PronosticRepo] Erreur sauvegarde: $e');
+      return false;
     }
   }
+
+  /// Nombre de refus d'écriture du magasin (retour `false` ou exception)
+  /// constatés sur `_sauvegarder()`. Observable, jamais silencieux.
+  int _nbRefuseesStockage = 0;
+  int get nbRefuseesStockage => _nbRefuseesStockage;
+
+  Object? _derniereErreurEcriture;
+  Object? get derniereErreurEcriture => _derniereErreurEcriture;
 
   // ══════════════════════════════════════════════════════════════════════
   //  ajouterOuRemplacer — idempotent, clé courseKey+typePari+source
@@ -125,6 +157,13 @@ class PronosticResultatsRepository {
       action: () async {
         await charger();
 
+        // ★★ MANDAT 23/12 — TG69 : INSTANTANÉ RAM AVANT MUTATION.
+        //   Si l'écriture est REFUSÉE par le magasin, la RAM revient à cet
+        //   instantané (donc à ce que porte le disque) : RAM = disque, aucune
+        //   donnée n'est présentée comme enregistrée alors qu'elle ne l'est pas.
+        final List<PronosticResultatUtilisateur> avant =
+            List<PronosticResultatUtilisateur>.from(_items);
+
         // Supprimer le doublon exact (courseKey + typePari + source)
         _items.removeWhere((e) =>
             e.courseKey == item.courseKey &&
@@ -139,7 +178,19 @@ class PronosticResultatsRepository {
           ..clear()
           ..addAll(dedoublonnes);
 
-        await _sauvegarder();
+        final bool ecrite = await _sauvegarder();
+        if (!ecrite) {
+          // Remise à l'état d'avant : celui que porte réellement le disque.
+          _items
+            ..clear()
+            ..addAll(avant);
+          if (kDebugMode) {
+            debugPrint('[PronosticRepo] ⛔ écriture REFUSÉE — RAM remise à '
+                'l\'état du disque (${_items.length} résultat(s)) : '
+                '${item.courseKey} ${item.typePari} NON ajouté');
+          }
+          return;
+        }
 
         if (kDebugMode) {
           debugPrint('[PronosticRepo] ajouterOuRemplacer: '
@@ -697,9 +748,10 @@ class PronosticResultatsRepository {
           }
         }
       }
-      await _sauvegarder();
+      final bool ecriteRestauration = await _sauvegarder();
       if (kDebugMode) {
-        debugPrint('[PronosticRepo] Restauré : ${_items.length} résultats');
+        debugPrint('[PronosticRepo] Restauré : ${_items.length} résultats'
+            '${ecriteRestauration ? '' : ' (⚠️ ÉCRITURE REFUSÉE)'}');
       }
     } catch (e) {
       // Ne jamais bloquer la restauration
