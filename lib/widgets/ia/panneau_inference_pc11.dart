@@ -179,7 +179,38 @@ class _PanneauInferencePc11State extends State<PanneauInferencePc11> {
       a.add(p2.toDouble()); // IA + PMU (T−10)
       b.add(p1.toDouble()); // IA seule (T₀)
     }
-    final ComparaisonAppariee comparaison = comparerApparie(a: a, b: b);
+    // ★ AUDIT 24/12/2026 — MANDAT RÉSIDUEL, CONSTAT A12.
+    //   COHÉRENCE DES VERDICTS AVEC LA FAMILLE DE COMPARAISONS.
+    //
+    //   AVANT : la section ④ publiait le niveau corrigé de Bonferroni
+    //   (98,33 % pour 3 réglages comparés deux à deux), mais l'intervalle qui
+    //   PORTE LE VERDICT de ② (« Écart ÉTABLI ») était calculé à 95 % nominal.
+    //   Le lecteur voyait donc un intervalle corrigé annoncé en ④ et une
+    //   conclusion rendue sur un intervalle NON corrigé en ②, sans que rien
+    //   ne le signale : deux niveaux de confiance coexistaient pour la même
+    //   conclusion.
+    //
+    //   CORRECTION : l'intervalle de l'écart est désormais calculé au niveau
+    //   `niveauConfianceCorrige` de la famille réellement comparée (3 modes de
+    //   la matrice ⇒ 3 paires), et le niveau employé est AFFICHÉ tel quel
+    //   (`intervalleEcart.niveau`). Aucun protocole nouveau n'est inventé :
+    //   même bootstrap, même graine, même effectif minimal, mêmes quantiles
+    //   empiriques ; seul le niveau déjà publié en ④ est réellement consommé.
+    final ComparaisonAppariee comparaison = comparerApparie(
+      a: a,
+      b: b,
+      niveau: _bonf(3).niveauConfianceCorrige,
+    );
+
+    // Niveau réellement employé par l'intervalle qui porte le verdict : lu
+    // sur l'intervalle lui-même quand il est disponible, sinon le niveau
+    // corrigé de la famille (cas « non calculable », où aucune conclusion
+    // n'est de toute façon rendue).
+    final double niveauVerdict =
+        (comparaison.intervalleEcart != null &&
+                comparaison.intervalleEcart!.estDisponible)
+            ? comparaison.intervalleEcart!.niveau
+            : _bonf(3).niveauConfianceCorrige;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -190,7 +221,7 @@ class _PanneauInferencePc11State extends State<PanneauInferencePc11> {
           _ligne('Moyenne des payés du TOP 3',
               '${icIa.moyenne!.toStringAsFixed(3)} / 3'),
           _ligne(
-              'IC ${(icIa.niveau * 100).toStringAsFixed(0)} %',
+              'IC ${(icIa.niveau * 100).toStringAsFixed(0)} % (brut, non corrigé)',
               '[${icIa.borneBasse!.toStringAsFixed(3)} ; '
                   '${icIa.borneHaute!.toStringAsFixed(3)}]'),
           _ligne('Largeur de l\'intervalle', icIa.largeur!.toStringAsFixed(3)),
@@ -225,6 +256,14 @@ class _PanneauInferencePc11State extends State<PanneauInferencePc11> {
           _ligne('IA meilleure / IA+PMU meilleure / égalités',
               '${comparaison.nbFoisBMeilleur} / '
                   '${comparaison.nbFoisAMeilleur} / ${comparaison.nbEgalites}'),
+          // ★ AUDIT 24/12/2026 — CONSTAT A12 : le niveau qui PORTE le verdict
+          //   est dit explicitement, et distingué du niveau nominal 95 %.
+          //   « brut » = ce que donnerait un intervalle non corrigé ;
+          //   « corrigé » = le niveau de la famille réellement comparée.
+          _ligne(
+              'Niveau du verdict (corrigé, m=${_bonf(3).nbComparaisons})',
+              '${(niveauVerdict * 100).toStringAsFixed(2)} %'),
+          _ligne('Niveau nominal (brut, non corrigé)', '95.00 %'),
           const SizedBox(height: 4),
           Container(
             padding: const EdgeInsets.all(8),
@@ -368,7 +407,7 @@ class _PanneauInferencePc11State extends State<PanneauInferencePc11> {
           _ligne('Écart (sélection − indépendante)', ctrl.ecart!.toStringAsFixed(3)),
           if (ctrl.intervalleEcart != null && ctrl.intervalleEcart!.estDisponible)
             _ligne(
-                'IC 95 % de l\'écart',
+                'IC 95 % de l\'écart (brut, non corrigé)',
                 '[${ctrl.intervalleEcart!.borneBasse!.toStringAsFixed(3)} ; '
                     '${ctrl.intervalleEcart!.borneHaute!.toStringAsFixed(3)}]'),
           const SizedBox(height: 4),

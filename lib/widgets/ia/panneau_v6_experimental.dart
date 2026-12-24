@@ -65,16 +65,34 @@ class _PanneauV6ExperimentalState extends State<PanneauV6Experimental> {
   double get _effectif =>
       effectifMinimalComparaison(partDiscordante: _partDiscordante, delta: _delta);
 
-  /// Niveau corrigé par Bonferroni. `null` si le nombre de comparaisons n'est
+  /// α corrigé par Bonferroni. `null` si le nombre de comparaisons n'est
   /// pas exploitable — on ne divise pas par zéro ni par un négatif.
-  double? get _niveauCorrige {
+  ///
+  /// ★ AUDIT 24/12/2026 — MANDAT RÉSIDUEL, CONSTAT A12 (recherche transversale).
+  ///   Ce getter s'appelait `_niveauCorrige` et son libellé annonçait un
+  ///   « niveau corrigé » alors qu'il rend `α / m` : un SEUIL de
+  ///   significativité, pas un niveau de confiance. C'est exactement la
+  ///   confusion α / (1 − α) corrigée le 14/12/2026 dans le module central
+  ///   (`outils_statistiques_pc11.dart`, `CorrectionBonferroni`), qui n'avait
+  ///   pas été propagée ici. On publie désormais les DEUX grandeurs, dans leur
+  ///   unité : α corrigé (0,01667 pour m = 3) et niveau de confiance
+  ///   correspondant (98,33 %). Aucune valeur de seuil n'est modifiée.
+  double? get _alphaCorrige {
     if (_nbComparaisons < 1) return null;
     return 0.05 / _nbComparaisons;
   }
 
+  /// Niveau de CONFIANCE correspondant, `1 − α_corrigé`.
+  double? get _niveauConfianceCorrige {
+    final double? a = _alphaCorrige;
+    if (a == null) return null;
+    return 1.0 - a;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final double? corrige = _niveauCorrige;
+    final double? corrige = _alphaCorrige;
+    final double? confiance = _niveauConfianceCorrige;
     return Container(
       margin: const EdgeInsets.all(12),
       padding: const EdgeInsets.all(14),
@@ -148,13 +166,20 @@ class _PanneauV6ExperimentalState extends State<PanneauV6Experimental> {
           const Divider(color: Colors.white12, height: 22),
           _ligne('Effectif minimal requis', '${_effectif.ceil()} courses',
               accent: true),
-          _ligne('Niveau corrigé (Bonferroni)',
+          _ligne('α corrigé (seuil, Bonferroni)',
               corrige == null ? 'non calculable' : corrige.toStringAsFixed(5)),
+          _ligne(
+              'Niveau de confiance correspondant',
+              confiance == null
+                  ? 'non calculable'
+                  : '${(confiance * 100).toStringAsFixed(2)} %'),
           const SizedBox(height: 10),
           const Text(
-            '⚠️ Le niveau corrigé divise 5 % par le nombre RÉEL de comparaisons. '
-            'Avec une seule comparaison il vaut 5 % : aucune correction n\'est '
-            'inventée là où il n\'y a rien à corriger.',
+            '⚠️ Ne pas confondre les deux grandeurs : α (seuil de '
+            'significativité) DIMINUE avec la correction — 0,05 / m — tandis '
+            'que le niveau de confiance (1 − α) AUGMENTE. Avec une seule '
+            'comparaison, α reste 5 % : aucune correction n\'est inventée là '
+            'où il n\'y a rien à corriger.',
             style: TextStyle(color: _gris, fontSize: 11, height: 1.3),
           ),
           const Divider(color: Colors.white12, height: 26),

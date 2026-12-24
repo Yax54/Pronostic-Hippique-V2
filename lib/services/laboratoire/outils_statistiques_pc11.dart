@@ -359,7 +359,25 @@ class ComparaisonAppariee {
 /// [a] et [b] : les performances appariées, dans le même ordre. La longueur
 /// différente est REFUSÉE : apparier de force deux séries de longueurs
 /// distinctes produirait une comparaison qui ne mesure rien.
-ComparaisonAppariee comparerApparie({required List<double> a, required List<double> b}) {
+///
+/// [niveau] : niveau de CONFIANCE de l'intervalle de l'écart, transmis tel
+/// quel à [intervalleConfianceMoyenne]. Défaut 0,95 : le comportement
+/// historique est INCHANGÉ pour tout appelant qui ne le précise pas.
+///
+/// ★ AUDIT 24/12/2026 — MANDAT RÉSIDUEL, CONSTAT A12.
+///   L'intervalle qui porte le VERDICT (`ecartEtabli`) était auparavant
+///   toujours calculé à 95 % nominal, y compris quand l'appelant annonçait
+///   une famille de comparaisons et publiait un niveau corrigé par Bonferroni
+///   (98,33 % pour 3 réglages). Le verdict affiché ne reposait donc pas sur
+///   l'intervalle annoncé. Ce paramètre permet à l'appelant de faire porter
+///   le verdict sur l'intervalle correspondant à SA famille, sans qu'aucun
+///   protocole nouveau soit inventé : le bootstrap, la graine, l'effectif
+///   minimal et les quantiles empiriques restent identiques.
+ComparaisonAppariee comparerApparie({
+  required List<double> a,
+  required List<double> b,
+  double niveau = 0.95,
+}) {
   if (a.isEmpty || b.isEmpty) {
     return const ComparaisonAppariee.indisponible(
       motifIndisponibilite: kMotifAucuneObservation,
@@ -399,7 +417,8 @@ ComparaisonAppariee comparerApparie({required List<double> a, required List<doub
   for (final double d in ecarts) {
     somme += d;
   }
-  final IntervalleConfiance ic = intervalleConfianceMoyenne(observations: ecarts);
+  final IntervalleConfiance ic =
+      intervalleConfianceMoyenne(observations: ecarts, niveau: niveau);
 
   return ComparaisonAppariee.disponible(
     ecartMoyen: somme / ecarts.length,
