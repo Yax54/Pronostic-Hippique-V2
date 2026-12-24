@@ -1136,13 +1136,14 @@ keystore n'est pas reproduit ici et `android/key.properties` reste hors dépôt.
 
 ### 17.7 Sauvegarde vérifiée
 
-Voir §17.8 pour les valeurs mesurées du `ProjectBackup` de l'état final consolidé
-(archive, taille, SHA-256, téléchargement de contrôle, restauration isolée).
+`[MESURÉ]` Les valeurs mesurées du `ProjectBackup` de l'état final consolidé
+(archive, taille, SHA-256, téléchargement de contrôle, restauration isolée) sont
+consignées au **§17.9** ci-dessous.
 
 ### 17.8 Clôture
 
-Voir §17.9 (journal des valeurs définitives) et le rapport final consolidé remis
-séparément, qui couvre l'intégralité de l'audit des BLOCS 1 et 2.
+`[MESURÉ]` Le journal des valeurs définitives est au **§17.9** ; le rapport final
+consolidé remis à la clôture couvre l'intégralité de l'audit des BLOCS 1 et 2.
 
 ### 17.9 Sauvegarde vérifiée et journal des valeurs définitives — 24/12/2026
 
