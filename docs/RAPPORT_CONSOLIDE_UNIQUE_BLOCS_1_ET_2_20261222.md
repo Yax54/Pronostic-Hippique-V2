@@ -1143,3 +1143,40 @@ Voir §17.8 pour les valeurs mesurées du `ProjectBackup` de l'état final conso
 
 Voir §17.9 (journal des valeurs définitives) et le rapport final consolidé remis
 séparément, qui couvre l'intégralité de l'audit des BLOCS 1 et 2.
+
+### 17.9 Sauvegarde vérifiée et journal des valeurs définitives — 24/12/2026
+
+`[MESURÉ]` **ProjectBackup** de l'état consolidé (commit **`d27d4dd`**, branche `main`) :
+
+| Contrôle | Valeur mesurée |
+|---|---|
+| Archive | `pronostic_hippique_cloture_blocs12_24dec_20261224` |
+| URL | `https://www.genspark.ai/api/files/s/m8eH8iE6` |
+| Taille | **136 810 139 octets** (130,47 Mo) |
+| SHA-256 de l'archive | `3b7366949985ea928a9e19a47cc10a47a72a37677eabea5cdda3e0d4b0710846` |
+| Intégrité `gzip -t` | **OK** |
+| Téléchargement de contrôle | effectué (`/tmp/ctrl_backup_24dec/backup_d27d4dd.tar.gz`, taille identique) |
+| Restauration isolée | `/tmp/restore_24dec/flutter_app` — **HEAD restauré = `d27d4dd49ee61631e2996620dadc6f8ea9539b18`**, branche `main`, **arbre propre** |
+| Fichiers `*_test.dart` restaurés | **610** (identique au dépôt) |
+| Documents restaurés | rapport consolidé + `SUIVI_E10_RENFORCEE_CHANTIER56.md` + `docs/preuves_validation_20261224/` (les 2 preuves) |
+| Correspondance de contenu | `sha256` rapport `2fce13c09ebe7b602966a2079b1a02e03674703f55ca208fe6403587de2f1055`, journal de suite `5a144b7c2b633a7018b7fe819f95998f68daf796acc4d075e3f99ce7d40c9d05`, analyse `3ce0bd37f83e819ae4d8901928685ab594a3253cbfb16489260b457ea7221c07` — **identiques** entre source et restauration |
+| Code validé restauré | `lib/widgets/profile/profile_profil_tab.dart` (3 occurrences de `aucuneDonnee`), `test/mandat2312_tg105_profil_forme_sans_course_test.dart`, `lib/widgets/ia/panneau_variantes_experimentales.dart` — présents |
+
+`[DÉCLARÉ]` `build/` est exclu de l'archive (règles `.gitignore` du projet) : l'APK
+n'est **pas** dans l'archive ; elle est livrée séparément (§17.6) et son SHA-256 y
+est consigné. `[DÉCLARÉ]` Cette sous-section §17.9 a été ajoutée **après** ce
+backup ; le backup définitif de clôture, postérieur et identique par ailleurs, est
+consigné dans le rapport final remis à la clôture.
+
+`[MESURÉ]` **Journal des valeurs définitives de la clôture** (à retenir) :
+
+| Grandeur | Valeur |
+|---|---|
+| Commit validé (code) | `67bac4b38cbbbc9dd74ef6a5c076814a3e6cb6db` |
+| Commit documentaire final | `d27d4dd49ee61631e2996620dadc6f8ea9539b18` |
+| Analyse statique | 85 `info` · **0 erreur** · **0 avertissement** |
+| Suite machine | **8 793** `testDone` · 7 964 visibles (7 961 réussis + **3 ignorés**) · 829 `hidden` · **0 failure** · **0 error** · `done.success = true` · **`EXIT=0`** |
+| Fichiers de tests | **610 / 610** (inventaire) |
+| APK | 76 227 013 o · SHA-256 `ae444d660d812531d65b1fb4d20ff6cfe9f5097d8f6fcaef083bc0595bc69725` · 9.94.0 (184) · v2 vérifiée · universal (arm64-v8a, armeabi-v7a, x86_64) |
+| Sauvegarde | 136 810 139 o · SHA-256 `3b7366949985ea928a9e19a47cc10a47a72a37677eabea5cdda3e0d4b0710846` · restauration isolée vérifiée |
+| Réserves documentées | C3-13 (comparaison prédictive avant/après NON RÉALISÉE) · C3-18 (essais prospectifs de 10 jours, physiques, à effectuer par l'utilisateur) · C3-14 (audit scientifique approfondi hors périmètre) · provenance du corpus non identifiable (H) |
