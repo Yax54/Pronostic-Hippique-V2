@@ -3016,7 +3016,12 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
 
     // Meilleur taux
     final meilleur = resolus.reduce((a, b) => a.tauxReussite >= b.tauxReussite ? a : b);
-    // Plus rentable (gain net max)
+    // ★ AUDIT 24/12/2026 — MANDAT RÉSIDUEL, CONSTAT A08.
+    //   Le classement ci-dessous retient le GAIN NET le plus élevé. Il était
+    //   libellé « Plus rentable », ce qui laissait croire à un classement par
+    //   RENDEMENT (ROI) : un gain net supérieur n'implique PAS un ROI
+    //   supérieur. Le CALCUL est correct et n'est pas modifié ; seul le
+    //   LIBELLÉ est rendu exact : « Gain net le plus élevé ».
     final rentable = resolus.reduce((a, b) => a.gainNet >= b.gainNet ? a : b);
 
     return Row(children: [
@@ -3052,7 +3057,7 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
             const Text('💰', style: TextStyle(fontSize: 16)),
             const SizedBox(width: 6),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Plus rentable', style: TextStyle(color: Colors.white38, fontSize: 15)),
+              const Text('Gain net le plus élevé', style: TextStyle(color: Colors.white38, fontSize: 15)),
               Text(
                 '${rentable.typePari} — ${rentable.gainNet >= 0 ? '+' : ''}${fmtEuros(rentable.gainNet)}€',
                 style: TextStyle(color: rentable.gainNet >= 0 ? _gold : Colors.redAccent, fontSize: 16, fontWeight: FontWeight.bold),

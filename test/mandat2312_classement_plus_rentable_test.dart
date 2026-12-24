@@ -205,7 +205,7 @@ StatsTypePari? _stat(String type) {
 }
 
 /// Le type désigné par le classement, lu DANS LE TEXTE RENDU :
-/// le libellé « Plus rentable » est suivi du couple « type — +N€ ».
+/// le libellé « Gain net le plus élevé » est suivi du couple « type — +N€ ».
 ///
 /// Le widget construit `'${typePari} — ${signe}${fmtEuros(gainNet)}€'`.
 String? _plusRentableAffiche(WidgetTester tester) {
@@ -235,7 +235,7 @@ void main() {
   //  R1 — ★ CONTRE-ÉPREUVE : +12 € BAT +6 €, LA PERTE EST COMPTÉE
   // ═══════════════════════════════════════════════════════════════════════
   testWidgets('R1 — premier type +4/+4/+4 = +12 € bat second +8/+8/−10 = +6 € ; '
-      '« Plus rentable » désigne le PREMIER, jamais +16 €', (tester) async {
+      '« Gain net le plus élevé » désigne le PREMIER, jamais +16 €', (tester) async {
     await _reset(tmp: tmp, tracked: <TrackedCourse>[
       // Premier type : trois gains de 4 € nets ⇒ +12 €.
       _suivi(numR: 1, numC: 1, typePari: kTypeA, gagne: true, cote: 1.4),
