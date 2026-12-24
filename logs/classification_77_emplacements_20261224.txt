@@ -1,0 +1,159 @@
+CLASSIFICATION EXHAUSTIVE DES 77 EMPLACEMENTS D'ECRITURE NON CONSOMMES (SharedPreferences)
+Phase : classification seule, AUCUNE modification de code (mandat 'CHANGEMENT IMMEDIAT DE METHODE').
+Source : logs/inventaire_persistance_v2.txt @ HEAD 4551609 -> 167 sites / 90 consommes / 77 non consommes / 39 fichiers
+         (28 fichiers porteurs des 77 sites non consommes)
+Critere de classification : ARB-40 (aucune suspension arbitraire) + 4 categories du mandat.
+
+RECONCILIATION DES COMPTEURS
+  77 = 18 defaut confirme + 10 risque a verifier + 10 conforme + 39 sans consequence fonctionnelle demontree
+  195 (appels v1, hotes de commentaires exclus) -> 167 : -28 par extraction de helpers (aucune ecriture supprimee)
+  200 (v1 brut, commentaires inclus) = 194 lignes / 195 appels + 6 lignes de commentaire documentees
+
+TABLEAU (8 colonnes : Fichier+fonction | Cle/donnee | Famille | Criticite | Consequence d'un refus | Protection existante | Classification | Action)
+
+N° | Fichier+fonction | Cle/donnee | Famille | Crit | Consequence d'un refus | Protection existante | Classification | Action
+-----------------------------------------------------------------------------------------------------------------------------
+01 | lib/widgets/ia/ia_tab_backtesting.dart :: _IaTabBacktestingState._sauvegarderPrefs (L113) | bt_mise | Labo IA (backtesting) | 5 | Parametre de mise du backtest non memorise ; la RAM garde la valeur, l'ecran suivant repart du defaut | Aucune (aucun booleen capture) | Sans consequence fonctionnelle demontree | Aucune
+02 | lib/widgets/ia/ia_tab_backtesting.dart :: _IaTabBacktestingState._sauvegarderPrefs (L114) | bt_jours | Labo IA (backtesting) | 5 | Fenetre d'analyse non memorisee | Aucune | Sans consequence fonctionnelle demontree | Aucune
+03 | lib/widgets/ia/ia_tab_backtesting.dart :: _IaTabBacktestingState._sauvegarderPrefs (L115) | bt_type | Labo IA (backtesting) | 5 | Type de pari du backtest non memorise | Aucune | Sans consequence fonctionnelle demontree | Aucune
+04 | lib/widgets/ia/ia_tab_backtesting.dart :: _IaTabBacktestingState._sauvegarderPrefs (L116) | bt_confiance_min | Labo IA (backtesting) | 5 | Seuil de confiance du backtest non memorise | Aucune | Sans consequence fonctionnelle demontree | Aucune
+05 | lib/widgets/ia/ia_tab_backtesting.dart :: _IaTabBacktestingState._sauvegarderPrefs (L120) | bt_discipline (remove) | Labo IA (backtesting) | 5 | Filtre discipline non efface : re-selectionne au prochain lancement | Aucune | Sans consequence fonctionnelle demontree | Aucune
+06 | lib/widgets/ia/ia_tab_backtesting.dart :: _IaTabBacktestingState._sauvegarderPrefs (L125) | bt_hippodrome (remove) | Labo IA (backtesting) | 5 | Filtre hippodrome non efface : re-selectionne au prochain lancement | Aucune | Sans consequence fonctionnelle demontree | Aucune
+07 | lib/widgets/ia/ia_tab_backtesting.dart :: _IaTabBacktestingState._buildBoutonAppliquerConseils (L1995) | conseils_filtres_types_paris | Conseils IA (affichage) | 5 | Filtres non transferes vers Conseils IA ; dialogue « Filtres appliques » deja affiche | Aucune | Sans consequence fonctionnelle demontree | Aucune
+08 | lib/widgets/ia/ia_tab_backtesting.dart :: _IaTabBacktestingState._buildBoutonAppliquerConseils (L1997) | conseils_filtres_hippodromes | Conseils IA (affichage) | 5 | Idem L1995 | Aucune | Sans consequence fonctionnelle demontree | Aucune
+09 | lib/widgets/ia/ia_tab_backtesting.dart :: _IaTabBacktestingState._buildBoutonAppliquerConseils (L1999) | conseils_filtres_disciplines | Conseils IA (affichage) | 5 | Idem L1995 | Aucune | Sans consequence fonctionnelle demontree | Aucune
+10 | lib/widgets/ia/ia_tab_backtesting.dart :: _IaTabBacktestingState._buildBoutonAppliquerConseils (L2001) | conseils_filtres_confiance_min | Conseils IA (affichage) | 5 | Idem L1995 | Aucune | Sans consequence fonctionnelle demontree | Aucune
+11 | lib/widgets/ia/ia_tab_backtesting.dart :: _IaTabBacktestingState._buildBoutonAppliquerConseils (L2004) | conseils_inject_pending | Conseils IA (affichage) | 5 | Le drapeau d'inject n'est pas pose : filtres non appliques a l'ouverture | Aucune | Sans consequence fonctionnelle demontree | Aucune
+12 | lib/screens/conseils_screen.dart :: _ConseilsScreenState._rechargerSiInjectPending (L128) | conseils_inject_pending (consommation) | Conseils IA (affichage) | 5 | Le drapeau n'est pas remis a false : re-application des filtres a chaque focus | Aucune | Sans consequence fonctionnelle demontree | Aucune
+13 | lib/screens/conseils_screen.dart :: _ConseilsScreenState._sauvegarderPrefs (L179) | conseils_filtres_types_paris | Conseils IA (affichage) | 6 | Filtre d'affichage non memorise entre deux sessions | Aucune | Sans consequence fonctionnelle demontree | Aucune
+14 | lib/screens/conseils_screen.dart :: _ConseilsScreenState._sauvegarderPrefs (L180) | conseils_filtres_hippodromes | Conseils IA (affichage) | 6 | Idem L179 | Aucune | Sans consequence fonctionnelle demontree | Aucune
+15 | lib/screens/conseils_screen.dart :: _ConseilsScreenState._sauvegarderPrefs (L181) | conseils_filtres_disciplines | Conseils IA (affichage) | 6 | Idem L179 | Aucune | Sans consequence fonctionnelle demontree | Aucune
+16 | lib/screens/conseils_screen.dart :: _ConseilsScreenState._sauvegarderPrefs (L182) | conseils_filtres_confiance_min | Conseils IA (affichage) | 6 | Idem L179 | Aucune | Sans consequence fonctionnelle demontree | Aucune
+17 | lib/screens/conseils_screen.dart :: _ConseilsScreenState._sauvegarderPrefs (L183) | conseils_filtres_tri_mode | Conseils IA (affichage) | 6 | Ordre de tri non memorise | Aucune | Sans consequence fonctionnelle demontree | Aucune
+18 | lib/screens/conseils_screen.dart :: _ConseilsScreenState._sauvegarderPrefs (L184) | conseils_filtres_actifs | Conseils IA (affichage) | 6 | Etat ON/OFF des filtres non memorise | Aucune | Sans consequence fonctionnelle demontree | Aucune
+19 | lib/services/backup_service.dart :: BackupService._restaurerPronostics (L1560) | remove(autre format pronostics) | Restauration | 1 | La cle du format NON retenu survit ; au chargement suivant le format gz perime est prefere -> donnee perimee exploitee | TG68 (_restaurerGroupe) pour l'ecriture, AUCUNE pour ce remove | Defaut confirme | Capture + signalement + retrait verifie
+20 | lib/services/backup_service.dart :: BackupService.sauvegarderGmail (L3312) | profil_gmail | Profil (confort) | 6 | Pseudo-profil non memorise ; aucune autre lecture en production (grep lib/ : 0 appelant) | Aucune | Sans consequence fonctionnelle demontree | Aucune
+21 | lib/services/backup_service.dart :: BackupService.supprimerGmail (L3317) | profil_gmail (remove) | Profil (confort) | 6 | Pseudo-profil non supprime | Aucune | Sans consequence fonctionnelle demontree | Aucune
+22 | lib/services/backup_service.dart :: BackupService.reinitialiserIA (L3652) | _keysIA (reinitialiserIA) | Reset IA | 1 | Reset partiel silencieux : des cles IA survivent alors que la reinitialisation est annoncee reussie | Aucune (boucle remove sans capture) | Defaut confirme | Capture par cle + etat d'echec observable
+23 | lib/services/backup_service.dart :: BackupService.reinitialiserParis (L4356) | _keysParis (reinitialiserParis) | Reset paris | 1 | Reset partiel silencieux des paris | Aucune | Defaut confirme | Capture par cle + etat d'echec observable
+24 | lib/services/backup_service.dart :: BackupService.reinitialiserAlertes (L4370) | _keysAlertes + notifications (reinitialiserAlertes) | Reset alertes | 4 | Alertes et file de notifications partiellement conservees apres reset annonce reussi | Aucune | Defaut confirme | Capture par cle + etat d'echec observable
+25 | lib/screens/roi_value_screen.dart :: _RoiValueScreenState._persisterFiltre (L152) | _kFiltreDiscipline | ROI (affichage) | 6 | Filtre d'affichage du ROI non memorise | Aucune (try/catch silencieux documente) | Sans consequence fonctionnelle demontree | Aucune
+26 | lib/screens/roi_value_screen.dart :: _RoiValueScreenState._persisterFiltre (L153) | _kFiltrePeriode | ROI (affichage) | 6 | Idem L152 | Aucune | Sans consequence fonctionnelle demontree | Aucune
+27 | lib/screens/roi_value_screen.dart :: _RoiValueScreenState._persisterFiltre (L154) | _kFiltreTypePari | ROI (affichage) | 6 | Idem L152 | Aucune | Sans consequence fonctionnelle demontree | Aucune
+28 | lib/screens/roi_value_screen.dart :: _RoiValueScreenState._persisterFiltre (L159) | _kFiltreDebutPerso (remove) | ROI (affichage) | 6 | Date de debut non effacee : periode perso residuelle | Aucune | Sans consequence fonctionnelle demontree | Aucune
+29 | lib/screens/roi_value_screen.dart :: _RoiValueScreenState._persisterFiltre (L164) | _kFiltreFinPerso (remove) | ROI (affichage) | 6 | Date de fin non effacee | Aucune | Sans consequence fonctionnelle demontree | Aucune
+30 | lib/services/ia_personality_service.dart :: IaPersonalityService.init (L389) | ia_date_installation | Identite IA (ARB-33/36) | 2 | Date d'installation non persistee -> ARB-33 « indeterminee » (etat legitime, aucune invention) | Aucune | Risque a verifier | Contre-epreuve : effet sur ARB-36 « IA nee le jour meme »
+31 | lib/services/ia_personality_service.dart :: IaPersonalityService.setPrenom (L454) | ia_prenom | Identite IA (confort) | 6 | Prenom non memorise | Aucune | Sans consequence fonctionnelle demontree | Aucune
+32 | lib/services/ia_personality_service.dart :: IaPersonalityService.setAvatar (L462) | ia_avatar_id | Identite IA (confort) | 6 | Avatar non memorise | Aucune | Sans consequence fonctionnelle demontree | Aucune
+33 | lib/services/ia_personality_service.dart :: IaPersonalityService.setBulleActive (L470) | ia_bulle_active | Identite IA (confort) | 6 | Etat de la bulle non memorise | Aucune | Sans consequence fonctionnelle demontree | Aucune
+34 | lib/services/ia_personality_service.dart :: IaPersonalityService.marquerBulleAffichee (L484) | ia_derniere_bulle | Identite IA (affichage) | 6 | Horodatage non memorise -> la bulle pourrait re-apparaitre plus tot (cooldown 30 min non respecte) | Aucune | Sans consequence fonctionnelle demontree | Aucune
+35 | lib/widgets/profile/profile_profil_tab.dart :: ProfileProfilTabState._sauvegarderNom (L103) | _keyNom (profil) | Profil (confort) | 6 | Nom de profil non memorise | Aucune | Sans consequence fonctionnelle demontree | Aucune
+36 | lib/widgets/profile/profile_profil_tab.dart :: ProfileProfilTabState._sauvegarderPhoto (L109) | _keyPhotoPath | Profil (confort) | 6 | Chemin de photo non memorise | Aucune | Sans consequence fonctionnelle demontree | Aucune
+37 | lib/widgets/profile/profile_profil_tab.dart :: ProfileProfilTabState._choisirPhoto (L888) | _keyPhotoPath (remove) | Profil (confort) | 6 | Photo non supprimee | Aucune | Sans consequence fonctionnelle demontree | Aucune
+38 | lib/widgets/profile/profile_profil_tab.dart :: ProfileProfilTabState._executerReinitialisationPremium (L1246) | ia_premium_historique_v1 (remove) | Reset premium (apprentissage) | 2 | Retrait refuse mais SnackBar « Etoiles premium reinitialisees » affichee -> faux succes | TG77 dans IaMemoryService, PAS ici (ecriture directe du widget) | Defaut confirme | Reutiliser le chemin unique TG77 (aucune duplication de mecanisme)
+39 | lib/widgets/profile/profile_profil_tab.dart :: ProfileProfilTabState._executerReinitialisationPremium (L1247) | ia_premium_du_jour_v1 (remove) | Reset premium (apprentissage) | 2 | Idem L1246 | TG77, pas ici | Defaut confirme | Idem L1246
+40 | lib/services/ia_memory_service.dart :: IaMemoryService._save (L4242) | remove _statsTypesSourcesKey (ternaire) | Ventilation/agregat | 1 | AUCUN : resultat capture dans `final bool remise` puis teste (l.4243) | Existant (C2) | Conforme | Aucune (faux positif du scanner)
+41 | lib/services/ia_memory_service.dart :: IaMemoryService._save (L4294) | remove _statsTypesSourcesKey (ternaire) | Ventilation/agregat | 1 | AUCUN : resultat capture dans `final bool restauree` puis teste | Existant (G6) | Conforme | Aucune (faux positif du scanner)
+42 | lib/services/ia_memory_service.dart :: IaMemoryService._publierEtatV6 (L6044) | remove _thetaV6Key (ternaire) | V6 theta | 1 | if (!retour || ...) -> resultat teste (voir l.6045, conforme) | Existant (V6) | Conforme | Aucune (faux positif du scanner)
+43 | lib/services/ia_memory_service.dart :: IaMemoryService._publierEtatV6 (L6045) | setString _thetaV6Key (ternaire) | V6 theta | 1 | AUCUN : idem L6044 | Existant (V6) | Conforme | Aucune (faux positif du scanner)
+44 | lib/services/quasi_gros_paris_service.dart :: QuasiGrosParisService.charger (L421) | migrationFlagKey | Migration gros paris | 2 | Le drapeau n'est pas pose -> migration rejouee au demarrage suivant (recalcul integral depuis 21/05/2026) | TG72 (_sauvegarder) pour les donnees, PAS le drapeau | Risque a verifier | Contre-epreuve : le recalcul est-il idempotent / destructif ?
+45 | lib/services/quasi_gros_paris_service.dart :: QuasiGrosParisService.charger (L440) | migrationFlagKey | Migration gros paris | 2 | Idem L421 | idem | Risque a verifier | Idem L421
+46 | lib/services/quasi_gros_paris_service.dart :: QuasiGrosParisService.charger (L494) | migrationStatsFlagKey | Migration gros paris v2 | 2 | Migration v2 rejouee | idem | Risque a verifier | Idem L421
+47 | lib/services/quasi_gros_paris_service.dart :: QuasiGrosParisService.charger (L545) | migrationTypesDerivesKey | Migration types derives | 2 | Migration rejouee | idem | Risque a verifier | Idem L421
+48 | lib/services/data_refresh_service.dart :: DataRefreshService._verifierResumeHebdoLundi (L448) | _keyResumeHebdoDate | Notification (bilan hebdo) | 4 | Le marqueur d'envoi n'est pas pose -> bilan hebdo re-affiche au prochain cycle | Aucune | Sans consequence fonctionnelle demontree | Aucune (au pire un rappel hebdo repete)
+49 | lib/services/data_refresh_service.dart :: DataRefreshService._ecrireProtegeCache (L557) | remove ${cle}_ts | Cache (fraicheur) | 5 | Cle _ts orpheline conservee ; le code la documente inoffensive (aucun JSON sans _ts) | R-DR-01-a (garde d'ordre) | Sans consequence fonctionnelle demontree | Aucune
+50 | lib/services/data_refresh_service.dart :: DataRefreshService._nettoyerAnciensCache (L584) | remove ${key}_ts | Cache (nettoyage) | 5 | Cle _ts d'un ancien cache conservee : residu inoffensif | Aucune | Sans consequence fonctionnelle demontree | Aucune
+51 | lib/services/ia_archive_service.dart :: IaArchiveService.effacerTout (L391) | remove(k) effacerTout | Archive IA (reset) | 1 | Reset d'archive partiel | Aucune | Conforme | Aucune : aucun appelant en production (grep lib/ : 0)
+52 | lib/services/ia_archive_service.dart :: IaArchiveService._persisterCorrespondanceEmpreintes (L874) | _kCorrespondanceEmpreintesKey | Archive (audit) | 2 | Correspondance d'empreintes non persistee -> garantie d'audit non opposable | try/catch + debugPrint | Risque a verifier | Contre-epreuve : consequence sur la restauration/audit
+53 | lib/services/ia_archive_service.dart :: IaArchiveService._ecrireManifeste (L1534) | kIaArchiveManifestKey | Archive IA (manifeste) | 1 | Manifeste perime : des shards existants ne sont pas listes -> archives invisibles a la restauration | Aucune | Defaut confirme | Capture + signalement (le manifeste est regenerable)
+54 | lib/services/simulation_candidate_service.dart :: SimulationCandidateService.saveCandidate (L44) | simulation_candidates_v1 (saveCandidate) | Labo IA (pistes) | 5 | SnackBar « Piste enregistree » affichee alors que rien n'est persiste -> faux succes | Aucune | Defaut confirme | Retour bool + refus signale (aucune suspension)
+55 | lib/services/simulation_candidate_service.dart :: SimulationCandidateService.deleteCandidate (L56) | simulation_candidates_v1 (deleteCandidate) | Labo IA (pistes) | 5 | Suppression non persistee -> la piste reapparait | Aucune | Defaut confirme | Retour bool + refus signale
+56 | lib/services/simulation_candidate_service.dart :: SimulationCandidateService.clearCandidates (L64) | simulation_candidates_v1 (clearCandidates) | Labo IA (pistes) | 5 | Vidage non persiste -> pistes ressuscitent | Aucune | Defaut confirme | Retour bool + refus signale
+57 | lib/screens/ia_performance_screen.dart :: _IaPerformanceScreenState._sauvegarderFiltreIaStats (L244) | _kFiltreActif | Ecran IA (affichage) | 6 | Filtre de periode non memorise | Aucune | Sans consequence fonctionnelle demontree | Aucune
+58 | lib/screens/ia_performance_screen.dart :: _IaPerformanceScreenState._sauvegarderDerniereAnalyseHeure (L637) | ia_derniere_analyse_heure_v1 | Ecran IA (affichage) | 6 | Heure de derniere analyse non memorisee | Aucune | Sans consequence fonctionnelle demontree | Aucune
+59 | lib/services/cote_tracker_service.dart :: CoteTrackerService._sauvegarderMouvements (L326) | cote_tracker_mouvements_v1 | Historique de cotes | 2 | Perte silencieuse des mouvements de cotes ; aucun signal, aucune reprise | Aucune | Defaut confirme | Capture + compteur + drapeau de resync + retour
+60 | lib/services/cote_tracker_service.dart :: CoteTrackerService._syncMouvementsVersPrefs (L641) | cote_mouvements_live_v1 | Historique de cotes (Worker Kotlin) | 2 | Le Worker lit un etat perime sans le savoir | Aucune | Defaut confirme | Capture + signalement
+61 | lib/services/elo_service.dart :: EloService._charger (L2630) | remove _prefsKeyOld (migration v1->v2) | ELO (apprentissage) | 1 | L'ancienne cle v1 survit -> re-import possible de ratings perimes au chargement suivant | Migration documentee, aucune capture | Defaut confirme | Contre-epreuve + capture
+62 | lib/services/elo_service.dart :: EloService._charger (L2718) | elo_orphelins_purges_v1 | ELO (diagnostic) | 2 | Le marqueur n'est pas pose -> analyse rejouee a chaque demarrage ; aucune purge n'est effectuee (D-20 : conservation), donc inoffensif | Aucune | Conforme | Aucune (operation idempotente, sans effet de bord)
+63 | lib/services/surveillance_elo_service.dart :: SurveillanceEloService._ecrire (L242) | kCleLogique (setString) | Surveillance ELO | 2 | Le booleen EST retourne (Future<bool>), mais l'appelant `await _ecrire(actuels)` le jette -> refus non signale | Retour bool existant | Risque a verifier | Contre-epreuve puis signalement (aucune suspension)
+64 | lib/services/surveillance_elo_service.dart :: SurveillanceEloService.reinitialiser (L481) | kCleLogique (remove, reinitialiser) | Surveillance ELO | 2 | Le booleen EST retourne ; le consommateur n'est pas identifie | Retour bool existant | Risque a verifier | Verifier les appelants avant action
+65 | lib/providers/pmu_provider.dart :: PmuProvider._ecrirePredictions (L942) | _prefsKey (predictions) | Predictions | 1 | AUCUN : le booléen est rendu (`return await prefs.setStringList`) et consomme en l.1089 (`final ecrit = await _savePredictions`) | Existant (lot 2-C, _refuserProchaineEcriturePourTest) | Conforme | Aucune (faux positif du scanner)
+66 | lib/screens/fiche_cheval_screen.dart :: _FicheChevalScreenState._toggleSuivi (L74) | chevaux_suivis_v1 | Notifications (suivi cheval) | 4 | SnackBar « vous serez alerte a sa prochaine course » affichee sans persistance -> faux succes / promesse non tenue | Aucune | Defaut confirme | Retour bool + message conditionne
+67 | lib/screens/mes_paris_screen.dart :: _FavorisTabState._supprimer (L543) | _prefsKey (paris) | Paris | 1 | Perte silencieuse potentielle | Aucune | Conforme | Aucune : fichier sous INTERDICTION de modification (mandat)
+68 | lib/screens/simulation_screen.dart :: _SimulationScreenState._sauvegarderEtat (L184) | _kEtatLabo | Labo IA (affichage) | 5 | Etat des parametres du labo non memorise | try/catch silencieux | Sans consequence fonctionnelle demontree | Aucune
+69 | lib/services/declenchement_recalibration_production.dart :: DeclenchementRecalibrationProduction.surPublication (L663) | kCleEtatDeclenchementRecalibration | Calibration (declencheur) | 2 | Etat non persiste -> un fait rejoue au redemarrage provoque un run de plus ; le code documente « jamais une perte » | try/catch + commentaire | Risque a verifier | Contre-epreuve : le run supplementaire est-il sans effet destructif ?
+70 | lib/services/detection_gains_tardifs.dart :: BackoffTardifStore.ecrireTout (L336) | clePrefs (EtatSuiviCourse) | Notifications (deduplication) | 4 | Le booleen de `ecrireTout` est rendu mais jete par l'appelant (l.557) -> etat de dedup perdu -> re-notification d'un gain tardif | Retour bool existant | Defaut confirme | Consommer le bool + signaler (aucune suspension)
+71 | lib/services/ia_audit_cache_service.dart :: IaAuditCacheService.invalidate (L185) | _key (cache audit) | Diagnostic (audit) | 5 | Invalidation non persistee -> l'ecran d'audit peut afficher une analyse perimee | Aucune | Risque a verifier | Contre-epreuve : le cache est-il relu sans verification d'empreinte ?
+72 | lib/services/recalibration_dynamique_store.dart :: MagasinCalibration.effacer (L346) | kClePrefsCalibration (effacer) | Calibration | 2 | AUCUN appelant en production (grep lib/ : 0) -> aucune consequence | Retour bool existant | Conforme | Aucune
+73 | lib/services/resultat_officiel_repository.dart :: ResultatOfficielRepository.viderPourTest (L1748) | viderPourTest (remove) | Resultats officiels (tests/reset) | 1 | Aucun : chemin reserve aux tests (documente « aucun chemin de production ») | Existant (viderPourTest) | Conforme | Aucune (faux positif du scanner)
+74 | lib/widgets/favori_button.dart :: _FavoriButtonState._retirerFavori (L111) | hippique_favorites_v1 | Favoris / notifications | 4 | SnackBar « Retire des favoris » affichee sans persistance -> faux succes ; la cle est PARTAGEE avec AlertService (TG74) | TG74 dans AlertService, PAS dans ce widget | Defaut confirme | Reutiliser le mecanisme TG74 (aucun nouveau mecanisme)
+75 | lib/widgets/ia/ia_calendrier_tab.dart :: _IaCalendrierTabState._sauvegarderSeuils (L248) | _keySeuilsCalendrier | Calendrier (affichage) | 6 | Seuils de couleur non memorises ; OR est determine par l'IA independamment des seuils | Aucune | Sans consequence fonctionnelle demontree | Aucune
+76 | lib/widgets/paris/alert_settings_widgets.dart :: _ModeSommeilWidgetState._sauvegarder (L1196) | alerte_sommeil_v1 | Notifications (plage de sommeil) | 4 | Plage non persistee mais `invaliderPlageSommeil()` appelee -> le service relit l'ANCIENNE plage : notifications filtrees sur une config disparue | Invalidation de cache existante (R21 §3) | Defaut confirme | Capture + refus signale (aucune suspension)
+77 | lib/widgets/profile/profile_progression_tab.dart :: ProfileProgressionTabState._sauvegarderCapital (L80) | bankroll_capital_v1 | ROI / statistiques | 5 | Capital de depart non persiste -> gain et ROI recalcules sur un capital errone | Aucune | Defaut confirme | Capture + refus signale
+
+REPARTITION PAR CLASSIFICATION
+  39  Sans consequence fonctionnelle demontree
+  18  Defaut confirme
+  10  Risque a verifier
+  10  Conforme
+
+REPARTITION DES 18 DEFAUTS CONFIRMES PAR FICHIER / FONCTION
+   2  lib/widgets/profile/profile_profil_tab.dart :: ProfileProfilTabState._executerReinitialisationPremium
+   1  lib/services/backup_service.dart :: BackupService._restaurerPronostics
+   1  lib/services/backup_service.dart :: BackupService.reinitialiserIA
+   1  lib/services/backup_service.dart :: BackupService.reinitialiserParis
+   1  lib/services/backup_service.dart :: BackupService.reinitialiserAlertes
+   1  lib/services/ia_archive_service.dart :: IaArchiveService._ecrireManifeste
+   1  lib/services/simulation_candidate_service.dart :: SimulationCandidateService.saveCandidate
+   1  lib/services/simulation_candidate_service.dart :: SimulationCandidateService.deleteCandidate
+   1  lib/services/simulation_candidate_service.dart :: SimulationCandidateService.clearCandidates
+   1  lib/services/cote_tracker_service.dart :: CoteTrackerService._sauvegarderMouvements
+   1  lib/services/cote_tracker_service.dart :: CoteTrackerService._syncMouvementsVersPrefs
+   1  lib/services/elo_service.dart :: EloService._charger
+   1  lib/screens/fiche_cheval_screen.dart :: _FicheChevalScreenState._toggleSuivi
+   1  lib/services/detection_gains_tardifs.dart :: BackoffTardifStore.ecrireTout
+   1  lib/widgets/favori_button.dart :: _FavoriButtonState._retirerFavori
+   1  lib/widgets/paris/alert_settings_widgets.dart :: _ModeSommeilWidgetState._sauvegarder
+   1  lib/widgets/profile/profile_progression_tab.dart :: ProfileProgressionTabState._sauvegarderCapital
+
+REPARTITION DES 10 RISQUES A VERIFIER (contre-epreuve requise)
+  - lib/services/ia_personality_service.dart :: IaPersonalityService.init (L389) : Contre-epreuve : effet sur ARB-36 « IA nee le jour meme »
+  - lib/services/quasi_gros_paris_service.dart :: QuasiGrosParisService.charger (L421) : Contre-epreuve : le recalcul est-il idempotent / destructif ?
+  - lib/services/quasi_gros_paris_service.dart :: QuasiGrosParisService.charger (L440) : Idem L421
+  - lib/services/quasi_gros_paris_service.dart :: QuasiGrosParisService.charger (L494) : Idem L421
+  - lib/services/quasi_gros_paris_service.dart :: QuasiGrosParisService.charger (L545) : Idem L421
+  - lib/services/ia_archive_service.dart :: IaArchiveService._persisterCorrespondanceEmpreintes (L874) : Contre-epreuve : consequence sur la restauration/audit
+  - lib/services/surveillance_elo_service.dart :: SurveillanceEloService._ecrire (L242) : Contre-epreuve puis signalement (aucune suspension)
+  - lib/services/surveillance_elo_service.dart :: SurveillanceEloService.reinitialiser (L481) : Verifier les appelants avant action
+  - lib/services/declenchement_recalibration_production.dart :: DeclenchementRecalibrationProduction.surPublication (L663) : Contre-epreuve : le run supplementaire est-il sans effet destructif ?
+  - lib/services/ia_audit_cache_service.dart :: IaAuditCacheService.invalidate (L185) : Contre-epreuve : le cache est-il relu sans verification d'empreinte ?
+
+REPARTITION DES 10 CONFORMES
+  - lib/services/ia_memory_service.dart :: IaMemoryService._save (L4242)
+  - lib/services/ia_memory_service.dart :: IaMemoryService._save (L4294)
+  - lib/services/ia_memory_service.dart :: IaMemoryService._publierEtatV6 (L6044)
+  - lib/services/ia_memory_service.dart :: IaMemoryService._publierEtatV6 (L6045)
+  - lib/services/ia_archive_service.dart :: IaArchiveService.effacerTout (L391)
+  - lib/services/elo_service.dart :: EloService._charger (L2718)
+  - lib/providers/pmu_provider.dart :: PmuProvider._ecrirePredictions (L942)
+  - lib/screens/mes_paris_screen.dart :: _FavorisTabState._supprimer (L543)
+  - lib/services/recalibration_dynamique_store.dart :: MagasinCalibration.effacer (L346)
+  - lib/services/resultat_officiel_repository.dart :: ResultatOfficielRepository.viderPourTest (L1748)
+
+NON MODIFIES PAR DECISION DE MANDAT
+  - lib/screens/mes_paris_screen.dart L543 : INTERDICTION de modification (classee conforme au titre du mandat)
+  - lib/screens/paris_detail_screen.dart : aucune ecriture non consommee
+
+REGROUPEMENT PREVU POUR LA PHASE DE CORRECTION (meme mecanisme / meme contrat)
+  G1 Reset partiel silencieux (backup_service)      : L3652 reinitialiserIA, L4356 reinitialiserParis, L4370 reinitialiserAlertes -> contrat commun 'capture par cle + etat d'echec observable'
+  G2 Retrait de cle non verifie (backup_service)     : L1560 _restaurerPronostics (format concurrent) -> meme contrat TG68 (_restaurerGroupe)
+  G3 Faux succes d'interface (SnackBar sans persistance) : profile_profil_tab L1246/L1247, simulation_candidate_service L44/L56/L64, fiche_cheval_screen L74, favori_button L111
+        -> reutiliser TG77 (IaMemoryService) et TG74 (AlertService.favoritesKey) ; AUCUN nouveau mecanisme
+  G4 Historique de cotes (cote_tracker_service)      : L326 _sauvegarderMouvements, L641 _syncMouvementsVersPrefs (Worker Kotlin)
+  G5 ELO (elo_service)                              : L2630 remove _prefsKeyOld -> contre-epreuve avant capture
+  G6 Archive IA                                      : L1534 kIaArchiveManifestKey
+  G7 Notifications (plage de sommeil)                : alert_settings_widgets L1196 -> invaliderPlageSommeil() appelee apres un refus
+  G8 ROI (capital de depart)                         : profile_progression_tab L80 bankroll_capital_v1
+  G9 Deduplication (gains tardifs)                   : detection_gains_tardifs L336 -> booleen rendu puis jete par l'appelant L557
+
+AUCUN BLOC 3. AUCUN COMMIT DE CODE DANS CETTE PHASE. AUCUN PUSH.
