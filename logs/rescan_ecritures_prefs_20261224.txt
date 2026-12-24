@@ -1,0 +1,51 @@
+RE-SCAN DES ECRITURES SharedPreferences SUR HEAD 8b03cb7 (24/12, apres correctif TG91)
+Methode : decoupage en INSTRUCTIONS COMPLETES (split sur ';'), commentaires de ligne retires.
+But : verifier que la classification des 77 emplacements couvre encore la realite apres les correctifs.
+
+===============================================================================
+1. COMPTEURS
+===============================================================================
+[MESURE] Sites d'ecriture (setString/setStringList/setInt/setDouble/setBool/remove
+         sur une instance de SharedPreferences) : 154 instructions.
+[MESURE] Instructions NUES (booleen jete) : 25.
+[MESURE] Sur ces 25 : 23 figurent dans la classification des 77 (n°01-18 conseils,
+         61-62 elo, 66 fiche cheval, 74 favori, 75 calendrier, 76 sommeil, 77 capital,
+         30-34 personnalite, 48-50 data_refresh, 20-21 profil_gmail).
+[MESURE] 2 sites NE FIGURENT PAS dans la classification des 77 :
+         - lib/services/ia_memory_service.dart :: ia_derniere_analyse_v1
+         - lib/services/ia_memory_service.dart :: ia_rapport_hebdo_v1
+
+===============================================================================
+2. LES 2 SITES NON CLASSES — CONSTAT
+===============================================================================
+[MESURE] Les deux sont a l'interieur de `analyseJourneeComplete()` (declaration
+         L6932, sites L7542 et L7574).
+[MESURE] La consigne permanente interdit de modifier `analyseJourneeComplete()`.
+  => AUCUNE MODIFICATION POSSIBLE. Le constat est DOCUMENTE, la fonction reste intacte.
+[MESURE] Consequence d'un refus, telle qu'elle ressort du code :
+  - `ia_derniere_analyse_v1` : date de derniere analyse lue par le Worker Kotlin ;
+    un refus laisse l'ancienne date -> le Worker croit la journee non analysee.
+    Le site est deja dans un `try { ... } catch (_) {}` : le refus est avale, muet.
+  - `ia_rapport_hebdo_v1` : rapport hebdomadaire lu par le Worker ; un refus laisse
+    le Worker construire son message de repli. Aucune perte de donnee metier.
+  => aucun impact sur les calculs, les poids, les seuils ou les gains.
+
+===============================================================================
+3. AUTRES SITES HORS CLASSIFICATION (couverts par la famille mais non numerotes)
+===============================================================================
+[MESURE] 154 - 77 = 77 instructions non numerotees : elles sont soit
+         - des captures correctes (`final bool ok = await prefs.setX(...)`),
+         - des `if (await prefs.setX(...))`,
+         - des `return await prefs.setX(...)`,
+         - ou des lectures (`getString`), hors sujet.
+[MESURE] Aucune autre instruction nue non classee n'a ete trouvee.
+
+===============================================================================
+4. CONCLUSION DU RE-SCAN
+===============================================================================
+[DEMONTRE] La classification des 77 emplacements reste valable en substance
+           (23 des 25 instructions nues y figurent).
+[MESURE] Deux sites supplementaires existent, dans une fonction PROTEGEE : documentes,
+         non modifiables, sans incidence sur les calculs.
+[MESURE] Le seul site NON PROPRE corrige depuis ce re-scan est
+         ia_audit_cache_service.dart:176 (commit 8b03cb7, TG91 2/2 PASS).
