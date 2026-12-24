@@ -1,0 +1,42 @@
+unhandled error during finalization of test:
+/home/user/flutter_app/test/a6_fiabilite_arrivees_pmu_test.dart
+PathNotFoundException: Deletion failed, path = '/tmp/flutter_tools.CGHEIP/flutter_test_listener.OVBXBQ' (OS Error: No such file or directory, errno = 2)
+#0      _Directory._deleteSync (dart:io/directory_impl.dart:225:7)
+#1      FileSystemEntity.deleteSync (dart:io/file_system_entity.dart:425:7)
+#2      ForwardingFileSystemEntity.deleteSync (package:file/src/forwarding/forwarding_file_system_entity.dart:70:16)
+#3      ErrorHandlingDirectory.deleteSync.<anonymous closure> (package:flutter_tools/src/base/error_handling_io.dart:451:22)
+#4      _runSync (package:flutter_tools/src/base/error_handling_io.dart:552:14)
+#5      ErrorHandlingDirectory.deleteSync (package:flutter_tools/src/base/error_handling_io.dart:450:12)
+#6      FlutterPlatform._createListenerDart.<anonymous closure> (package:flutter_tools/src/test/flutter_platform.dart:787:15)
+#7      FlutterPlatform._startTest.finalize (package:flutter_tools/src/test/flutter_platform.dart:592:26)
+<asynchronous suspension>
+#8      Future.wait.<anonymous closure> (dart:async/future.dart:525:21)
+<asynchronous suspension>
+#9      _DefaultShutdownHooks.runShutdownHooks (package:flutter_tools/src/base/process.dart:73:7)
+<asynchronous suspension>
+#10     exitWithHooks (package:flutter_tools/src/base/process.dart:648:3)
+<asynchronous suspension>
+#11     LocalSignals._handleSignal (package:flutter_tools/src/base/signals.dart:144:7)
+<asynchronous suspension>
+
+unhandled error during finalization of test:
+/home/user/flutter_app/test/audit/mandat2212_c6_jours_civils_test.dart
+PathNotFoundException: Deletion failed, path = '/tmp/flutter_tools.CGHEIP/flutter_test_listener.SPWWYL' (OS Error: No such file or directory, errno = 2)
+#0      _Directory._deleteSync (dart:io/directory_impl.dart:225:7)
+#1      FileSystemEntity.deleteSync (dart:io/file_system_entity.dart:425:7)
+#2      ForwardingFileSystemEntity.deleteSync (package:file/src/forwarding/forwarding_file_system_entity.dart:70:16)
+#3      ErrorHandlingDirectory.deleteSync.<anonymous closure> (package:flutter_tools/src/base/error_handling_io.dart:451:22)
+#4      _runSync (package:flutter_tools/src/base/error_handling_io.dart:552:14)
+#5      ErrorHandlingDirectory.deleteSync (package:flutter_tools/src/base/error_handling_io.dart:450:12)
+#6      FlutterPlatform._createListenerDart.<anonymous closure> (package:flutter_tools/src/test/flutter_platform.dart:787:15)
+#7      FlutterPlatform._startTest.finalize (package:flutter_tools/src/test/flutter_platform.dart:592:26)
+<asynchronous suspension>
+#8      Future.wait.<anonymous closure> (dart:async/future.dart:525:21)
+<asynchronous suspension>
+#9      _DefaultShutdownHooks.runShutdownHooks (package:flutter_tools/src/base/process.dart:73:7)
+<asynchronous suspension>
+#10     exitWithHooks (package:flutter_tools/src/base/process.dart:648:3)
+<asynchronous suspension>
+#11     LocalSignals._handleSignal (package:flutter_tools/src/base/signals.dart:144:7)
+<asynchronous suspension>
+

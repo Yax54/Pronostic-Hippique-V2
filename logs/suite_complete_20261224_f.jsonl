@@ -44285,3 +44285,47 @@ Shell: [CoteTracker/isolate] ✅ 0 mouvements restaurés
 {"testID":8623,"messageType":"print","message":"[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)","type":"print","time":640541}
 {"testID":8623,"messageType":"print","message":"AlertService[§6] migration NON effectuée : propriétaire natif indisponible (ancienne clé conservée)","type":"print","time":640543}
 {"testID":8623,"messageType":"print","message":"AlertService[§3] file : propriétaire natif indisponible, enfilement NON effectué (aucune écriture de repli)","type":"print","time":640546}
+{"testID":8623,"messageType":"print","message":"","type":"print","time":643853}
+{"testID":8623,"messageType":"print","message":"| Test | Parseur | Attendu | Obtenu | Verdict |","type":"print","time":643853}
+{"testID":8623,"messageType":"print","message":"|---|---|---|---|---|","type":"print","time":643853}
+{"testID":8623,"messageType":"print","message":"| T5 | P1 | refusé (arrivée incomplète) | null → refusé | PASS |","type":"print","time":643853}
+{"testID":8623,"messageType":"print","message":"| T5 | P2 | refusé (arrivée incomplète) | [] → refusé | PASS |","type":"print","time":643853}
+{"testID":8623,"messageType":"print","message":"| T5 | P4 | refusé (arrivée incomplète) | null → refusé | PASS |","type":"print","time":643853}
+{"testID":8623,"messageType":"print","message":"| T5 | P5 | refusé (arrivée incomplète) | null → refusé | PASS |","type":"print","time":643853}
+{"testID":8623,"messageType":"print","message":"| T5 | P3 | refusé (n'enregistre plus) | null | PASS |","type":"print","time":643853}
+{"testID":8623,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":643877}
+{"testID":8623,"messageType":"print","message":"[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)","type":"print","time":643877}
+{"testID":8623,"messageType":"print","message":"[AnalyseJournée] Apprentissage ignoré : 0 nouveaux résultats (nbFutures=0, nbAttente=1, déjàTraités=0)","type":"print","time":644485}
+{"testID":8623,"messageType":"print","message":"T5 — TÉMOIN apprentissage : nbMisesAJour 0→0 | poids identiques=true","type":"print","time":644486}
+{"testID":8623,"messageType":"print","message":"T5 — pronostic résolu=false arrivée=null rangFavori=null nbTop3=null nbTop5=null scorePerf=null","type":"print","time":644486}
+{"testID":8623,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":644487}
+{"test":{"id":8625,"name":"T6a — aucun E_SIMPLE_GAGNANT, uniquement un DESORDRE","suiteID":8616,"groupIDs":[8618],"metadata":{"skip":false,"skipReason":null},"line":1044,"column":3,"url":"file:///home/user/flutter_app/test/a6_fiabilite_arrivees_pmu_test.dart"},"type":"testStart","time":644487}
+{"testID":8625,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":644514}
+{"testID":8625,"messageType":"print","message":"[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)","type":"print","time":644514}
+{"testID":8625,"messageType":"print","message":"[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)","type":"print","time":644514}
+{"testID":8625,"messageType":"print","message":"[EloService] 🔄 ELO réinitialisés — persistance: persistee","type":"print","time":644514}
+{"testID":8625,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":644541}
+{"testID":8625,"messageType":"print","message":"[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)","type":"print","time":644541}
+{"testID":8625,"messageType":"print","message":"[AnalyseJournée] Apprentissage ignoré : 0 nouveaux résultats (nbFutures=0, nbAttente=1, déjàTraités=0)","type":"print","time":645148}
+{"testID":8625,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":645174}
+{"testID":8625,"messageType":"print","message":"[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)","type":"print","time":645174}
+{"testID":8625,"messageType":"print","message":"[IaMemory] ⏸️ Arrivée directe R2C8_24122026 REFUSÉE : repli PMU refusé : refusée — aucun rapport ordonné (Tiercé / Quarté / Quinté ORDRE) — réessai possible au prochain cycle","type":"print","time":645178}
+{"testID":8625,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":645203}
+{"testID":8625,"messageType":"print","message":"[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)","type":"print","time":645203}
+{"testID":8625,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":645230}
+{"testID":8625,"messageType":"print","message":"[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)","type":"print","time":645230}
+{"testID":8625,"messageType":"print","message":"[DataRefresh] Chargement programme réseau...","type":"print","time":645232}
+{"testID":8625,"messageType":"print","message":"PMU API: chargement programme 24122026...","type":"print","time":645232}
+{"testID":8625,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 24122026 (0 partants, incomplet)","type":"print","time":645236}
+{"testID":8625,"messageType":"print","message":"[DataRefresh] issue du chargement : incomplet (1 réunion(s))","type":"print","time":645236}
+{"testID":8625,"messageType":"print","message":"[DataRefresh] ✅ 1 réunions chargées","type":"print","time":645236}
+{"testID":8625,"messageType":"print","message":"[WidgetService] 📝 Données prêtes pour le widget natif","type":"print","time":645237}
+{"testID":8625,"messageType":"print","message":"[ClotureT10] R1/C1 → echecEcriture · dépôt structuré non ouvert : la DÉCISION est « verrouillé », mais elle n'a pas pu être persistée. Rien n'est annoncé comme écrit.","type":"print","time":645239}
+{"testID":8625,"messageType":"print","message":"[DataRefresh] ★ Clôture T−10 : ResultatCloture(examinees: 1, poses: 0, deja: 0, echecs: 1, retardMax: 4200s)","type":"print","time":645239}
+{"testID":8625,"messageType":"print","message":"[DataRefresh] ⏸️ R4C8 : arrivée REFUSÉE — repli PMU refusé : refusée — aucun rapport ordonné (Tiercé / Quarté / Quinté ORDRE) (réessai possible au prochain cycle)","type":"print","time":645240}
+{"testID":8624,"result":"error","skipped":false,"hidden":false,"type":"testDone","time":646239}
+{"testID":8625,"result":"error","skipped":false,"hidden":false,"type":"testDone","time":646240}
+{"suite":{"id":8626,"platform":"vm","path":"/home/user/flutter_app/test/b1_t12_detection_gains_tardifs_test.dart"},"type":"suite","time":646244}
+{"test":{"id":8627,"name":"loading /home/user/flutter_app/test/b1_t12_detection_gains_tardifs_test.dart","suiteID":8626,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":646244}
+{"suite":{"id":8628,"platform":"vm","path":"/home/user/flutter_app/test/b1_t12_lot2c_ecriture_securisee_test.dart"},"type":"suite","time":646248}
+{"test":{"id":8629,"name":"loading /home/user/flutter_app/test/b1_t12_lot2c_ecriture_securisee_test.dart","suiteID":8628,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":646248}
