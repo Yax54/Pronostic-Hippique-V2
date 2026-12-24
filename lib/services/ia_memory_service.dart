@@ -7999,21 +7999,35 @@ class IaMemoryService extends ChangeNotifier {
     //      antérieur) est CONSERVÉE : elle n'est pas réécrite par un
     //      producteur nommé. On n'efface donc rien.
     //
-    //   ★ MANDAT 23/12 (suite) — DÉCAISSEMENT CIBLÉ DE L'HÉRITAGE.
+    //   ★ MANDAT 24/12 — CONSTAT A06 : DÉCAISSEMENT PAR IDENTITÉ, JAMAIS PAR
+    //     TYPE.
     //
-    //   L'héritage porte des types dont on ignore le producteur d'origine
-    //   (reliquat d'une version antérieure). Pour un type que CE producteur
-    //   nommé fournit désormais lui-même, conserver AUSSI l'héritage
-    //   compterait ce type deux fois : on retire donc de l'héritage
-    //   UNIQUEMENT les entrées des types présents dans la contribution
-    //   reçue. Les autres types hérités restent intacts (témoin V5 : un type
-    //   tiers Non concerné garde exactement sa valeur).
-    final Set<String> typesFournis =
-        contribution.map((e) => e.typePari).toSet();
+    //   DÉFAUT MESURÉ (témoin `mandat2312_a06_perte_contributions_test`, T1) :
+    //   après la publication globale (sans source) d'`analyseJourneeComplete`,
+    //   l'héritage porte la TOTALITÉ de `statsFusionnees` — la part `profil`,
+    //   la part `suivi_ia` ET les statistiques IA du jour (ces dernières sans
+    //   `cleIdentite`). L'ancien décaissement retirait de l'héritage TOUTES
+    //   les entrées des types fournis par le producteur nommé : la part
+    //   `suivi_ia` (−10 €) et la statistique IA du jour disparaissaient donc
+    //   à la première publication `profil`.
+    //
+    //   RÈGLE MÉTIER : une publication ne supprime jamais la contribution
+    //   valide d'un autre producteur, même sur le même type de pari, et
+    //   l'absence de `cleIdentite` n'autorise aucun effacement.
+    //
+    //   Ce qui est retiré de l'héritage est donc EXACTEMENT ce que ce
+    //   producteur republie : les entrées dont l'IDENTITÉ figure dans sa
+    //   contribution (même ticket, même identité ⇒ une seule comptée).
+    //   Une entrée d'identité différente, ou sans identité, est CONSERVÉE.
+    final Set<String> identitesFournies = <String>{
+      for (final _EntreeStatType e in contribution)
+        if (e.cleIdentite != null) e.cleIdentite!,
+    };
     final List<_EntreeStatType>? herite = _statsTypesParSource[kSourceHeritage];
-    if (herite != null && typesFournis.isNotEmpty) {
+    if (herite != null && identitesFournies.isNotEmpty) {
       final List<_EntreeStatType> restantes = herite
-          .where((e) => !typesFournis.contains(e.typePari))
+          .where((e) =>
+              e.cleIdentite == null || !identitesFournies.contains(e.cleIdentite))
           .toList();
       if (restantes.isEmpty) {
         _statsTypesParSource.remove(kSourceHeritage);
