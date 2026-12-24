@@ -2649,14 +2649,21 @@ class _IaTabBacktestingState extends State<IaTabBacktesting> {
               ),
 
               const SizedBox(height: 10),
+              // ★ AUDIT 24/12 — DÉFAUT DE LAYOUT MESURÉ PAR LE TÉMOIN TG88 :
+              //   ce `Text` n'était pas flexible dans une `Row` de largeur
+              //   bornée → « RenderFlex overflowed by 109 pixels on the right ».
+              //   Correctif : `Expanded` (le texte passe à la ligne). Aucune
+              //   valeur, aucune formule, aucun libellé n'est modifié.
               Row(children: [
                 const Icon(Icons.local_fire_department,
                     color: Color(0xFFFFD700), size: 15),
                 const SizedBox(width: 6),
-                Text(
-                  'Meilleure série gagnante : ${r.meilleureSerieGagnante} paris consécutifs gagnés'
-                  ' (= +${(r.meilleureSerieGagnante * gainMoyenGagne).toStringAsFixed(0)} € d\'affilée)',
-                  style: const TextStyle(color: Colors.white38, fontSize: 14),
+                Expanded(
+                  child: Text(
+                    'Meilleure série gagnante : ${r.meilleureSerieGagnante} paris consécutifs gagnés'
+                    ' (= +${(r.meilleureSerieGagnante * gainMoyenGagne).toStringAsFixed(0)} € d\'affilée)',
+                    style: const TextStyle(color: Colors.white38, fontSize: 14),
+                  ),
                 ),
               ]),
 

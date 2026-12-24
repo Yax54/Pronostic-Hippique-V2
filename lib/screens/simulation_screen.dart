@@ -190,6 +190,17 @@ class _SimulationScreenState extends State<SimulationScreen> {
   ///   reste pleinement utilisable avec ses valeurs en mémoire (ARB-40).
   String? _derniereErreurEtatLabo;
 
+  /// Lecture SEULE de la dernière erreur de persistance de l'état du labo.
+  /// Exposée pour que le refus soit OBSERVABLE (témoin TG90), sans changement
+  /// de comportement.
+  @visibleForTesting
+  String? get derniereErreurEtatLabo => _derniereErreurEtatLabo;
+
+  /// Discipline courante (lecture seule) — utilisée par le témoin de
+  /// redémarrage TG90-b pour comparer l'état affiché à l'état relu du disque.
+  @visibleForTesting
+  SimulationParams get params => _params;
+
   Future<void> _sauvegarderEtat() async {
     try {
       final prefs = await SharedPreferences.getInstance();

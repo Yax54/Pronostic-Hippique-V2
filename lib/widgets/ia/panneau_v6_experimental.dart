@@ -184,14 +184,20 @@ class _PanneauV6ExperimentalState extends State<PanneauV6Experimental> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        // ★ AUDIT 24/12 — DÉFAUT DE LAYOUT MESURÉ PAR LE TÉMOIN TG90 :
+        //   le titre n'était pas flexible dans une `Row` de largeur bornée
+        //   (« RenderFlex overflowed by 35 pixels on the right »).
+        //   Correctif : `Expanded` + `Spacer` retiré (le titre passe à la
+        //   ligne). Aucun libellé, aucune valeur, aucune règle V6 modifiés.
         Row(
           children: <Widget>[
             const Icon(Icons.play_circle_outline, color: _or, size: 18),
             const SizedBox(width: 8),
-            const Text('Exécution — maximum de vraisemblance pénalisé (V6)',
-                style: TextStyle(
-                    color: _or, fontWeight: FontWeight.bold, fontSize: 13)),
-            const Spacer(),
+            const Expanded(
+              child: Text('Exécution — maximum de vraisemblance pénalisé (V6)',
+                  style: TextStyle(
+                      color: _or, fontWeight: FontWeight.bold, fontSize: 13)),
+            ),
             TextButton.icon(
               onPressed: () => setState(_executerV6),
               icon: const Icon(Icons.bolt, size: 16),

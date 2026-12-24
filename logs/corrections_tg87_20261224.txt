@@ -1,0 +1,140 @@
+AUDIT EXHAUSTIF DES REFUS D'ECRITURE ET DE PERSISTANCE — LOT TG87 -> TG90
+Date : 24/12/2026
+Base : HEAD bc75763 (branch main) — commit LOCAL uniquement, aucun push.
+
+=====================================================================
+1. OBJET DU LOT
+=====================================================================
+Validation d'execution (et non seulement de presence de code) des corrections
+des emplacements n°1 a n°12 et n°68, plus contre-epreuves demandees.
+Chaque temoin demarre un SharedPreferences REFUSEUR (test/support/store_refuseur.dart)
+qui renvoie false sur les cles ciblees, sans lever d'exception (G6-E).
+Le redemarrage est simule par SharedPreferences.resetStatic()
+(simulerRedemarrage()), ce qui vide le cache plugin : le cache etant ecrit
+AVANT le magasin, un etat RAM non realigne est ainsi detectable.
+
+=====================================================================
+2. TEMOINS CREES ET MESURES
+=====================================================================
+
+--- TG87 (n°1 a n°6) : test/mandat2312_tg87_n1a6_backtesting_prefs_refus_test.dart
+3/3 PASS.
+[TG87-a] 6 cles refusees (bt_mise, bt_jours, bt_type, bt_confiance_min,
+         bt_discipline, bt_hippodrome) :
+         nbRefusPrefsLabo=1 | erreur="parametre(s) de backtest NON memorise(s) :
+         bt_mise, bt_jours, bt_type, bt_confiance_min, bt_discipline, bt_hippodrome
+         — au redemarrage le labo repartira des valeurs precedentes"
+         | bt_joursSurDisque=false
+         => refus COMPTE, MESSAGE EXPLICITE, AUCUN FAUX SUCCES, AUCUN CRASH.
+[TG87-b] 6 cles acceptees : nbRefusPrefsLabo=0 | bt_joursSurDisque=true
+         => chemin nominal intact (aucun refus fabrique).
+[TG87-c] 1 seule cle refusee (bt_confiance_min) :
+         erreur citee nommement | bt_joursSurDisque=true |
+         bt_confianceSurDisque=false
+         => ARB-40 respecte : pas de suspension generale, les 5 autres
+            ecritures aboutissent et sont bien sur disque.
+
+--- TG88 (n°7 a n°11) : test/mandat2312_tg88_n7a12_transfert_conseils_refus_test.dart
+3/3 PASS. Chemin reel : Simuler -> arrow_forward (transfert) -> Appliquer.
+[TG88-a] 5 cles de transfert refusees :
+         refusNettementDit=true | fauxSucces=false | surDisque=false
+         => l'utilisateur voit "n'ont PAS pu etre transmis", aucun message
+            de succes n'est affiche.
+[TG88-b] cles acceptees :
+         injectSurDisque=true | valeurs = les 5 cles conseils_filtres_*
+         et conseils_inject_pending effectivement ecrites.
+[TG88-c] conseils_inject_pending refuse, filtres acceptes :
+         refusNettementDit=true | fauxSucces=false | injectSurDisque=false
+         | filtresSurDisque=true
+         => perte partielle signalee sans annuler la partie reussie.
+
+--- TG89 (n°10) : test/mandat2312_tg89_n10_conseils_flag_inject_refus_test.dart
+2/2 PASS. Chemin reel : nav.goTo(2) puis nav.goTo(1) sur ConseilsScreen.
+[TG89-a] flag conseils_inject_pending refuse :
+         signale=true | flagSurDisque=true | valeurFlag=true
+         => le drapeau non consomme est signale ; il reste a true sur disque
+            (pas de perte silencieuse du marqueur).
+[TG89-b] flag accepte :
+         signale=false | valeurFlag=false
+         => consommation nominale inchangee.
+
+--- TG90 (n°68) : test/mandat2312_tg90_n68_labo_etat_refus_test.dart
+2/2 PASS. Chemin reel : SimulationScreen, appui sur "Plat" -> _sauvegarderEtat().
+[TG90-a] labo_ia_etat_v1 refuse :
+         erreur="etat du laboratoire NON memorise (labo_ia_etat_v1) — il
+         repartira de l'etat precedent au prochain demarrage"
+         | surDisque=false | snackBar=1
+         => refus signale a l'utilisateur (SnackBar) + etat d'erreur expose.
+[TG90-b] accepte : erreur=null | surDisque=true |
+         brut={"discipline":"Plat","mults":{},"actifs":[]}
+         puis simulerRedemarrage() + remontage :
+         apresRedemarrage discipline=Plat
+         => la persistance est REELLEMENT relue apres redemarrage.
+
+=====================================================================
+3. DEFAUTS DE PRODUCTION DECOUVERTS PAR CES TEMOINS (et corriges)
+=====================================================================
+D5 — lib/widgets/ia/ia_tab_backtesting.dart (~L2652, _buildBtResultats)
+     Le Text "Meilleure serie gagnante : ..." n'etait pas flexible dans une
+     Row de largeur bornee.
+     MESURE : "A RenderFlex overflowed by 109 pixels on the right."
+     CORRECTIF : Expanded autour du Text (layout uniquement, aucun calcul
+     modifie, aucun critere/ poids touche).
+
+D6 — lib/widgets/ia/panneau_v6_experimental.dart (L187)
+     Le titre "Execution — maximum de vraisemblance penalise (V6)" n'etait pas
+     flexible ; un Spacer suivait.
+     MESURE : "A RenderFlex overflowed by 35 pixels on the right."
+     CORRECTIF : Expanded sur le titre, suppression du Spacer.
+     Le mecanisme V6 lui-meme (poids, seuils, cascade) n'est PAS modifie.
+
+OBSERVATION DE TESTABILITE (sans changement de comportement)
+D7 — lib/screens/simulation_screen.dart : ajout de deux getters
+     @visibleForTesting (derniereErreurEtatLabo, params). Lecture seule,
+     aucune logique modifiee.
+
+=====================================================================
+4. PIEGES DE MONTAGE DOCUMENTES (pour les temoins suivants)
+=====================================================================
+- find.byType(ElevatedButton) ne matche PAS ElevatedButton.icon
+  (sous-classe privee _ElevatedButtonWithIcon).
+- Le libelle "Appliquer vers Conseils IA" apparait 2 fois (titre + bouton) :
+  utiliser find.byIcon(Icons.arrow_forward).
+- IaTabBacktesting exige ChangeNotifierProvider<NavigationNotifier>.value.
+- ConseilsScreen exige MultiProvider([NavigationNotifier, DataRefreshService]).
+- IaArchiveService.securiser() remet cyclesEchecConsecutifs a 0 apres ecriture
+  reussie du shard : un temoin ne doit pas affirmer ce compteur.
+
+=====================================================================
+5. NON-REGRESSION
+=====================================================================
+flutter analyze (3 lib + 4 tests) : "No issues found!"
+flutter test e10_g43_v6 + e10_g47_backtesting + pc11_v6_execution
+             + v6_d2_concurrence + tg87 : 00:07 +45: All tests passed!
+(43 tests existants + 3 temoins TG87 ; 0 echec, 0 skip)
+
+=====================================================================
+6. RECONCILIATION DES COMPTEURS (etat du lot)
+=====================================================================
+Temoins d'execution realises a ce stade :
+  TG86-c 5/5 | TG86-a 3/3 | TG86-b 3/3 | TG86-i 3/3
+  TG87 3/3 | TG88 3/3 | TG89 2/2 | TG90 2/2
+=> 24 tests de temoins, tous PASS.
+Emplacements couverts par temoin d'execution : n°1-6 (TG87),
+n°7-11 (TG88), n°10 (TG89), n°68 (TG90), n°53/61/66/76/77+L874 (TG86-i/b).
+Reste a traiter : consignes P5, P6, P7, P8, P9, puis cloture
+(inventaire final, analyze global, suite machine complete, APK universel
+signe, doc consolidee append-only, sauvegarde Genspark verifiee,
+UN SEUL push origin/main, RAPPORT FINAL UNIQUE).
+
+=====================================================================
+7. GARANTIES VERIFIEES DANS CE LOT
+=====================================================================
+[x] aucun faux succes (TG87-a, TG88-a, TG88-c)
+[x] aucune ecriture refusee comptee comme ecrite (surDisque=false verifie)
+[x] aucune perte silencieuse (message explicite + compteur)
+[x] pas de suspension generale sur refus non critique (TG87-c, ARB-40)
+[x] coherence apres redemarrage simule (TG90-b : discipline=Plat relue)
+[x] aucun mecanisme financier / math / 19 criteres / V6 / seuils D4 modifie
+[x] aucun test affaibli, aucun test existant modifie pour contourner
+[x] aucun dart format, aucune upgrade Flutter/Dart
