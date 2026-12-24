@@ -78,6 +78,17 @@ class PrefsCoherence {
   int _nbEcritures = 0;
   int _nbRechargements = 0;
   int _nbRelecturesParEcriture = 0;
+  int _nbRechargementsNonStabilises = 0;
+
+  /// Vrai si le DERNIER rechargement a été forcé après épuisement des
+  /// tentatives de stabilisation. Un appelant qui exige une relecture
+  /// stabilisée peut le vérifier — aucune valeur ne fait croire à une
+  /// relecture normale quand elle ne l'était pas.
+  bool _dernierRechargementForce = false;
+  bool get dernierRechargementForce => _dernierRechargementForce;
+
+  /// Nombre de relectures forcées depuis le début du processus.
+  int get nbRechargementsNonStabilises => _nbRechargementsNonStabilises;
 
   int get nbEcritures => _nbEcritures;
   int get nbRechargements => _nbRechargements;
@@ -94,6 +105,8 @@ class PrefsCoherence {
     _nbEcritures = 0;
     _nbRechargements = 0;
     _nbRelecturesParEcriture = 0;
+    _nbRechargementsNonStabilises = 0;
+    _dernierRechargementForce = false;
   }
 
   /// Zone : « je suis DANS une écriture coordonnée » (réentrance des reloads
@@ -133,19 +146,41 @@ class PrefsCoherence {
     return completer.future;
   }
 
+  /// Délai MAXIMAL accordé au drainage des écritures en vol.
+  ///
+  /// Sans cette borne, une écriture qui ne revient JAMAIS (magasin suspendu,
+  /// canal de plateforme bloqué) figeait TOUS les rechargements de
+  /// l'application, et donc tous les services qui en dépendent. Mesuré :
+  /// `v29_b5c_rdr05_elo_reset_test.dart` (contrôles E et G) se bloquait
+  /// indéfiniment parce que le magasin y est suspendu par le test lui-même.
+  ///
+  /// Dépasser ce délai n'est PAS présenté comme normal : le rechargement
+  /// sort par la branche forcée, qui l'EXPOSE (`dernierRechargementForce`,
+  /// `nbRechargementsNonStabilises`, trace).
+  static const Duration delaiAttenteEcritures = Duration(milliseconds: 1200);
+
   /// Attend que TOUTES les écritures en vol soient terminées.
-  Future<void> _attendreEcritures() async {
+  ///
+  /// Rend `true` si le registre est réellement VIDE au retour, `false` si le
+  /// délai [delaiAttenteEcritures] a été dépassé sans que les écritures
+  /// aboutissent (écriture bloquée). L'appelant DOIT alors ne rien présenter
+  /// comme stabilisé.
+  Future<bool> _attendreEcritures() async {
     // Boucle : une écriture peut naître pendant l'attente.
     var tours = 0;
     while (_enVol.isNotEmpty && tours < 64) {
       final copie = List<Future<void>>.from(_enVol);
       try {
-        await Future.wait(copie);
+        // `Future.wait` sans `eagerError` : une écriture en échec ne doit
+        // jamais faire échouer un rechargement.
+        await Future.wait(copie).timeout(delaiAttenteEcritures);
       } catch (_) {
-        // Une écriture en échec ne doit jamais faire échouer un rechargement.
+        // Échec d'écriture ou délai dépassé. On ne peut pas attendre mieux.
+        if (_enVol.isNotEmpty) return false;
       }
       tours++;
     }
+    return _enVol.isEmpty;
   }
 
   /// Relit le STOCKAGE et remplace le cache — jamais pendant une écriture.
@@ -197,21 +232,51 @@ class PrefsCoherence {
   Future<void> _reloadBrut() async {
     const maxEssais = 8;
     for (var essai = 0; essai < maxEssais; essai++) {
-      await _attendreEcritures();
+      final draine = await _attendreEcritures();
+      if (!draine) {
+        // Le registre ne se vide pas : inutile de refaire huit fois la même
+        // attente vaine. On sort tout de suite par la branche forcée.
+        await _relectureForcee(
+            'écriture(s) en vol NON drainée(s) dans le délai imparti',
+            attendreEncore: false);
+        return;
+      }
       final prefs = await SharedPreferences.getInstance();
       final generationAvant = _generationEcritures;
       await prefs.reload();
       _nbRechargements++;
       final aucuneNouvelle = _generationEcritures == generationAvant;
-      if (aucuneNouvelle && _enVol.isEmpty) return;
+      if (aucuneNouvelle && _enVol.isEmpty) {
+        _dernierRechargementForce = false;
+        return;
+      }
       _nbRelecturesParEcriture++;
     }
-    // Au-delà de la borne : on garde le dernier état relu. Le cache reste
-    // cohérent avec un état où des écritures étaient en vol — cas
-    // pathologique (écritures en continu), jamais observé en production.
+    // ── SORTIE DE SECOURS : au-delà de la borne, on ne présente JAMAIS un
+    //    état non stabilisé comme fiable (obligation explicite).
+    await _relectureForcee('instabilité persistante après $maxEssais essais');
+  }
+
+  /// Dernier recours : une ultime attente (bornée) puis une relecture.
+  ///
+  /// Le fait est TRACÉ et EXPOSÉ : `dernierRechargementForce` vaut `true`
+  /// et `nbRechargementsNonStabilises` est incrémenté. Aucun silence ne peut
+  /// laisser croire à une relecture stabilisée — un appelant qui exige une
+  /// lecture prouvée peut consulter `dernierRechargementForce`.
+  Future<void> _relectureForcee(String motif,
+      {bool attendreEncore = true}) async {
+    _nbRechargementsNonStabilises++;
+    final draine = attendreEncore ? await _attendreEcritures() : false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    _nbRechargements++;
+    _dernierRechargementForce = true;
     if (kDebugMode) {
-      debugPrint('[PrefsCoherence] ⚠️ rechargement non stabilisé après '
-          '$maxEssais essais (écritures continues)');
+      debugPrint('[PrefsCoherence] ⚠️ rechargement NON STABILISÉ ($motif) : '
+          'relecture forcée ; registre vidé=${draine ? 'oui' : 'NON'} '
+          '(${_enVol.length} écriture(s) encore en vol). '
+          'L\'instantané n\'est PAS garanti cohérent — à ne pas traiter '
+          'comme fiable');
     }
   }
 

@@ -10,6 +10,7 @@
 //  Les tests portent SUR LE CODE DE PRODUCTION (`lib/services/prefs_coherence.dart`).
 // ═══════════════════════════════════════════════════════════════════════════
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -260,5 +261,105 @@ void main() {
     expect(PrefsCoherence.instance.nbEcritures, 1);
     expect(PrefsCoherence.instance.nbRechargements, 2,
         reason: 'reload() et clesAvecPrefixe() lisent tous deux le stockage');
+  });
+
+  // ── 9. ÉCRITURE BLOQUÉE : au-delà des 8 tentatives, l'état NON STABILISÉ
+  //      est EXPOSÉ — jamais présenté comme fiable.
+  //
+  //      Sans la borne de drainage, ce cas figeait définitivement (mesuré :
+  //      v29_b5c_rdr05_elo_reset_test.dart contrôles E et G, timeout 30 s).
+  //      Le rechargement doit RENDRE la main, et DIRE qu'il n'est pas stable.
+  // ─────────────────────────────────────────────────────────────────────────
+  test('TG92-9 — écriture jamais aboutie : reload() rend la main et EXPOSE '
+      'l\'état non stabilisé', () async {
+    store.suspendre('cle_bloquee');
+
+    final bloquee = PrefsCoherence.instance.ecrire(() async =>
+        (await SharedPreferences.getInstance()).setString('cle_bloquee', 'v'));
+    await _laisserProgresser();
+
+    final chrono = Stopwatch()..start();
+    await PrefsCoherence.instance.reload();
+    chrono.stop();
+
+    // 1) La main est RENDUE dans le délai imparti (aucun interblocage).
+    expect(chrono.elapsed, lessThan(const Duration(seconds: 5)),
+        reason: 'CORRECTION : le drainage est BORNÉ — un magasin suspendu ne '
+            'fige plus tous les rechargements de l\'application');
+
+    // 2) L'état non stabilisé est EXPOSÉ, pas dissimulé.
+    expect(PrefsCoherence.instance.dernierRechargementForce, isTrue,
+        reason: 'EXPOSITION : l\'appelant peut constater que la relecture '
+            'n\'était PAS stabilisée');
+    expect(PrefsCoherence.instance.nbRechargementsNonStabilises, 1,
+        reason: 'EXPOSITION : compteur incrémenté');
+
+    // 3) Le cache n'est jamais présenté comme la vérité : la clé n'est pas
+    //    dans l'instantané (elle n'est pas encore sur le magasin), et une
+    //    lecture de VÉRIFICATION par le stockage ne la prétend pas présente.
+    expect(await PrefsCoherence.instance.contientSurStockage('cle_bloquee'),
+        isFalse,
+        reason: 'l\'instantané décrit ce que le magasin contenait : la clé '
+            'n\'y était pas encore — aucune valeur périmée n\'est présentée '
+            'comme fiable');
+
+    // 4) Dès que l'écriture aboutit, une relecture NORMALE rétablit la
+    //    cohérence et la marque redevient franche.
+    store.liberer();
+    await bloquee;
+    await PrefsCoherence.instance.reload();
+    expect(PrefsCoherence.instance.dernierRechargementForce, isFalse,
+        reason: 'après stabilisation, le drapeau est remis à faux');
+    expect(await PrefsCoherence.instance.contientSurStockage('cle_bloquee'),
+        isTrue);
+  });
+
+  // ── 10. GARDE STATIQUE : couverture effective et absence de contournement.
+  //
+  //      Aucun accès DIRECT au magasin (`prefs.reload()`) ne doit subsister
+  //      dans `lib/` hors du mécanisme partagé, et `reloadSansDrain()` ne
+  //      doit rester appelé que par le balayage du reset — les deux seuls cas
+  //      autorisés par sa documentation.
+  // ─────────────────────────────────────────────────────────────────────────
+  test('TG92-10 — aucun rechargement brut ni drainage sans garde hors du '
+      'mécanisme', () {
+    final racine = Directory.current;
+    final libDir = Directory('${racine.path}/lib');
+    expect(libDir.existsSync(), isTrue,
+        reason: 'le répertoire lib/ doit être le répertoire courant du test');
+
+    final rechargesBruts = <String>[];
+    final sansDrain = <String>[];
+
+    for (final f in libDir.listSync(recursive: true).whereType<File>()) {
+      if (!f.path.endsWith('.dart')) continue;
+      if (f.path.endsWith('lib/services/prefs_coherence.dart')) continue;
+      final lignes = f.readAsLinesSync();
+      for (var i = 0; i < lignes.length; i++) {
+        final l = lignes[i];
+        final code = l.trimLeft();
+        if (code.startsWith('//') || code.startsWith('///')) continue;
+        if (l.contains('prefs.reload()')) {
+          rechargesBruts.add('${f.path}:${i + 1}');
+        }
+        if (l.contains('reloadSansDrain()')) {
+          sansDrain.add('${f.path}:${i + 1}');
+        }
+      }
+    }
+
+    expect(rechargesBruts, isEmpty,
+        reason: 'CONTRÔLE : tout rechargement passe par '
+            'PrefsCoherence.instance.reload() — aucun `prefs.reload()` brut, '
+            'sinon la cause mesurée R01c-B reste ouverte sur ce site');
+
+    expect(sansDrain, hasLength(lessThanOrEqualTo(2)),
+        reason: 'CONTRÔLE : `reloadSansDrain()` reste réservé au balayage du '
+            'reset (deux appels : le balayage et sa passe de contrôle)'
+            '${sansDrain.isEmpty ? '' : ' — trouvés : $sansDrain'}');
+    for (final s in sansDrain) {
+      expect(s, contains('lib/services/backup_service.dart'),
+          reason: 'seul le balayage du reset est autorisé à ne pas drainer');
+    }
   });
 }

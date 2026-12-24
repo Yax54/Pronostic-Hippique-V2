@@ -84,6 +84,7 @@ import '../_core/depot.dart';
 import '../_core/empreinte_contenu.dart';
 import 'format_sauvegarde.dart';
 import 'transaction_globale.dart';
+import '../../../services/prefs_coherence.dart';
 
 /// Nom d'opération journalisé pour une restauration multi-supports.
 ///
@@ -1523,6 +1524,11 @@ class Restaurateur {
         );
         if (blocPrefs is Map) {
           final prefs = await SharedPreferences.getInstance();
+          // ★ COHÉRENCE PREFS : le contrôle « clé critique PERDUE » doit lire
+          //   le STOCKAGE, sinon un cache amputé par un `reload()` concurrent
+          //   ferait signaler une perte inexistante — et, à l'inverse, une
+          //   clé réellement perdue pourrait passer pour présente.
+          await PrefsCoherence.instance.reload();
           final avant = <String>{for (final k in blocPrefs.keys) '$k'};
           for (final cle in TransactionGlobale.clesCritiques) {
             // Seules les clés critiques PRÉSENTES AVANT sont concernées.

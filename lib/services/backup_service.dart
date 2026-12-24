@@ -2463,6 +2463,12 @@ class BackupService {
       //     `enregistrer` est idempotent (empreinte de contenu) : rejouer ne
       //     duplique rien. Aucune donnée historique n'est supprimée.
       const recup = RecuperateurRapports();
+      // ★ COHÉRENCE PREFS : la reconstruction du corpus lit TOUTES les clés.
+      //   `getKeys()` énumère le cache du greffon, qu'un `reload()` concurrent
+      //   peut amputer (défaut mesuré R01c-B) : des rapports réellement
+      //   présents sur le disque seraient alors absents du corpus reconstruit.
+      //   On relit donc le stockage avant de constituer la racine.
+      await PrefsCoherence.instance.reload();
       final racine = <String, Object?>{
         for (final cle in prefs.getKeys()) cle: prefs.get(cle),
       };
