@@ -114,9 +114,17 @@ class ProfileProfilTabState extends State<ProfileProfilTab> {
   Widget _buildSectionIa() {
     final ia      = IaPersonalityService.instance;
     final niveau  = ia.niveau;
-    final forme   = ia.forme;
     final stats   = IaMemoryService.instance.calculerStats();
-    // Sync stats dans le service
+    // ★ AUDIT 24/12 (bloc 1, famille « absence de donnée présentée comme une
+    //   mesure ») — Une humeur (« Prudente ») n'est pas un diagnostic mesuré.
+    //   À zéro course évaluée, `tauxFavoriGagnant` vaut 0 % et le mécanisme de
+    //   personnalité en déduit « prudente » : c'est une ABSENCE de mesure, pas
+    //   une mesure basse. Aucun mécanisme de personnalité n'est modifié : on
+    //   ne fait que distinguer, À L'AFFICHAGE, « aucune donnée » d'un profil
+    //   réellement évalué.
+    final bool aucuneDonnee = stats.coursesAvecResultat == 0;
+    final forme   = aucuneDonnee ? null : ia.forme;
+    // Sync stats dans le service (inchangé : le mécanisme reste intact)
     ia.mettreAJourStats(
       coursesAvecResultat: stats.coursesAvecResultat,
       tauxReussite:        stats.tauxFavoriGagnant,
@@ -207,12 +215,24 @@ class ProfileProfilTabState extends State<ProfileProfilTab> {
                     Text('Âge : ${ia.ageLabel}',
                         style: const TextStyle(color: Colors.white54, fontSize: 13)),
                     Row(
-                      children: [
-                        Text(forme.emoji, style: const TextStyle(fontSize: 13)),
-                        const SizedBox(width: 4),
-                        Text(forme.label,
-                            style: const TextStyle(color: Colors.white54, fontSize: 12)),
-                      ],
+                      children: aucuneDonnee
+                          ? const [
+                              Text('—',
+                                  style: TextStyle(
+                                      color: Colors.white38, fontSize: 12)),
+                              SizedBox(width: 4),
+                              Text('aucune course évaluée',
+                                  style: TextStyle(
+                                      color: Colors.white38, fontSize: 12)),
+                            ]
+                          : [
+                              Text(forme!.emoji,
+                                  style: const TextStyle(fontSize: 13)),
+                              const SizedBox(width: 4),
+                              Text(forme.label,
+                                  style: const TextStyle(
+                                      color: Colors.white54, fontSize: 12)),
+                            ],
                     ),
                   ],
                 ),
