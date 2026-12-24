@@ -1,0 +1,103 @@
+================================================================================
+RECONCILIATION DES INVENTAIRES SUCCESSIFS — 200 -> 189 -> 175 -> 167
+Date : 2026-12-24 — jeton c4038227412d — branche main (LOCAL)
+Methode : re-execution machine du meme scanner sur CHAQUE commit (git archive
+          <commit> lib | tar -x), puis comparaison site par site.
+Aucun chiffre n'est repris de memoire : tous sont re-mesures.
+================================================================================
+
+0. CE QUI A ETE RE-MESURE [MESURE]
+   Outil : /home/user/audit_tools2/inventaire_persistance.py (v2), plus un
+   balayage brut « commentaires inclus » (equivalent v1) pour isoler l'effet
+   du CHANGEMENT DE METHODE.
+   Regex commune (les deux methodes) :
+     (prefs|_prefs|p|sharedPreferences|_sharedPreferences|sp|_sp|
+      prefsInstance|_prefsInstance|pref|_pref).(setStringList|setString|setInt|
+      setDouble|setBool|remove|clear)(
+
+1. PREMIER ECART : 200 -> 194/195 = CHANGEMENT DE METHODE, PAS DE CODE
+   Etat « e5dc6e1 » (TG69, derniere etape avant la serie TG70..TG78) :
+     - balayage v1 (commentaires INCLUS)        : 200 sites
+     - balayage v2 (commentaires EXCLUS)        : 194 lignes / 195 appels
+       (une ligne porte deux appels -> le compteur par appel donne 195)
+   -> les 6 sites en trop de l'inventaire du 23/12 sont des LIGNES DE
+      COMMENTAIRE qui evoquent `prefs.setString(` / `prefs.remove(` :
+        lib/services/alert_service.dart L5386
+        lib/services/backup_service.dart L3958
+        lib/services/backup_service.dart L4048
+        lib/services/cote_tracker_service.dart L189
+        lib/services/pronostic_resultats_repository.dart L84
+        lib/services/surveillance_elo_service.dart L199
+   Conclusion : 200 n'a jamais ete « 200 emplacements reels ». C'etait
+   194 emplacements reels (+1 appel double = 195 appels) plus 6 commentaires
+   pris pour des ecritures. Aucun emplacement n'a ete « supprime » par
+   commodite : le scanner v2 EXCLUT les commentaires et REMONTE les lignes
+   precedentes quand l'assignation est coupee (faux negatifs corriges).
+
+   Ecart de CLASSIFICATION (11 consommes -> 77 consommes) = aussi methode :
+     l'inventaire v1 ne testait que 4 contextes (`if (`, `= await`, `return`,
+     `&&`/`||`). La v2 ajoute : `== false/true`, `!await`, `while (`, `.then(`,
+     ternaire, argument de fonction, et surtout LECTURE DES LIGNES PRECEDENTES
+     quand la ligne courante ne porte que `await` (faux negatifs mesures sur
+     alert_service._save() l.1458/1469).
+     -> 11 -> 77 consommes N'EST PAS une correction de code : c'est la
+        reconnaissance correcte de contextes deja presents.
+
+2. DEUXIEME ECART : 195 -> 167 = CHANGEMENTS DE CODE (TG73..TG78), tous
+   justifies par une EXTRACTION DE HELPER (aucune ecriture supprimee)
+   Comptage machine par commit (meme scanner v2) :
+     04c3c73 TG70  : 195      (aucun site retire — 1 booleen capture en place)
+     fcc5272 TG71  : 195
+     9d0e4f6 TG72  : 195
+     2f2fbc3 TG73  : 194   (-1 : 2 sites migres vers `_ecrireOuLeve`, +1 helper)
+     16f947a       : 194   (inventaire v2 : commit de LOG seulement, lib/ intact)
+     55b24b7 TG74  : 187   (-7 : 9 sites migres vers 2 helpers
+                                  `_ecrireOuRefuser` / `_ecrireListeOuRefuser`)
+     ac3346b TG75  : 185   (-2 : 2 setString + 1 remove -> `_ecrireOuLeve` deja
+                                  present ; 2 sites nets)
+     7146cb2 TG76  : 175   (-10 : 13 sites -> 3 helpers non bloquants)
+     afeb6fc TG77  : 171   (-4 : 6 sites -> 2 helpers `_ecrireBoolOuLeve`,
+                                  `_retirerOuLeve`)
+     a81698a TG78  : 167   (-4 : 6 sites -> 2 helpers `_ecrireSignale`,
+                                  `_retirerSignale`)
+     5db5597       : 167   (log seulement)
+   Somme : -1 -7 -2 -10 -4 -4 = -28 ; 195 - 28 = 167. CONCORDE.
+
+   Pourquoi un site migre fait BAISSER le compteur ?
+     Avant : l'appel `prefs.setX(...)` etait ecrit EN PLACE (1 site comptable).
+     Apres : l'appel vit UNE FOIS dans le helper (1 site), et les N appelants
+     appellent le helper (pas des `prefs.setX`).
+     Donc N sites en place -> 1 site dans le helper = -(N-1).
+     Verifications : TG73 N=2 -> -1 ; TG74 N=9, 2 helpers -> -7 ;
+     TG75 N=2 (reutilise un helper existant) -> -2 ; TG76 N=13, 3 helpers -> -10 ;
+     TG77 N=6, 2 helpers -> -4 ; TG78 N=6, 2 helpers -> -4.
+   AUCUNE ecriture de production n'a ete supprimee. Chaque ecriture existe
+   toujours : soit en place (booleen capture), soit dans un helper unique.
+
+3. POURQUOI 175 A ETE ECRIT DANS LE COMMIT 5db5597
+   Le log `logs/inventaire_persistance_v2.txt` avait ete regenere a l'etat
+   HEAD=7146cb2 (avant TG77 et TG78) puis commite avec un message posterieur.
+   -> le fichier commite decrivait 175 sites alors que l'arbre en portait 167.
+   C'est un DEFAUT DE DOCUMENTATION (log perime), pas de code.
+   CORRIGE ICI : le log est regenere a l'etat HEAD (167 / 90 / 77) et commite
+   sous le message de reconciliation, avec la presente note.
+
+4. DECOMPTE FINAL, TOUS COMPTEURS [MESURE A HEAD]
+   - sites recenses                 : 167
+   - booleen consomme                : 90
+   - booleen NON consomme (a classer): 77
+   - fichiers concernes              : 39
+   Concordance : 90 + 77 = 167. OK.
+   Historique une fois la methode unifiee (v2 partout) :
+     195 (TG69) -> 194 (TG73) -> 187 (TG74) -> 185 (TG75) -> 175 (TG76)
+     -> 171 (TG77) -> 167 (TG78).
+
+5. AUCUN ELEMENT OUBLIE
+   - 6 faux sites (commentaires) : listes nominativement au point 1 ;
+   - 28 sites « disparus » du compteur : tous expliques par extraction de
+     helper, avec le compte exact par commit et par helper (point 2) ;
+   - 28 sites restent suivis a leur NOUVEL emplacement (les helpers), et sont
+     CLASSE COMME CONSOMMES (leur booleen est capture dans le helper) ;
+   - les 90 « consommes » restent a verifier au cas par cas (le scanner v2 est
+     heuristique) : c'est l'objet du recensement 4 categories a la cloture.
+================================================================================

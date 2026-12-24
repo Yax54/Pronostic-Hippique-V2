@@ -3,21 +3,21 @@ INVENTAIRE EXHAUSTIF — SITES D'ÉCRITURE SharedPreferences (lib/, production)
 Date : 2026-12-24 — v2 (recalcul machine, même méthode que le 23/12)
 ================================================================================
 
-Sites recensés : 175
-  booléen consommé     (à vérifier au cas par cas) : 86
-  booléen NON consommé (à classer)                 : 89
+Sites recensés : 167
+  booléen consommé     (à vérifier au cas par cas) : 90
+  booléen NON consommé (à classer)                 : 77
 
 Par méthode :
-  setString        72
-  remove           49
+  setString        69
+  remove           46
   setStringList    23
-  setBool          17
+  setBool          15
   setInt            8
   setDouble         6
 
 Par fichier :
-    25  lib/services/ia_memory_service.dart
     23  lib/services/backup_service.dart
+    21  lib/services/ia_memory_service.dart
     13  lib/widgets/ia/ia_tab_backtesting.dart
      7  lib/screens/conseils_screen.dart
      7  lib/screens/roi_value_screen.dart
@@ -25,7 +25,6 @@ Par fichier :
      7  lib/services/data_refresh_service.dart
      7  lib/services/elo_service.dart
      6  lib/data/connaissances/_sauvegarde/transaction_globale.dart
-     6  lib/services/ia_narrative_memory_service.dart
      6  lib/services/quasi_gros_paris_service.dart
      5  lib/screens/ia_performance_screen.dart
      5  lib/services/arrivee_officielle_service.dart
@@ -38,6 +37,7 @@ Par fichier :
      2  lib/services/cote_tracker_service.dart
      2  lib/services/gains_tardifs_notifies_store.dart
      2  lib/services/ia_audit_cache_service.dart
+     2  lib/services/ia_narrative_memory_service.dart
      2  lib/services/surveillance_elo_service.dart
      2  lib/utils/conservation_divergences.dart
      1  lib/providers/pmu_provider.dart
@@ -236,43 +236,35 @@ lib/services/ia_badges_service.dart  (1 site(s))
   L328    [CONSOMME    ] setString     | final bool ok = await sp.setString(_key, jsonEncode(map));
 
 --------------------------------------------------------------------------------
-lib/services/ia_memory_service.dart  (25 site(s))
+lib/services/ia_memory_service.dart  (21 site(s))
 --------------------------------------------------------------------------------
-  L1232   [NON_CONSOMME] setBool       | (prefs) => prefs.setBool(_migrationSuiteIAClassiqueKey, true),
-  L3527   [NON_CONSOMME] setBool       | (p) => p.setBool('ia_precision_migrated_v3', true),
   L3889   [CONSOMME    ] setString     | final bool ok = await prefs.setString(cle, valeur);
-  L3911   [CONSOMME    ] setString     | final bool ok = await prefs.setString(cle, valeur);
-  L3926   [CONSOMME    ] setStringList | final bool ok = await prefs.setStringList(cle, valeur);
-  L3940   [CONSOMME    ] remove        | final bool ok = await prefs.remove(cle);
-  L4014   [CONSOMME    ] setString     | await prefs.setString(
-  L4169   [CONSOMME    ] setString     | ventilationEcrite = await prefs.setString(
-  L4215   [NON_CONSOMME] remove        | ? await prefs.remove(_statsTypesSourcesKey)
-  L4230   [CONSOMME    ] setStringList | await prefs.setStringList(_statsTypesKey, agregatAecrire);
-  L4267   [NON_CONSOMME] remove        | ? await prefs.remove(_statsTypesSourcesKey)
-  L4339   [CONSOMME    ] setString     | await prefs.setString(
-  L5757   [NON_CONSOMME] setBool       | await prefs.setBool(_marqueurArchiveV6Key, true);
-  L6007   [CONSOMME    ] setString     | final ok = await prefs.setString(_thetaV6Key, texte);
-  L6017   [NON_CONSOMME] remove        | final retour = avant == null ? await prefs.remove(_thetaV6Key)
-  L6018   [NON_CONSOMME] setString     | : await prefs.setString(_thetaV6Key, avant);
-  L6031   [CONSOMME    ] setString     | if (!await prefs.setString(_derniereReestimationV6Key, date)) {
-  L8258   [CONSOMME    ] setStringList | final bool ecrit = await p.setStringList(_statsTypesKey, agregatRepare);
-  L8282   [CONSOMME    ] remove        | final bool retire = await p.remove(_statsTypesKey);
-  L9509   [CONSOMME    ] remove        | valeur == null ? prefs.remove(cle) : prefs.setString(cle, valeur);
-  L9509   [CONSOMME    ] setString     | valeur == null ? prefs.remove(cle) : prefs.setString(cle, valeur);
-  L10039  [CONSOMME    ] remove        | final bool retire = await prefs.remove(_premiumDuJourKey);
-  L10097  [NON_CONSOMME] remove        | await prefs.remove(_premiumHistoriqueKey);
-  L10098  [NON_CONSOMME] remove        | await prefs.remove(_premiumDuJourKey);
-  L10227  [NON_CONSOMME] setString     | (prefs) => prefs.setString(premiumWidgetsSelectionKey, jsonEncode(root)),
+  L3903   [CONSOMME    ] setBool       | final bool ok = await prefs.setBool(cle, valeur);
+  L3916   [CONSOMME    ] remove        | final bool ok = await prefs.remove(cle);
+  L3938   [CONSOMME    ] setString     | final bool ok = await prefs.setString(cle, valeur);
+  L3953   [CONSOMME    ] setStringList | final bool ok = await prefs.setStringList(cle, valeur);
+  L3967   [CONSOMME    ] remove        | final bool ok = await prefs.remove(cle);
+  L4041   [CONSOMME    ] setString     | await prefs.setString(
+  L4196   [CONSOMME    ] setString     | ventilationEcrite = await prefs.setString(
+  L4242   [NON_CONSOMME] remove        | ? await prefs.remove(_statsTypesSourcesKey)
+  L4257   [CONSOMME    ] setStringList | await prefs.setStringList(_statsTypesKey, agregatAecrire);
+  L4294   [NON_CONSOMME] remove        | ? await prefs.remove(_statsTypesSourcesKey)
+  L4366   [CONSOMME    ] setString     | await prefs.setString(
+  L6034   [CONSOMME    ] setString     | final ok = await prefs.setString(_thetaV6Key, texte);
+  L6044   [NON_CONSOMME] remove        | final retour = avant == null ? await prefs.remove(_thetaV6Key)
+  L6045   [NON_CONSOMME] setString     | : await prefs.setString(_thetaV6Key, avant);
+  L6058   [CONSOMME    ] setString     | if (!await prefs.setString(_derniereReestimationV6Key, date)) {
+  L8285   [CONSOMME    ] setStringList | final bool ecrit = await p.setStringList(_statsTypesKey, agregatRepare);
+  L8309   [CONSOMME    ] remove        | final bool retire = await p.remove(_statsTypesKey);
+  L9536   [CONSOMME    ] remove        | valeur == null ? prefs.remove(cle) : prefs.setString(cle, valeur);
+  L9536   [CONSOMME    ] setString     | valeur == null ? prefs.remove(cle) : prefs.setString(cle, valeur);
+  L10066  [CONSOMME    ] remove        | final bool retire = await prefs.remove(_premiumDuJourKey);
 
 --------------------------------------------------------------------------------
-lib/services/ia_narrative_memory_service.dart  (6 site(s))
+lib/services/ia_narrative_memory_service.dart  (2 site(s))
 --------------------------------------------------------------------------------
-  L111    [NON_CONSOMME] setString     | await prefs.setString(_key, jsonEncode(next.toJson()));
-  L141    [NON_CONSOMME] setString     | await prefs.setString(_key, jsonEncode(next.toJson()));
-  L154    [NON_CONSOMME] remove        | await prefs.remove(_key);
-  L196    [NON_CONSOMME] remove        | await prefs.remove(iaNarrativeDailyCacheKey);
-  L214    [NON_CONSOMME] setString     | await prefs.setString(
-  L250    [NON_CONSOMME] remove        | await prefs.remove(iaNarrativeDailyCacheKey);
+  L78     [CONSOMME    ] setString     | final bool ok = await prefs.setString(cle, valeur);
+  L92     [CONSOMME    ] remove        | final bool ok = await prefs.remove(cle);
 
 --------------------------------------------------------------------------------
 lib/services/ia_personality_service.dart  (5 site(s))
