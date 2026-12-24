@@ -102,8 +102,62 @@ class _StoreSonde extends SharedPreferencesStorePlatform {
   /// Si vrai, `getAllWithParameters` lève.
   bool jeterSurGetAll = false;
 
+  /// Si vrai, `remove` lève (distinct du refus `false`).
+  bool jeterSurRemove = false;
+
   Completer<void>? _entreeGetAll;
   Completer<void>? _verrouGetAll;
+
+  /// Suspension de `getAllWithParameters` ARMÉE PAR UN REPÈRE EXTERNE : elle
+  /// s'active sur un NUMÉRO de lecture (`surAxeGetAll`) et non sur « la
+  /// prochaine ». Permet de cibler, par exemple, la 2e relecture de la boucle
+  /// de stabilisation sans toucher au code de production.
+  int? _suspendreAuxGetAll;
+  int _compteurGetAll = 0;
+  Completer<void>? _entreeSuspendue;
+  Completer<void>? _verrouSuspendu;
+
+  /// Mode « retenir CHAQUE lecture » : chaque `getAllWithParameters` complète
+  /// [entreeLecture] puis attend [libererLecture]. Permet de cibler les
+  /// relectures successives d'une boucle sans connaître leur nombre à l'avance.
+  bool retenirChaqueLecture = false;
+  Completer<void>? entreeLecture;
+  Completer<void>? _verrouLecture;
+
+  void activerRetenueDeChaqueLecture() {
+    retenirChaqueLecture = true;
+    entreeLecture = Completer<void>();
+    _verrouLecture = Completer<void>();
+  }
+
+  void libererLecture() {
+    final v = _verrouLecture;
+    _verrouLecture = Completer<void>();
+    entreeLecture = Completer<void>();
+    if (v != null && !v.isCompleted) v.complete();
+  }
+
+  void desactiverRetenue() {
+    retenirChaqueLecture = false;
+    libererLecture();
+  }
+
+  /// Suspend la lecture de numéro [n] (1 = première lecture du témoin).
+  Completer<void> armerSuspensionGetAllAu(int n) {
+    _suspendreAuxGetAll = n;
+    _compteurGetAll = 0;
+    final entree = Completer<void>();
+    _entreeSuspendue = entree;
+    _verrouSuspendu = Completer<void>();
+    return entree;
+  }
+
+  void libererSuspensionGetAllAu() {
+    final v = _verrouSuspendu;
+    _verrouSuspendu = null;
+    _suspendreAuxGetAll = null;
+    if (v != null && !v.isCompleted) v.complete();
+  }
 
   @override
   Future<bool> clear() async {
@@ -129,6 +183,21 @@ class _StoreSonde extends SharedPreferencesStorePlatform {
       for (final e in valeurs.entries)
         if (e.key.startsWith(prefix)) e.key: e.value,
     };
+    if (retenirChaqueLecture) {
+      final e = entreeLecture;
+      final v = _verrouLecture;
+      if (e != null && !e.isCompleted) e.complete();
+      if (v != null) await v.future;
+    }
+    // Suspension PAR NUMÉRO (voir `armerSuspensionGetAllAu`).
+    _compteurGetAll++;
+    if (_suspendreAuxGetAll != null && _compteurGetAll == _suspendreAuxGetAll) {
+      _suspendreAuxGetAll = null;
+      final e = _entreeSuspendue;
+      final v = _verrouSuspendu;
+      if (e != null && !e.isCompleted) e.complete();
+      if (v != null) await v.future;
+    }
     final entree = _entreeGetAll;
     if (entree != null) {
       _entreeGetAll = null;
@@ -142,6 +211,9 @@ class _StoreSonde extends SharedPreferencesStorePlatform {
   @override
   Future<bool> remove(String key) async {
     journal.add('REM $key');
+    if (jeterSurRemove) {
+      throw StateError('suppression impossible (TG93)');
+    }
     if (refusees.contains(key.replaceFirst('flutter.', ''))) return false;
     valeurs.remove(key);
     return true;
@@ -497,5 +569,110 @@ void main() {
         reason: 'la lecture reflète le DISQUE : la surveillance n\'est pas '
             'silencieusement déclarée vide alors que la clé existe toujours');
     await svc.charger();
+  });
+  // ═══════════════════════════════════════════════════════════════════════
+  //  T7 — GARANTIE 1 : UNE EXCEPTION DE RELECTURE AU RESET N'EST PAS AVALÉE
+  //                 → LE RESET NE S'ANNONCE JAMAIS COMPLET À TORT
+  // ═══════════════════════════════════════════════════════════════════════
+  test('TG93-T7 — relecture du stockage en EXCEPTION au reset : le reset '
+      'échoue, il ne s\'annonce pas complet', () async {
+    store.semer(_kCle, _kJsonValide);
+    store.semer(_kCache, '[{"code":"R1"}]');
+    SharedPreferences.resetStatic();
+    await SharedPreferences.getInstance();
+
+    // L'exception est levée par la relecture UNIQUE que la correction a placée
+    // en tête du callback d'effacement. C'est le seul chemin qui lit le stockage
+    // à cet endroit : aucune autre lecture n'a lieu avant lui (les quatre
+    // barrières sont fermées et leurs écritures drainées).
+    store.jeterSurGetAll = true;
+
+    Object? erreur;
+    try {
+      await BackupService.instance.reinitialiserComplet();
+    } catch (e) {
+      erreur = e;
+    }
+    await _laisserProgresser(200);
+    store.jeterSurGetAll = false;
+
+    // ignore: avoid_print
+    print('[TG93-T7] erreur=${erreur.runtimeType} :: ${erreur.toString().split('\n').first}');
+
+    expect(erreur, isA<StateError>(),
+        reason: 'GARANTIE 1 : l\'exception de relecture entre dans l\'accumulateur '
+            '`echecs` du MÊME callback, donc dans le StateError de fin. Sans '
+            'cette propagation, le reset s\'annoncerait « complet » alors que '
+            'la lecture du stockage réel a échoué — donc sans aucune garantie '
+            'que toutes les clés ont été vues');
+    expect(erreur.toString(), contains('INCOMPLET'),
+        reason: 'GARANTIE 1 : le message est bien celui du reset incomplet');
+    expect(erreur.toString(), contains('relecture_stockage'),
+        reason: 'GARANTIE 1 : le motif dit QUELLE étape a échoué');
+  });
+  // ═══════════════════════════════════════════════════════════════════════
+  //  T8 — GARANTIE 2 : ÉPUISEMENT DES QUATRE TENTATIVES DE STABILISATION
+  //                   → AUCUN BLOCAGE, AUCUNE CARTE PRÉSENTÉE COMME FIABLE
+  // ═══════════════════════════════════════════════════════════════════════
+  test('TG93-T8 — génération instable aux 4 essais : sortie effective, '
+      'carte VIDE, marqueur conservé', () async {
+    final SurveillanceEloService svc = SurveillanceEloService.instance;
+    store.semer(_kCle, _kJsonValide);
+    SharedPreferences.resetStatic();
+    await SharedPreferences.getInstance();
+
+    // Marqueur ARMÉ par un refus RÉEL, puis écriture confirmée (overlay levé) :
+    // c'est l'état exact dans lequel la boucle de stabilisation est atteinte.
+    store.refusees.add(_kCle);
+    await svc.reevaluer(<EtatEloCheval>[_eligible]);
+    store.refusees.remove(_kCle);
+    await svc.reevaluer(<EtatEloCheval>[_eligible, _eligible2]);
+    expect(svc.listeNonPersistee, isFalse,
+        reason: 'TÉMOIN : overlay levé, marqueur de refus encore ARMÉ');
+    expect(svc.relectureRequise, isTrue,
+        reason: 'TÉMOIN : une relecture est DUE');
+
+    // La génération de la barrière de reset est AVANCÉE pendant CHACUNE des
+    // quatre relectures (sans toucher au magasin : `executerResetComplet` sur un
+    // corps vide incrémente la génération et ne lit aucun stockage). C'est
+    // exactement « le stockage n'est pas stabilisé » du point de vue de la garde.
+    final int base = store.nbGetAll;
+    // CHAQUE lecture est retenue : on peut alors avancer la génération AVANT
+    // que la boucle ne contrôle le résultat de la relecture (ce contrôle est
+    // une microtâche qui s'exécute dès que l'`await reload()` est résolu).
+    store.activerRetenueDeChaqueLecture();
+    final Future<Map<String, ChevalSurveille>> f = svc.charger();
+
+    for (int essai = 1; essai <= 4; essai++) {
+      final Completer<void>? e = store.entreeLecture;
+      final bool atteinte = await _attendreQue(() => e?.isCompleted ?? false);
+      expect(atteinte, isTrue,
+          reason: 'TÉMOIN : la relecture $essai a bien été atteinte');
+      await DataRefreshService.instance.executerResetComplet(() async {});
+      store.libererLecture();
+      await _laisserProgresser();
+    }
+    store.desactiverRetenue();
+
+    // ── La future DOIT se résoudre : aucun blocage, aucune attente circulaire.
+    final Map<String, ChevalSurveille> rendu =
+        await f.timeout(const Duration(seconds: 5),
+            onTimeout: () => fail('GARANTIE 2 — BLOCAGE : `charger()` ne rend '
+                'pas la main après les tentatives de stabilisation'));
+
+    // ignore: avoid_print
+    print('[TG93-T8] relectures=${store.nbGetAll - base} '
+        'rendu=${rendu.length} relectureRequise=${svc.relectureRequise}');
+
+    expect(store.nbGetAll - base, 4,
+        reason: 'GARANTIE 2 : la boucle est BORNÉE — exactement 4 relectures, '
+            'aucune boucle incontrôlée');
+    expect(rendu, isEmpty,
+        reason: 'GARANTIE 2 : après épuisement, AUCUNE carte n\'est publiée — '
+            'surtout pas celle du cache (qui porte encore la clé périmée). '
+            'Rendre la liste du cache la présenterait comme fiable à tort');
+    expect(svc.relectureRequise, isTrue,
+        reason: 'GARANTIE 2 : le marqueur est CONSERVÉ (aucun décompte sur un '
+            'échec de stabilisation) — la relecture reste due');
   });
 }
