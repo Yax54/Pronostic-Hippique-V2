@@ -1,0 +1,409 @@
+================================================================================
+INVENTAIRE EXHAUSTIF — SITES D'ÉCRITURE SharedPreferences (lib/, production)
+Date : 2026-12-24 — v2 (recalcul machine, même méthode que le 23/12)
+================================================================================
+
+Sites recensés : 194
+  booléen consommé     (à vérifier au cas par cas) : 81
+  booléen NON consommé (à classer)                 : 113
+
+Par méthode :
+  setString        85
+  remove           50
+  setStringList    28
+  setBool          17
+  setInt            8
+  setDouble         6
+
+Par fichier :
+    37  lib/services/ia_memory_service.dart
+    23  lib/services/backup_service.dart
+    14  lib/services/alert_service.dart
+    13  lib/widgets/ia/ia_tab_backtesting.dart
+     7  lib/screens/conseils_screen.dart
+     7  lib/screens/roi_value_screen.dart
+     7  lib/services/data_refresh_service.dart
+     7  lib/services/elo_service.dart
+     6  lib/data/connaissances/_sauvegarde/transaction_globale.dart
+     6  lib/services/ia_narrative_memory_service.dart
+     6  lib/services/quasi_gros_paris_service.dart
+     5  lib/screens/ia_performance_screen.dart
+     5  lib/services/arrivee_officielle_service.dart
+     5  lib/services/ia_archive_service.dart
+     5  lib/services/ia_personality_service.dart
+     5  lib/services/resultat_officiel_repository.dart
+     5  lib/widgets/profile/profile_profil_tab.dart
+     3  lib/services/recalibration_dynamique_store.dart
+     3  lib/services/simulation_candidate_service.dart
+     2  lib/services/cote_tracker_service.dart
+     2  lib/services/gains_tardifs_notifies_store.dart
+     2  lib/services/ia_audit_cache_service.dart
+     2  lib/services/surveillance_elo_service.dart
+     2  lib/utils/conservation_divergences.dart
+     1  lib/providers/pmu_provider.dart
+     1  lib/screens/fiche_cheval_screen.dart
+     1  lib/screens/mes_paris_screen.dart
+     1  lib/screens/simulation_screen.dart
+     1  lib/services/declenchement_recalibration_production.dart
+     1  lib/services/depot_journal_regularisations.dart
+     1  lib/services/detection_gains_tardifs.dart
+     1  lib/services/ia_badges_service.dart
+     1  lib/services/ia_user_prefs_service.dart
+     1  lib/services/identification_installation.dart
+     1  lib/services/pronostic_resultats_repository.dart
+     1  lib/widgets/favori_button.dart
+     1  lib/widgets/ia/ia_calendrier_tab.dart
+     1  lib/widgets/paris/alert_settings_widgets.dart
+     1  lib/widgets/profile/profile_progression_tab.dart
+
+================================================================================
+
+--------------------------------------------------------------------------------
+lib/data/connaissances/_sauvegarde/transaction_globale.dart  (6 site(s))
+--------------------------------------------------------------------------------
+  L140    [CONSOMME    ] setStringList | return prefs.setStringList(
+  L145    [CONSOMME    ] setString     | return prefs.setString(cle, valeur.valeur as String);
+  L147    [CONSOMME    ] setInt        | return prefs.setInt(cle, (valeur.valeur as num).toInt());
+  L149    [CONSOMME    ] setDouble     | return prefs.setDouble(cle, (valeur.valeur as num).toDouble());
+  L151    [CONSOMME    ] setBool       | return prefs.setBool(cle, valeur.valeur as bool);
+  L684    [CONSOMME    ] remove        | final bool retiree = await prefs.remove(cle);
+
+--------------------------------------------------------------------------------
+lib/providers/pmu_provider.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L942    [NON_CONSOMME] setStringList | return await prefs.setStringList(_prefsKey, raw);
+
+--------------------------------------------------------------------------------
+lib/screens/conseils_screen.dart  (7 site(s))
+--------------------------------------------------------------------------------
+  L128    [NON_CONSOMME] setBool       | await prefs.setBool('conseils_inject_pending', false);
+  L179    [NON_CONSOMME] setStringList | await prefs.setStringList(_kTypesParis,   _selectedTypesParis.toList());
+  L180    [NON_CONSOMME] setStringList | await prefs.setStringList(_kHippodromes,  _selectedHippodromes.toList());
+  L181    [NON_CONSOMME] setStringList | await prefs.setStringList(_kDisciplines,  _selectedDisciplines.toList());
+  L182    [NON_CONSOMME] setInt        | await prefs.setInt(_kConfianceMin,        _confianceMin);
+  L183    [NON_CONSOMME] setString     | await prefs.setString(_kTriMode,          _triMode);
+  L184    [NON_CONSOMME] setBool       | await prefs.setBool(_kFiltresActifs,      _filtresActifs); // ★ v9.93
+
+--------------------------------------------------------------------------------
+lib/screens/fiche_cheval_screen.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L74     [NON_CONSOMME] setStringList | await prefs.setStringList('chevaux_suivis_v1', suivis.toList());
+
+--------------------------------------------------------------------------------
+lib/screens/ia_performance_screen.dart  (5 site(s))
+--------------------------------------------------------------------------------
+  L193    [CONSOMME    ] setBool       | await prefs.setBool(todayKey, true);
+  L244    [NON_CONSOMME] setString     | await prefs.setString(_kFiltreActif, _filtrePeriode ?? '60j');
+  L248    [CONSOMME    ] setString     | await prefs.setString(_kFiltreDebut, _filtreDebut!.toIso8601String());
+  L251    [CONSOMME    ] setString     | await prefs.setString(_kFiltreFin, _filtreFin!.toIso8601String());
+  L637    [NON_CONSOMME] setString     | await prefs.setString('ia_derniere_analyse_heure_v1', dt.toIso8601String());
+
+--------------------------------------------------------------------------------
+lib/screens/mes_paris_screen.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L543    [NON_CONSOMME] setString     | await prefs.setString(_prefsKey, json.encode(list));
+
+--------------------------------------------------------------------------------
+lib/screens/roi_value_screen.dart  (7 site(s))
+--------------------------------------------------------------------------------
+  L152    [NON_CONSOMME] setString     | await prefs.setString(_kFiltreDiscipline, f.discipline);
+  L153    [NON_CONSOMME] setString     | await prefs.setString(_kFiltrePeriode,    f.periode);
+  L154    [NON_CONSOMME] setString     | await prefs.setString(_kFiltreTypePari,   f.typePari);
+  L156    [CONSOMME    ] setString     | await prefs.setString(
+  L159    [NON_CONSOMME] remove        | await prefs.remove(_kFiltreDebutPerso);
+  L162    [CONSOMME    ] setString     | await prefs.setString(_kFiltreFinPerso, f.finPerso!.toIso8601String());
+  L164    [NON_CONSOMME] remove        | await prefs.remove(_kFiltreFinPerso);
+
+--------------------------------------------------------------------------------
+lib/screens/simulation_screen.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L184    [NON_CONSOMME] setString     | await prefs.setString(_kEtatLabo, json.encode(etat));
+
+--------------------------------------------------------------------------------
+lib/services/alert_service.dart  (14 site(s))
+--------------------------------------------------------------------------------
+  L1265   [NON_CONSOMME] setString     | await p.setString(_favoritesKey, json.encode(list));
+  L1458   [CONSOMME    ] setString     | await prefs.setString(_configKey, json.encode(_config.toJson()));
+  L1460   [CONSOMME    ] setStringList | final alertsEcrit = await prefs.setStringList(_alertsKey, alertsToSave);
+  L1462   [CONSOMME    ] setStringList | final trackedEcrit = await prefs.setStringList(_trackedKey, trackedToSave);
+  L1465   [CONSOMME    ] setStringList | final sentEcrit = await prefs.setStringList(_sentIdsKey, sentToSave);
+  L1469   [CONSOMME    ] setStringList | await prefs.setStringList(_resultatsKey, resultatsToSave);
+  L2448   [NON_CONSOMME] setString     | await prefs.setString(kCleLogiqueFileNotifs, jsonEncode(pending));
+  L2737   [NON_CONSOMME] setString     | await prefs.setString(_favoritesKey, json.encode(trimmed));
+  L2793   [NON_CONSOMME] setString     | await prefs.setString(_favoritesKey, json.encode(list));
+  L2808   [NON_CONSOMME] setString     | await prefs.setString(_favoritesKey, json.encode(list));
+  L3350   [NON_CONSOMME] setStringList | await prefs.setStringList(_conseilIANotifiesKey, _conseilIANotifies.toList());
+  L3369   [NON_CONSOMME] setString     | await prefs.setString('${_conseilIANotifiesKey}_date', todayKey);
+  L3370   [NON_CONSOMME] setStringList | await prefs.setStringList(_conseilIANotifiesKey, _conseilIANotifies.toList());
+  L3398   [NON_CONSOMME] setString     | await prefs.setString(_conseilIAResumeDateKey, todayKey);
+
+--------------------------------------------------------------------------------
+lib/services/arrivee_officielle_service.dart  (5 site(s))
+--------------------------------------------------------------------------------
+  L1148   [CONSOMME    ] remove        | final ok = await prefs.remove(kArriveePendingKey);
+  L1157   [CONSOMME    ] setString     | final ok = await prefs.setString(kArriveePendingKey, b64);
+  L1354   [CONSOMME    ] setString     | final ok = await prefs.setString(cle, b64);
+  L1900   [CONSOMME    ] remove        | if (await prefs.remove(cle)) effacees++;
+  L1909   [CONSOMME    ] remove        | if (await prefs.remove(kArriveePendingKey)) effacees++;
+
+--------------------------------------------------------------------------------
+lib/services/backup_service.dart  (23 site(s))
+--------------------------------------------------------------------------------
+  L1334   [CONSOMME    ] setStringList | ecrite = await prefs.setStringList(key, list);
+  L1336   [CONSOMME    ] setString     | ecrite = await prefs.setString(key, val as String);
+  L1339   [CONSOMME    ] setInt        | ecrite = await prefs.setInt(key, (val as num).toInt());
+  L1341   [CONSOMME    ] setDouble     | ecrite = await prefs.setDouble(key, (val as num).toDouble());
+  L1343   [CONSOMME    ] setBool       | ecrite = await prefs.setBool(key, val as bool);
+  L1346   [CONSOMME    ] setString     | ecrite = await prefs.setString(key, val.toString());
+  L1361   [CONSOMME    ] setStringList | if (await prefs.setStringList(key, list)) {
+  L1370   [CONSOMME    ] setString     | if (await prefs.setString(key, raw)) {
+  L1379   [CONSOMME    ] setInt        | if (await prefs.setInt(key, raw)) {
+  L1388   [CONSOMME    ] setDouble     | if (await prefs.setDouble(key, raw)) {
+  L1397   [CONSOMME    ] setBool       | if (await prefs.setBool(key, raw)) {
+  L1505   [CONSOMME    ] remove        | await prefs.remove('ia_pronostics_v2');
+  L1512   [CONSOMME    ] remove        | await prefs.remove('ia_pronostics_v2_gz');
+  L1560   [NON_CONSOMME] remove        | await prefs.remove(autre);
+  L3158   [CONSOMME    ] remove        | await prefs.remove('ia_narrative_memory_v1');
+  L3179   [CONSOMME    ] remove        | await prefs.remove('ia_narrative_daily_cache_v1');
+  L3312   [NON_CONSOMME] setString     | await prefs.setString('profil_gmail', gmail.trim().toLowerCase());
+  L3317   [NON_CONSOMME] remove        | await prefs.remove('profil_gmail');
+  L3652   [NON_CONSOMME] remove        | await prefs.remove(key);
+  L4030   [CONSOMME    ] remove        | final ok = await prefs.remove(key);
+  L4071   [CONSOMME    ] remove        | final ok = await prefs.remove(key);
+  L4356   [NON_CONSOMME] remove        | await prefs.remove(key);
+  L4370   [NON_CONSOMME] remove        | await prefs.remove(key);
+
+--------------------------------------------------------------------------------
+lib/services/cote_tracker_service.dart  (2 site(s))
+--------------------------------------------------------------------------------
+  L326    [NON_CONSOMME] setString     | await prefs.setString(_prefsKeyMouvements, jsonEncode(data));
+  L641    [NON_CONSOMME] setString     | await prefs.setString('cote_mouvements_live_v1', json.encode(tous));
+
+--------------------------------------------------------------------------------
+lib/services/data_refresh_service.dart  (7 site(s))
+--------------------------------------------------------------------------------
+  L448    [NON_CONSOMME] setString     | await prefs.setString(_keyResumeHebdoDate, todayKey);
+  L527    [CONSOMME    ] setInt        | final okTs = await prefs.setInt(
+  L534    [CONSOMME    ] remove        | await prefs.remove('${cle}_ts');
+  L551    [CONSOMME    ] setString     | final okJson = await prefs.setString(
+  L557    [NON_CONSOMME] remove        | await prefs.remove('${cle}_ts');
+  L583    [CONSOMME    ] remove        | await prefs.remove(key);
+  L584    [NON_CONSOMME] remove        | await prefs.remove('${key}_ts');
+
+--------------------------------------------------------------------------------
+lib/services/declenchement_recalibration_production.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L663    [NON_CONSOMME] setString     | await prefs.setString(
+
+--------------------------------------------------------------------------------
+lib/services/depot_journal_regularisations.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L145    [CONSOMME    ] setStringList | final ecrit = await prefs.setStringList(kCleJournalRegularisations, lignes);
+
+--------------------------------------------------------------------------------
+lib/services/detection_gains_tardifs.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L336    [NON_CONSOMME] setString     | return await _prefs.setString(clePrefs, jsonEncode(encode));
+
+--------------------------------------------------------------------------------
+lib/services/elo_service.dart  (7 site(s))
+--------------------------------------------------------------------------------
+  L1794   [CONSOMME    ] setString     | final Future<bool> future = prefs.setString(kCleRegistreElo, brut);
+  L2630   [NON_CONSOMME] remove        | await prefs.remove(_prefsKeyOld);
+  L2718   [NON_CONSOMME] setBool       | await prefs.setBool('elo_orphelins_purges_v1', true);
+  L2993   [CONSOMME    ] setString     | await prefs.setString(_prefsKey, jsonEncode(data));
+  L3017   [CONSOMME    ] setInt        | final bool okTs = await prefs.setInt(
+  L4118   [CONSOMME    ] setString     | final Future<bool> future = prefs.setString(kCleRegistreElo, brut);
+  L4220   [CONSOMME    ] setString     | final Future<bool> future = prefs.setString(kCleRegistreElo, registreBrut);
+
+--------------------------------------------------------------------------------
+lib/services/gains_tardifs_notifies_store.dart  (2 site(s))
+--------------------------------------------------------------------------------
+  L122    [CONSOMME    ] setString     | final ok = await _prefs.setString(clePrefs, jsonEncode(encode));
+  L141    [CONSOMME    ] setString     | await _prefs.setString(clePrefs, jsonEncode(<String, dynamic>{...tout}));
+
+--------------------------------------------------------------------------------
+lib/services/ia_archive_service.dart  (5 site(s))
+--------------------------------------------------------------------------------
+  L391    [NON_CONSOMME] remove        | await prefs.remove(k);
+  L631    [CONSOMME    ] remove        | if (k.startsWith(_kShardPrefix)) await prefs.remove(k);
+  L874    [NON_CONSOMME] setString     | await prefs.setString(_kCorrespondanceEmpreintesKey, json.encode(charge));
+  L1170   [CONSOMME    ] setString     | final ok = await prefs.setString('$_kShardPrefix$mois', b64);
+  L1534   [NON_CONSOMME] setString     | await prefs.setString(
+
+--------------------------------------------------------------------------------
+lib/services/ia_audit_cache_service.dart  (2 site(s))
+--------------------------------------------------------------------------------
+  L176    [CONSOMME    ] setString     | await prefs.setString(_key, jsonEncode(data));
+  L185    [NON_CONSOMME] remove        | await prefs.remove(_key);
+
+--------------------------------------------------------------------------------
+lib/services/ia_badges_service.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L328    [CONSOMME    ] setString     | final bool ok = await sp.setString(_key, jsonEncode(map));
+
+--------------------------------------------------------------------------------
+lib/services/ia_memory_service.dart  (37 site(s))
+--------------------------------------------------------------------------------
+  L1232   [NON_CONSOMME] setBool       | (prefs) => prefs.setBool(_migrationSuiteIAClassiqueKey, true),
+  L3527   [NON_CONSOMME] setBool       | (p) => p.setBool('ia_precision_migrated_v3', true),
+  L3889   [CONSOMME    ] setString     | final bool ok = await prefs.setString(cle, valeur);
+  L3961   [CONSOMME    ] setString     | await prefs.setString(
+  L3984   [NON_CONSOMME] setString     | await prefs.setString(_poidsKey, json.encode(_poids.toJson()));
+  L4014   [NON_CONSOMME] setString     | await prefs.setString(_compressionKey, b64);
+  L4015   [NON_CONSOMME] remove        | await prefs.remove(_pronosticsKey); // supprimer l'ancienne clé non compressée
+  L4017   [NON_CONSOMME] setStringList | await prefs.setStringList(_pronosticsKey,
+  L4019   [NON_CONSOMME] remove        | await prefs.remove(_compressionKey);
+  L4026   [NON_CONSOMME] setStringList | await prefs.setStringList(_journalKey,
+  L4029   [NON_CONSOMME] setStringList | await prefs.setStringList(_rapportsKey,
+  L4032   [NON_CONSOMME] setStringList | await prefs.setStringList(_bilansSemaineKey,
+  L4034   [NON_CONSOMME] setStringList | await prefs.setStringList(_bilansMoisKey,
+  L4116   [CONSOMME    ] setString     | ventilationEcrite = await prefs.setString(
+  L4162   [NON_CONSOMME] remove        | ? await prefs.remove(_statsTypesSourcesKey)
+  L4177   [CONSOMME    ] setStringList | await prefs.setStringList(_statsTypesKey, agregatAecrire);
+  L4214   [NON_CONSOMME] remove        | ? await prefs.remove(_statsTypesSourcesKey)
+  L4257   [NON_CONSOMME] setString     | await prefs.setString(_precisionIAKey, json.encode(
+  L4286   [CONSOMME    ] setString     | await prefs.setString(
+  L4301   [NON_CONSOMME] setString     | await prefs.setString(_seuilsKey, json.encode(_seuils.toJson()));
+  L4322   [NON_CONSOMME] setString     | await prefs.setString(
+  L4331   [NON_CONSOMME] setString     | await prefs.setString(_statsLabelsKey, json.encode(
+  L5703   [NON_CONSOMME] setBool       | await prefs.setBool(_marqueurArchiveV6Key, true);
+  L5953   [CONSOMME    ] setString     | final ok = await prefs.setString(_thetaV6Key, texte);
+  L5963   [NON_CONSOMME] remove        | final retour = avant == null ? await prefs.remove(_thetaV6Key)
+  L5964   [NON_CONSOMME] setString     | : await prefs.setString(_thetaV6Key, avant);
+  L5977   [CONSOMME    ] setString     | if (!await prefs.setString(_derniereReestimationV6Key, date)) {
+  L8204   [CONSOMME    ] setStringList | final bool ecrit = await p.setStringList(_statsTypesKey, agregatRepare);
+  L8228   [CONSOMME    ] remove        | final bool retire = await p.remove(_statsTypesKey);
+  L9455   [CONSOMME    ] remove        | valeur == null ? prefs.remove(cle) : prefs.setString(cle, valeur);
+  L9455   [CONSOMME    ] setString     | valeur == null ? prefs.remove(cle) : prefs.setString(cle, valeur);
+  L9971   [NON_CONSOMME] setString     | await prefs.setString(_premiumHistoriqueKey, jsonEncode(decoded));
+  L9975   [NON_CONSOMME] setString     | await prefs.setString(_premiumHistoriqueKey, jsonEncode(decoded));
+  L9985   [CONSOMME    ] remove        | await prefs.remove(_premiumDuJourKey);
+  L10036  [NON_CONSOMME] remove        | await prefs.remove(_premiumHistoriqueKey);
+  L10037  [NON_CONSOMME] remove        | await prefs.remove(_premiumDuJourKey);
+  L10166  [NON_CONSOMME] setString     | (prefs) => prefs.setString(premiumWidgetsSelectionKey, jsonEncode(root)),
+
+--------------------------------------------------------------------------------
+lib/services/ia_narrative_memory_service.dart  (6 site(s))
+--------------------------------------------------------------------------------
+  L111    [NON_CONSOMME] setString     | await prefs.setString(_key, jsonEncode(next.toJson()));
+  L141    [NON_CONSOMME] setString     | await prefs.setString(_key, jsonEncode(next.toJson()));
+  L154    [NON_CONSOMME] remove        | await prefs.remove(_key);
+  L196    [NON_CONSOMME] remove        | await prefs.remove(iaNarrativeDailyCacheKey);
+  L214    [NON_CONSOMME] setString     | await prefs.setString(
+  L250    [NON_CONSOMME] remove        | await prefs.remove(iaNarrativeDailyCacheKey);
+
+--------------------------------------------------------------------------------
+lib/services/ia_personality_service.dart  (5 site(s))
+--------------------------------------------------------------------------------
+  L389    [NON_CONSOMME] setString     | await prefs.setString(_keyDateInstall, maintenant.toIso8601String());
+  L454    [NON_CONSOMME] setString     | await prefs.setString(_keyPrenom, _prenom);
+  L462    [NON_CONSOMME] setString     | await prefs.setString(_keyAvatarId, _avatarId);
+  L470    [NON_CONSOMME] setBool       | await prefs.setBool(_keyBulleActive, active);
+  L484    [NON_CONSOMME] setString     | await prefs.setString(_keyDerniereBuille, _derniereBulle!.toIso8601String());
+
+--------------------------------------------------------------------------------
+lib/services/ia_user_prefs_service.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L210    [CONSOMME    ] setString     | final bool ok = await sp.setString(_key, jsonEncode(_prefs.toJson()));
+
+--------------------------------------------------------------------------------
+lib/services/identification_installation.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L420    [CONSOMME    ] setBool       | aPose = await prefs.setBool(kCleMarqueurInstallation, true);
+
+--------------------------------------------------------------------------------
+lib/services/pronostic_resultats_repository.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L101    [CONSOMME    ] setString     | final bool ok = await prefs.setString(storageKey, encoded);
+
+--------------------------------------------------------------------------------
+lib/services/quasi_gros_paris_service.dart  (6 site(s))
+--------------------------------------------------------------------------------
+  L275    [CONSOMME    ] setString     | final bool okSignaux = await prefs.setString(storageKey, json.encode(map));
+  L280    [CONSOMME    ] setString     | final bool okGagnants = await prefs.setString(storageKeyGagnants, json.encode(mapG));
+  L421    [NON_CONSOMME] setBool       | await prefs.setBool(migrationFlagKey, true);
+  L440    [NON_CONSOMME] setBool       | await prefs.setBool(migrationFlagKey, true);
+  L494    [NON_CONSOMME] setBool       | await prefs.setBool(migrationStatsFlagKey, true);
+  L545    [NON_CONSOMME] setBool       | await prefs.setBool(migrationTypesDerivesKey, true);
+
+--------------------------------------------------------------------------------
+lib/services/recalibration_dynamique_store.dart  (3 site(s))
+--------------------------------------------------------------------------------
+  L319    [CONSOMME    ] setString     | final bool ok = await _prefs.setString(
+  L346    [NON_CONSOMME] remove        | return await _prefs.remove(kClePrefsCalibration);
+  L420    [CONSOMME    ] setStringList | await _prefs.setStringList(kClePrefsCalibrationJournal, courant);
+
+--------------------------------------------------------------------------------
+lib/services/resultat_officiel_repository.dart  (5 site(s))
+--------------------------------------------------------------------------------
+  L1028   [CONSOMME    ] remove        | return prefs.remove(kResultatOfficielPendingKey);
+  L1053   [CONSOMME    ] setString     | return prefs.setString(kResultatOfficielPendingKey, sb.toString());
+  L1512   [CONSOMME    ] setString     | final ok = await prefs.setString(cleStockageMois(mois), sb.toString());
+  L1748   [NON_CONSOMME] remove        | await prefs.remove(cle);
+  L1751   [CONSOMME    ] remove        | await prefs.remove(kResultatOfficielPendingKey);
+
+--------------------------------------------------------------------------------
+lib/services/simulation_candidate_service.dart  (3 site(s))
+--------------------------------------------------------------------------------
+  L44     [NON_CONSOMME] setStringList | await prefs.setStringList(
+  L56     [NON_CONSOMME] setStringList | await prefs.setStringList(
+  L64     [NON_CONSOMME] remove        | await prefs.remove(_key);
+
+--------------------------------------------------------------------------------
+lib/services/surveillance_elo_service.dart  (2 site(s))
+--------------------------------------------------------------------------------
+  L242    [NON_CONSOMME] setString     | return await prefs.setString(
+  L481    [NON_CONSOMME] remove        | return await prefs.remove(kCleLogique);
+
+--------------------------------------------------------------------------------
+lib/utils/conservation_divergences.dart  (2 site(s))
+--------------------------------------------------------------------------------
+  L234    [CONSOMME    ] setString     | final ok = await prefs.setString(cleStockage, sb.toString());
+  L277    [CONSOMME    ] remove        | if (prefs.getKeys().contains(cleStockage)) await prefs.remove(cleStockage);
+
+--------------------------------------------------------------------------------
+lib/widgets/favori_button.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L111    [NON_CONSOMME] setString     | await prefs.setString(_prefsKey, json.encode(list));
+
+--------------------------------------------------------------------------------
+lib/widgets/ia/ia_calendrier_tab.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L248    [NON_CONSOMME] setString     | await prefs.setString(
+
+--------------------------------------------------------------------------------
+lib/widgets/ia/ia_tab_backtesting.dart  (13 site(s))
+--------------------------------------------------------------------------------
+  L113    [NON_CONSOMME] setDouble     | await prefs.setDouble('bt_mise', _btMise);
+  L114    [NON_CONSOMME] setInt        | await prefs.setInt('bt_jours', _btJours);
+  L115    [NON_CONSOMME] setString     | await prefs.setString('bt_type', _btType);
+  L116    [NON_CONSOMME] setDouble     | await prefs.setDouble('bt_confiance_min', _btConfianceMin);
+  L118    [CONSOMME    ] setString     | await prefs.setString('bt_discipline', _btDiscipline!);
+  L120    [NON_CONSOMME] remove        | await prefs.remove('bt_discipline');
+  L123    [CONSOMME    ] setString     | await prefs.setString('bt_hippodrome', _btHippodrome!);
+  L125    [NON_CONSOMME] remove        | await prefs.remove('bt_hippodrome');
+  L1995   [NON_CONSOMME] setStringList | await prefs.setStringList(
+  L1997   [NON_CONSOMME] setStringList | await prefs.setStringList('conseils_filtres_hippodromes',
+  L1999   [NON_CONSOMME] setStringList | await prefs.setStringList('conseils_filtres_disciplines',
+  L2001   [NON_CONSOMME] setInt        | await prefs.setInt(
+  L2004   [NON_CONSOMME] setBool       | await prefs.setBool('conseils_inject_pending', true);
+
+--------------------------------------------------------------------------------
+lib/widgets/paris/alert_settings_widgets.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L1196   [NON_CONSOMME] setString     | await prefs.setString(_kCle, jsonEncode({
+
+--------------------------------------------------------------------------------
+lib/widgets/profile/profile_profil_tab.dart  (5 site(s))
+--------------------------------------------------------------------------------
+  L103    [NON_CONSOMME] setString     | await prefs.setString(_keyNom, nom);
+  L109    [NON_CONSOMME] setString     | await prefs.setString(_keyPhotoPath, path);
+  L888    [NON_CONSOMME] remove        | await prefs.remove(_keyPhotoPath);
+  L1246   [NON_CONSOMME] remove        | await prefs.remove(keyHistorique);
+  L1247   [NON_CONSOMME] remove        | await prefs.remove(keyDuJour);
+
+--------------------------------------------------------------------------------
+lib/widgets/profile/profile_progression_tab.dart  (1 site(s))
+--------------------------------------------------------------------------------
+  L80     [NON_CONSOMME] setDouble     | await prefs.setDouble(_keyCapital, val);
