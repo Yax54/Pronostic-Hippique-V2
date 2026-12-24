@@ -27,6 +27,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/ia_narrative_memory_models.dart';
 import '../models/ia_narrative_models.dart';
 import '../services/ia_narrative_engine.dart';
+import '../services/prefs_coherence.dart';
 
 // ── ★ v10.68 : Niveau d'importance de la présence IA Accueil ──────────────
 /// Détermine l'intensité du glow et la pertinence du message narratif.
@@ -75,7 +76,7 @@ class IaNarrativeMemoryService {
 
   Future<bool> _ecrireSignale(
       SharedPreferences prefs, String cle, String valeur) async {
-    final bool ok = await prefs.setString(cle, valeur);
+    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setString(cle, valeur));
     if (!ok) {
       _nbRefuseesStockage++;
       _derniereErreurEcritureNarrative =
@@ -89,7 +90,7 @@ class IaNarrativeMemoryService {
   }
 
   Future<bool> _retirerSignale(SharedPreferences prefs, String cle) async {
-    final bool ok = await prefs.remove(cle);
+    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.remove(cle));
     if (!ok) {
       _nbRefuseesStockage++;
       _derniereErreurEcritureNarrative =

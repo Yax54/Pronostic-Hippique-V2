@@ -15,6 +15,7 @@ import '../../utils/format_euros.dart';
 //   le même calcul était monté dans `ia_tab_backtesting`, pas ici. Un résultat
 //   produit et non publié n'est pas un raccordement.
 import '../ia/panneau_matrice_trois_modes.dart';
+import '../../services/prefs_coherence.dart';
 
 // Onglet Progression du ProfileScreen
 
@@ -98,7 +99,7 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
 
   Future<bool> _sauvegarderCapital(double val) async {
     final prefs = await SharedPreferences.getInstance();
-    final bool ok = await prefs.setDouble(_keyCapital, val);
+    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setDouble(_keyCapital, val));
     if (!ok) {
       _derniereErreurCapital =
           'capital de départ NON mémorisé ($_keyCapital) — l\'ancien capital '

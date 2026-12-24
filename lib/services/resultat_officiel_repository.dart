@@ -75,6 +75,7 @@ import '../utils/entier_identite.dart';
 import '../utils/membres_json.dart';
 import 'gain_calculator.dart' show RapportPmu;
 import 'resultat_officiel_publie.dart' show publierResultatOfficielPersiste;
+import '../services/prefs_coherence.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  1. IDENTITÉ COMPLÈTE DE COURSE — date + réunion + course
@@ -730,12 +731,11 @@ class ResultatOfficielRepository {
 
   /// Découverte DYNAMIQUE des clés de shard présentes sur le stockage.
   Future<List<String>> enumererClesSurStockage() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs
-        .getKeys()
-        .where((k) => k.startsWith(kResultatOfficielStoragePrefix))
-        .toList()
-      ..sort();
+    // ★ COHÉRENCE PREFS : énumération ATOMIQUE du STOCKAGE (reload + getKeys
+    //   dans la même section) — un cache amputé par un `reload()` concurrent
+    //   masquait des shards présents sur le disque (défaut mesuré R01c-B).
+    return PrefsCoherence.instance
+        .clesAvecPrefixe(kResultatOfficielStoragePrefix);
   }
 
   // ── Chargement ──────────────────────────────────────────────────────────
@@ -1024,8 +1024,12 @@ class ResultatOfficielRepository {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (_enAttente.isEmpty && _fileIncomprise.isEmpty) {
-        if (!prefs.getKeys().contains(kResultatOfficielPendingKey)) return true;
-        return prefs.remove(kResultatOfficielPendingKey);
+        // Existence testée SUR LE STOCKAGE, jamais dans le cache.
+        if (!await PrefsCoherence.instance
+            .contientSurStockage(kResultatOfficielPendingKey)) {
+          return true;
+        }
+        return PrefsCoherence.instance.ecrire(() => prefs.remove(kResultatOfficielPendingKey));
       }
       final sb = StringBuffer('{');
       var premier = true;
@@ -1050,7 +1054,7 @@ class ResultatOfficielRepository {
         ajouter(m.cle, m.texte);
       }
       sb.write('}');
-      return prefs.setString(kResultatOfficielPendingKey, sb.toString());
+      return PrefsCoherence.instance.ecrire(() => prefs.setString(kResultatOfficielPendingKey, sb.toString()));
     } catch (e) {
       derniereErreur = 'file d\'attente : $e';
       return false;
@@ -1509,7 +1513,7 @@ class ResultatOfficielRepository {
         ajouter(i.cle, i.texteStocke);
       }
       sb.write('}}');
-      final ok = await prefs.setString(cleStockageMois(mois), sb.toString());
+      final ok = await PrefsCoherence.instance.ecrire(() => prefs.setString(cleStockageMois(mois), sb.toString()));
       dernierEcritureConfirmee = ok;
       if (!ok) derniereErreur = 'setString($mois) a rendu false';
       return ok;
@@ -1745,10 +1749,12 @@ class ResultatOfficielRepository {
     final prefs = await SharedPreferences.getInstance();
     final cles = await enumererClesSurStockage();
     for (final cle in cles) {
-      await prefs.remove(cle);
+      await PrefsCoherence.instance.ecrire(() => prefs.remove(cle));
     }
-    if (prefs.getKeys().contains(kResultatOfficielPendingKey)) {
-      await prefs.remove(kResultatOfficielPendingKey);
+    if (await PrefsCoherence.instance
+        .contientSurStockage(kResultatOfficielPendingKey)) {
+      await PrefsCoherence.instance
+          .ecrire(() => prefs.remove(kResultatOfficielPendingKey));
     }
     await _divergences.effacer();
     _shards.clear();

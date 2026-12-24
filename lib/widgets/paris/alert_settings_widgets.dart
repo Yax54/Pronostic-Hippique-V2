@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import '../../services/alert_service.dart';
+import '../../services/prefs_coherence.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  Widget : Onglet Paramètres alertes (page complète)
@@ -1182,7 +1183,7 @@ class _ModeSommeilWidgetState extends State<_ModeSommeilWidget> {
     //   lisait le cache pollué et croyait le disque à jour.
     //   `reload()` relit le stockage réel : la RAM redevient alors réellement
     //   identique à ce que porte le disque.
-    await prefs.reload();
+    await PrefsCoherence.instance.reload();
     final raw   = prefs.getString(_kCle);
     // ★ AUDIT 24/12 — TG86-g : LA RAM EST TOUJOURS RÉALIGNÉE SUR LE DISQUE.
     //
@@ -1254,13 +1255,13 @@ class _ModeSommeilWidgetState extends State<_ModeSommeilWidget> {
 
   Future<bool> _sauvegarder() async {
     final prefs = await SharedPreferences.getInstance();
-    final bool ok = await prefs.setString(_kCle, jsonEncode({
+    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setString(_kCle, jsonEncode({
       'actif':       _actif,
       'heureDebut':  _heureDebut,
       'minuteDebut': _minuteDebut,
       'heureFin':    _heureFin,
       'minuteFin':   _minuteFin,
-    }));
+    })));
     if (!ok) {
       _derniereErreurSommeil =
           'plage de sommeil NON mémorisée ($_kCle) — la plage précédente reste '

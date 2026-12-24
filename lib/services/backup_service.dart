@@ -164,6 +164,7 @@ import '../data/connaissances/_sauvegarde/format_sauvegarde.dart';
 import '../data/connaissances/_sauvegarde/restaurateur.dart';
 import 'file_notifs_native.dart'; // ★ R21 §3 — effacement natif de la file
 import '../data/connaissances/_sauvegarde/transaction_globale.dart';
+import '../services/prefs_coherence.dart';
 import 'coordinateur_resynchronisation_ram.dart'; // ★ ARB-28 §1 / ARB-29 §3
 
 /// Capture les fichiers PERMANENTS (`archives/` et `config/`) sous une racine.
@@ -1331,19 +1332,19 @@ class BackupService {
             case 'StringList':
               final list =
                   List<String>.from((val as List).map((e) => e.toString()));
-              ecrite = await prefs.setStringList(key, list);
+              ecrite = await PrefsCoherence.instance.ecrire(() => prefs.setStringList(key, list));
             case 'String':
-              ecrite = await prefs.setString(key, val as String);
+              ecrite = await PrefsCoherence.instance.ecrire(() => prefs.setString(key, val as String));
             case 'int':
               // Robustesse : val peut etre int ou double selon JSON parse
-              ecrite = await prefs.setInt(key, (val as num).toInt());
+              ecrite = await PrefsCoherence.instance.ecrire(() => prefs.setInt(key, (val as num).toInt()));
             case 'double':
-              ecrite = await prefs.setDouble(key, (val as num).toDouble());
+              ecrite = await PrefsCoherence.instance.ecrire(() => prefs.setDouble(key, (val as num).toDouble()));
             case 'bool':
-              ecrite = await prefs.setBool(key, val as bool);
+              ecrite = await PrefsCoherence.instance.ecrire(() => prefs.setBool(key, val as bool));
             default:
               // Fallback : si type inconnu, tenter String
-              ecrite = await prefs.setString(key, val.toString());
+              ecrite = await PrefsCoherence.instance.ecrire(() => prefs.setString(key, val.toString()));
           }
           if (ecrite) {
             nbRestaurees++;
@@ -1358,7 +1359,7 @@ class BackupService {
         // Retrocompatibilite v1–v3 : valeur brute sans enveloppe 'type'
         else if (raw is List) {
           final list = List<String>.from(raw.map((e) => e.toString()));
-          if (await prefs.setStringList(key, list)) {
+          if (await PrefsCoherence.instance.ecrire(() => prefs.setStringList(key, list))) {
             nbRestaurees++;
           } else {
             refus?.add(key);
@@ -1367,7 +1368,7 @@ class BackupService {
             }
           }
         } else if (raw is String) {
-          if (await prefs.setString(key, raw)) {
+          if (await PrefsCoherence.instance.ecrire(() => prefs.setString(key, raw))) {
             nbRestaurees++;
           } else {
             refus?.add(key);
@@ -1376,7 +1377,7 @@ class BackupService {
             }
           }
         } else if (raw is int) {
-          if (await prefs.setInt(key, raw)) {
+          if (await PrefsCoherence.instance.ecrire(() => prefs.setInt(key, raw))) {
             nbRestaurees++;
           } else {
             refus?.add(key);
@@ -1385,7 +1386,7 @@ class BackupService {
             }
           }
         } else if (raw is double) {
-          if (await prefs.setDouble(key, raw)) {
+          if (await PrefsCoherence.instance.ecrire(() => prefs.setDouble(key, raw))) {
             nbRestaurees++;
           } else {
             refus?.add(key);
@@ -1394,7 +1395,7 @@ class BackupService {
             }
           }
         } else if (raw is bool) {
-          if (await prefs.setBool(key, raw)) {
+          if (await PrefsCoherence.instance.ecrire(() => prefs.setBool(key, raw))) {
             nbRestaurees++;
           } else {
             refus?.add(key);
@@ -1502,14 +1503,14 @@ class BackupService {
 
     // Une seule version dans le backup → elle gagne sans ambiguïté
     if (aGz && !aJson) {
-      await prefs.remove('ia_pronostics_v2');
+      await PrefsCoherence.instance.ecrire(() => prefs.remove('ia_pronostics_v2'));
       if (kDebugMode) {
         debugPrint('[Backup] Pronostics : gzip retenu, résidu JSON purgé');
       }
       return 'ia_pronostics_v2_gz';
     }
     if (aJson && !aGz) {
-      await prefs.remove('ia_pronostics_v2_gz');
+      await PrefsCoherence.instance.ecrire(() => prefs.remove('ia_pronostics_v2_gz'));
       if (kDebugMode) {
         debugPrint('[Backup] Pronostics : JSON retenu, résidu gzip purgé');
       }
@@ -1572,7 +1573,7 @@ class BackupService {
     //   donc `succes: false` et `integriteIndeterminee`) — aucun mécanisme
     //   nouveau n'est introduit. La restauration de la version retenue n'est
     //   PAS annulée : elle a bien eu lieu, seule la purge a échoué.
-    final bool autreRetiree = await prefs.remove(autre);
+    final bool autreRetiree = await PrefsCoherence.instance.ecrire(() => prefs.remove(autre));
     if (!autreRetiree) {
       refus?.add(autre);
       if (kDebugMode) {
@@ -1631,6 +1632,15 @@ class BackupService {
       // Aucun filtre : une clé écrite par un module oublié doit être
       // sauvegardée. Les seules exclusions admises sont les caches
       // reconstructibles, et elles sont déclarées au manifeste.
+      //
+      // ★ COHÉRENCE PREFS : `capturer()` énumère par `getKeys()`, qui lit le
+      //   CACHE du greffon. Ce cache peut être amputé (reload concurrent) ou
+      //   porter une valeur REFUSÉE (le greffon écrit le cache avant le
+      //   magasin). Une sauvegarde construite sur ce cache peut donc manquer
+      //   des clés réellement présentes sur le disque. On relit donc le
+      //   STOCKAGE avant de capturer — une sauvegarde est l'endroit où cette
+      //   lecture est la plus justifiée.
+      await PrefsCoherence.instance.reload();
       final prefsComplet = magasin.capturer(prefs);
 
       // ── Bloc 2 : SQLite, si le dépôt est ouvert ──────────────────────────
@@ -3177,7 +3187,7 @@ class BackupService {
         final hasNarrativeMemory = configGroupe != null &&
             configGroupe.containsKey('ia_narrative_memory_v1');
         if (!hasNarrativeMemory) {
-          await prefs.remove('ia_narrative_memory_v1');
+          await PrefsCoherence.instance.ecrire(() => prefs.remove('ia_narrative_memory_v1'));
           if (kDebugMode) {
             debugPrint(
                 '[Backup] ia_narrative_memory_v1 absente → mémoire narrative vide (compat)');
@@ -3198,7 +3208,7 @@ class BackupService {
         final hasDailyCache = configGroupe != null &&
             configGroupe.containsKey('ia_narrative_daily_cache_v1');
         if (!hasDailyCache) {
-          await prefs.remove('ia_narrative_daily_cache_v1');
+          await PrefsCoherence.instance.ecrire(() => prefs.remove('ia_narrative_daily_cache_v1'));
           if (kDebugMode) {
             debugPrint(
                 '[Backup] ia_narrative_daily_cache_v1 absente → cache narratif reset (compat)');
@@ -3331,12 +3341,12 @@ class BackupService {
 
   Future<void> sauvegarderGmail(String gmail) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('profil_gmail', gmail.trim().toLowerCase());
+    await PrefsCoherence.instance.ecrire(() => prefs.setString('profil_gmail', gmail.trim().toLowerCase()));
   }
 
   Future<void> supprimerGmail() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('profil_gmail');
+    await PrefsCoherence.instance.ecrire(() => prefs.remove('profil_gmail'));
   }
 
   // ════════════════════════════════════════════════════════════════════════
@@ -3704,7 +3714,7 @@ class BackupService {
       SharedPreferences prefs, List<String> cles, String operation) async {
     final echecs = <String>[];
     for (final key in cles) {
-      final bool ok = await prefs.remove(key);
+      final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.remove(key));
       if (!ok) echecs.add(key);
     }
     _dernieresClesRefusees = List<String>.unmodifiable(echecs);
@@ -4090,7 +4100,7 @@ class BackupService {
             for (final key in _toutesLesCles) {
               // `false` et exception réelle sont deux échecs distincts : le premier
               // est ajouté ici, le second remonte tel quel et interrompt la boucle.
-              final ok = await prefs.remove(key);
+              final ok = await PrefsCoherence.instance.ecrire(() => prefs.remove(key));
               if (!ok) echecs.add(key);
             }
 
@@ -4126,13 +4136,60 @@ class BackupService {
             //  n'est PAS traité par cette correction — voir V31 R01-J / R01-K,
             //  qui doivent continuer à démontrer la réapparition jusqu'à R01-c.
             // ════════════════════════════════════════════════════════════════
+            //  ★ R01c-B — CAUSE MESURÉE DU DÉFAUT (clé datée survivante).
+            //
+            //  `SharedPreferences.getKeys()` énumère son CACHE STATIQUE
+            //  (`_preferenceCache`, shared_preferences_legacy.dart:111) et NON
+            //  le stockage. Ce cache est réécrit INTÉGRALEMENT par
+            //  `prefs.reload()` (l.229-231 : `clear()` puis `addAll` de ce que
+            //  le store rend). Un `reload()` concurrent VIDE donc le cache le
+            //  temps d'un aller-retour asynchrone vers le store.
+            //
+            //  Ici, `SurveillanceEloService.charger()` (appelé par
+            //  `DataRefreshService._doRefresh`) exécute `await prefs.reload()`
+            //  pendant que l'écriture drainée du cache est encore suspendue :
+            //  le stockage ne contient alors pas le JSON, le cache est
+            //  re-rempli SANS lui. L'écriture se termine ensuite et pose le
+            //  JSON — dans le stockage ET dans le cache — mais un `reload()`
+            //  postérieur (celui du service, ou le nôtre) le fait
+            //  DISPARAÎTRE du cache alors qu'il est bien sur le disque.
+            //  `getKeys()` ne « voit » plus la clé : le balayage la manque,
+            //  alors que la `_ts`, elle, était présente lors du rechargement et
+            //  a bien été supprimée — ce qui est exactement le symptôme mesuré
+            //  (`cles=[cache_reunions_24122026]`, `_ts` absente).
+            //
+            //  REMÈDE : énumérer le STOCKAGE RÉEL, jamais le cache. On relit
+            //  donc le disque avant l'énumération, puis on CONTRÔLE par une
+            //  passe de vérification bornée : toute clé apparue entre-temps (ou
+            //  restée invisible) est supprimée à son tour. Une boucle bornée
+            //  (et non un `while` sans fin) garantit qu'un stockage qui refuse
+            //  en boucle ne fige pas le reset : les refus sont de toute façon
+            //  accumulés dans `echecs` et font échouer le reset bruyamment.
+            // Relecture SANS drain : le reset draine déjà lui-même (barrières
+            // des services). Attendre ici ses propres écritures ferait
+            // interbloquer le reset (mesuré par V29-F).
+            await PrefsCoherence.instance.reloadSansDrain();
             final clesCacheDynamiques = prefs
                 .getKeys()
                 .where((k) => k.startsWith(_prefsCacheReunionsPrefix))
                 .toList();
             for (final key in clesCacheDynamiques) {
-              final ok = await prefs.remove(key);
-              if (!ok) echecs.add(key);
+              final ok = await PrefsCoherence.instance.ecrire(() => prefs.remove(key));
+              if (!ok && !echecs.contains(key)) echecs.add(key);
+            }
+            // Passe de CONTRÔLE : ce que le balayage vient de supprimer est
+            // relu sur le stockage. Toute clé encore visible est traitée.
+            for (var passe = 0; passe < 5; passe++) {
+              await PrefsCoherence.instance.reloadSansDrain();
+              final restantes = prefs
+                  .getKeys()
+                  .where((k) => k.startsWith(_prefsCacheReunionsPrefix))
+                  .toList();
+              if (restantes.isEmpty) break;
+              for (final key in restantes) {
+                final ok = await PrefsCoherence.instance.ecrire(() => prefs.remove(key));
+                if (!ok && !echecs.contains(key)) echecs.add(key);
+              }
             }
 
             // ════════════════════════════════════════════════════════════════

@@ -40,6 +40,7 @@ import '../widgets/arrivee_reelle_widget.dart';
 // ★ CHANTIER 56 / LOT 3 / É9 — les deux pronostics, format compact.
 import '../widgets/ia/ligne_double_compacte.dart';
 import 'course_detail_screen.dart';
+import '../services/prefs_coherence.dart';
 import '../utils/discipline_utils.dart'; // ★ v10.53 — normalisation UI discipline
 
 // ── Clés SharedPreferences ─────────────────────────────────────────
@@ -143,7 +144,7 @@ class _ConseilsScreenState extends State<ConseilsScreen> {
     final inject = prefs.getBool('conseils_inject_pending') ?? false;
     if (!inject) return;
     // Consommer le flag immédiatement
-    final bool flagConsomme = await prefs.setBool('conseils_inject_pending', false);
+    final bool flagConsomme = await PrefsCoherence.instance.ecrire(() => prefs.setBool('conseils_inject_pending', false));
     if (!flagConsomme) {
       if (kDebugMode) {
         debugPrint('[Conseils] ⚠️ flag d\'inject NON consommé (refus du '
@@ -212,12 +213,12 @@ class _ConseilsScreenState extends State<ConseilsScreen> {
 
   Future<void> _sauvegarderPrefs() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_kTypesParis,   _selectedTypesParis.toList());
-    await prefs.setStringList(_kHippodromes,  _selectedHippodromes.toList());
-    await prefs.setStringList(_kDisciplines,  _selectedDisciplines.toList());
-    await prefs.setInt(_kConfianceMin,        _confianceMin);
-    await prefs.setString(_kTriMode,          _triMode);
-    await prefs.setBool(_kFiltresActifs,      _filtresActifs); // ★ v9.93
+    await PrefsCoherence.instance.ecrire(() => prefs.setStringList(_kTypesParis,   _selectedTypesParis.toList()));
+    await PrefsCoherence.instance.ecrire(() => prefs.setStringList(_kHippodromes,  _selectedHippodromes.toList()));
+    await PrefsCoherence.instance.ecrire(() => prefs.setStringList(_kDisciplines,  _selectedDisciplines.toList()));
+    await PrefsCoherence.instance.ecrire(() => prefs.setInt(_kConfianceMin,        _confianceMin));
+    await PrefsCoherence.instance.ecrire(() => prefs.setString(_kTriMode,          _triMode));
+    await PrefsCoherence.instance.ecrire(() => prefs.setBool(_kFiltresActifs,      _filtresActifs)); // ★ v9.93
   }
 
   // ── v10.29 : inject via SharedPreferences + listener NavigationNotifier ──

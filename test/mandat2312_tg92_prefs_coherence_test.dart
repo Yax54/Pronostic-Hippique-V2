@@ -148,7 +148,8 @@ void main() {
 
     // Écriture engagée DANS le mécanisme.
     final ecriture = PrefsCoherence.instance.ecrire(
-        (prefs) => prefs.setString('cle_b', 'valeur'));
+        () async => (await SharedPreferences.getInstance())
+            .setString('cle_b', 'valeur'));
     await _laisserProgresser();
 
     // Rechargement demandé pendant que l'écriture est suspendue.
@@ -171,8 +172,8 @@ void main() {
   test('TG92-3 — clesAvecPrefixe() voit la clé écrite concurremment',
       () async {
     store.suspendre('cache_reunions_24122026');
-    final ecriture = PrefsCoherence.instance.ecrire((prefs) =>
-        prefs.setString('cache_reunions_24122026', '{}'));
+    final ecriture = PrefsCoherence.instance.ecrire(() async =>
+        (await SharedPreferences.getInstance()).setString('cache_reunions_24122026', '{}'));
     await _laisserProgresser();
 
     final enumFuture =
@@ -195,7 +196,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
 
     final ok = await PrefsCoherence.instance
-        .ecrire((p) => p.setString('cle_refusee', 'x'));
+        .ecrire(() async => (await SharedPreferences.getInstance()).setString('cle_refusee', 'x'));
     expect(ok, isFalse, reason: 'FAIT : le magasin a refusé');
     expect(prefs.containsKey('cle_refusee'), isTrue,
         reason: 'CONTRAT DU GREFFON : le cache porte la valeur REFUSÉE');
@@ -210,7 +211,7 @@ void main() {
 
   // ── 5. Réentrance : une section en appelle une autre sans interbloquer ──
   test('TG92-5 — réentrance : pas d\'interblocage', () async {
-    final resultat = await PrefsCoherence.instance.ecrire((prefs) async {
+    final resultat = await PrefsCoherence.instance.ecrire(() async {
       await PrefsCoherence.instance.reload();
       final cles = await PrefsCoherence.instance.clesAvecPrefixe('aucun_');
       return cles.isEmpty;
@@ -222,13 +223,13 @@ void main() {
   test('TG92-6 — une exception dans une section ne bloque pas les suivantes',
       () async {
     await expectLater(
-        PrefsCoherence.instance.section<void>((_) async {
+        PrefsCoherence.instance.ecrire<bool>(() async {
           throw StateError('échec volontaire');
         }),
         throwsStateError);
 
     final ok = await PrefsCoherence.instance
-        .ecrire((p) => p.setString('apres_echec', '1'));
+        .ecrire(() async => (await SharedPreferences.getInstance()).setString('apres_echec', '1'));
     expect(ok, isTrue, reason: 'la file a repris son service');
     expect(store.contient('apres_echec'), isTrue);
   });
@@ -236,7 +237,7 @@ void main() {
   // ── 7. Redémarrage : le stockage reste la référence ────────────────────
   test('TG92-7 — après redémarrage simulé, contientSurStockage voit juste',
       () async {
-    await PrefsCoherence.instance.ecrire((p) => p.setString('cle_c', 'v'));
+    await PrefsCoherence.instance.ecrire(() async => (await SharedPreferences.getInstance()).setString('cle_c', 'v'));
     SharedPreferences.resetStatic(); // redémarrage simulé
 
     expect(
@@ -244,7 +245,7 @@ void main() {
     expect(await PrefsCoherence.instance.contientSurStockage('absente'),
         isFalse);
 
-    await PrefsCoherence.instance.section((p) => p.remove('cle_c'));
+    await PrefsCoherence.instance.ecrire(() async => (await SharedPreferences.getInstance()).remove('cle_c'));
     SharedPreferences.resetStatic();
     expect(await PrefsCoherence.instance.contientSurStockage('cle_c'), isFalse);
   });
@@ -252,7 +253,7 @@ void main() {
   // ── 8. Les trois API d'écriture passent par la même file ───────────────
   test('TG92-8 — couverture : ecrire()/reload()/clesAvecPrefixe sont comptés',
       () async {
-    await PrefsCoherence.instance.ecrire((p) => p.setString('k1', 'a'));
+    await PrefsCoherence.instance.ecrire(() async => (await SharedPreferences.getInstance()).setString('k1', 'a'));
     await PrefsCoherence.instance.reload();
     await PrefsCoherence.instance.clesAvecPrefixe('k');
 

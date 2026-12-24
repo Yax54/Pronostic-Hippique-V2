@@ -30,6 +30,7 @@ import '../utils/type_pari_utils.dart'; // ★ A-0 — reconnaissance Gagnant+Pl
 import '../services/verdict_place_reglementaire.dart'; // ★ ARB-57
 import '../services/non_partants_perimetre.dart'; // ★ ARB-A6 bis : garde non-partant
 import '../widgets/ia/ia_performance_dialogs.dart';
+import '../services/prefs_coherence.dart';
 import '../widgets/ia/ia_widgets_communs.dart';     // ★ v9.90 découpage
 import '../widgets/ia/ia_tab_stats.dart';           // ★ v9.90 découpage
 import '../widgets/ia/ia_tab_methodologie.dart';    // ★ v9.90 découpage
@@ -190,7 +191,7 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
     if (!mounted) return;
 
     if (_nbManquants > 0 && _nbTotal > 0 && !_recreationEnCours) {
-      await prefs.setBool(todayKey, true);
+      await PrefsCoherence.instance.ecrire(() => prefs.setBool(todayKey, true));
       _recreerPronostics();
     }
   }
@@ -241,14 +242,14 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
   Future<void> _sauvegarderFiltreIaStats() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_kFiltreActif, _filtrePeriode ?? '60j');
+      await PrefsCoherence.instance.ecrire(() => prefs.setString(_kFiltreActif, _filtrePeriode ?? '60j'));
       // ★ v10.71 : sauvegarder les dates TOUJOURS (pas seulement quand custom)
       // → elles restent disponibles quand on revient sur Période
       if (_filtreDebut != null) {
-        await prefs.setString(_kFiltreDebut, _filtreDebut!.toIso8601String());
+        await PrefsCoherence.instance.ecrire(() => prefs.setString(_kFiltreDebut, _filtreDebut!.toIso8601String()));
       }
       if (_filtreFin != null) {
-        await prefs.setString(_kFiltreFin, _filtreFin!.toIso8601String());
+        await PrefsCoherence.instance.ecrire(() => prefs.setString(_kFiltreFin, _filtreFin!.toIso8601String()));
       }
       debugPrint('[FILTRE_PERIODE] sauvegardé : filtre=${_filtrePeriode ?? "60j"} debut=$_filtreDebut fin=$_filtreFin');
     } catch (_) {
@@ -634,7 +635,7 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
 
   Future<void> _sauvegarderDerniereAnalyseHeure(DateTime dt) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('ia_derniere_analyse_heure_v1', dt.toIso8601String());
+    await PrefsCoherence.instance.ecrire(() => prefs.setString('ia_derniere_analyse_heure_v1', dt.toIso8601String()));
   }
 
   /// Sauvegarde le résultat d'une analyse dans un fichier JSON horodaté

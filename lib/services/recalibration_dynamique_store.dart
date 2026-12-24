@@ -36,6 +36,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'recherche/recalibration_dynamique.dart';
+import '../services/prefs_coherence.dart';
 
 /// Clé `SharedPreferences` de l'objet de calibration courant.
 ///
@@ -316,12 +317,12 @@ class MagasinCalibration {
       return false;
     }
     try {
-      final bool ok = await _prefs.setString(
-          kClePrefsCalibration, jsonEncode(objet.toJson()));
+      final bool ok = await PrefsCoherence.instance.ecrire(() => _prefs.setString(
+          kClePrefsCalibration, jsonEncode(objet.toJson())));
       if (!ok) return false;
       // Confirmation par RELECTURE : le cache mémoire du support peut différer
       // du stockage réel.
-      await _prefs.reload();
+      await PrefsCoherence.instance.reload();
       final ObjetCalibrationDate? relu = lire();
       return relu != null &&
           relu.dateMesure == objet.dateMesure &&
@@ -343,7 +344,7 @@ class MagasinCalibration {
   /// Efface l'objet persisté. Utilisé par la réinitialisation complète.
   Future<bool> effacer() async {
     try {
-      return await _prefs.remove(kClePrefsCalibration);
+      return await PrefsCoherence.instance.ecrire(() => _prefs.remove(kClePrefsCalibration));
     } catch (_) {
       return false;
     }
@@ -417,9 +418,9 @@ class MagasinCalibration {
     }
     try {
       final bool ok =
-          await _prefs.setStringList(kClePrefsCalibrationJournal, courant);
+          await PrefsCoherence.instance.ecrire(() => _prefs.setStringList(kClePrefsCalibrationJournal, courant));
       if (!ok) return false;
-      await _prefs.reload();
+      await PrefsCoherence.instance.reload();
       return (_prefs.getStringList(kClePrefsCalibrationJournal) ?? const <String>[])
               .length ==
           courant.length;

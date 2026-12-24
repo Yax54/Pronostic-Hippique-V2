@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/elo_empreinte.dart' show empreinte64Brut;
 import 'ia_memory_models.dart' show IaPronostic, ScoresCriteres;
+import '../services/prefs_coherence.dart';
 
 class IaAuditCacheService {
   static const String _key = 'ia_audit_cache_v1';
@@ -188,7 +189,7 @@ class IaAuditCacheService {
     //   Même mécanisme que l'invalidation (compteur + dernière erreur), aucune
     //   nouvelle écriture, aucune donnée financière en jeu : le cache d'audit
     //   n'est qu'une performance. Le refus est COMPTÉ et JOURNALISÉ.
-    final bool ok = await prefs.setString(_key, jsonEncode(data));
+    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setString(_key, jsonEncode(data)));
     if (!ok) {
       _nbRefusEcriture++;
       _derniereErreurEcriture = StateError(
@@ -238,7 +239,7 @@ class IaAuditCacheService {
   Future<void> invalidate() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final bool ok = await prefs.remove(_key);
+      final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.remove(_key));
       if (!ok) {
         _nbRefusInvalidation++;
         _derniereErreurInvalidation = StateError(

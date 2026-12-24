@@ -14,6 +14,7 @@ import '../../services/finance_simulateur_officiel.dart';
 import '../../services/ia_memory_service.dart';
 import '../../main.dart' show NavigationNotifier;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../services/prefs_coherence.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  IaTabBacktesting — Onglet "Backtesting" de IaPerformanceScreen
@@ -133,17 +134,17 @@ class _IaTabBacktestingState extends State<IaTabBacktesting> {
 
   Future<void> _sauvegarderPrefs() async {
     final prefs = await SharedPreferences.getInstance();
-    final bool okMise = await prefs.setDouble('bt_mise', _btMise);
-    final bool okJours = await prefs.setInt('bt_jours', _btJours);
-    final bool okType = await prefs.setString('bt_type', _btType);
+    final bool okMise = await PrefsCoherence.instance.ecrire(() => prefs.setDouble('bt_mise', _btMise));
+    final bool okJours = await PrefsCoherence.instance.ecrire(() => prefs.setInt('bt_jours', _btJours));
+    final bool okType = await PrefsCoherence.instance.ecrire(() => prefs.setString('bt_type', _btType));
     final bool okConf =
-        await prefs.setDouble('bt_confiance_min', _btConfianceMin);
+        await PrefsCoherence.instance.ecrire(() => prefs.setDouble('bt_confiance_min', _btConfianceMin));
     final bool okDisc = _btDiscipline != null
-        ? await prefs.setString('bt_discipline', _btDiscipline!)
-        : await prefs.remove('bt_discipline');
+        ? await PrefsCoherence.instance.ecrire(() => prefs.setString('bt_discipline', _btDiscipline!))
+        : await PrefsCoherence.instance.ecrire(() => prefs.remove('bt_discipline'));
     final bool okHippo = _btHippodrome != null
-        ? await prefs.setString('bt_hippodrome', _btHippodrome!)
-        : await prefs.remove('bt_hippodrome');
+        ? await PrefsCoherence.instance.ecrire(() => prefs.setString('bt_hippodrome', _btHippodrome!))
+        : await PrefsCoherence.instance.ecrire(() => prefs.remove('bt_hippodrome'));
 
     final List<String> refusees = <String>[
       if (!okMise) 'bt_mise',
@@ -2051,19 +2052,19 @@ class _IaTabBacktestingState extends State<IaTabBacktesting> {
                 // Types de paris : convertir depuis le type backtesting
                 final List<String> types =
                     _btType != 'Conseil IA' ? [_btType] : [];
-                final bool okTypes = await prefs.setStringList(
-                    'conseils_filtres_types_paris', types);
-                final bool okHippo = await prefs.setStringList(
+                final bool okTypes = await PrefsCoherence.instance.ecrire(() => prefs.setStringList(
+                    'conseils_filtres_types_paris', types));
+                final bool okHippo = await PrefsCoherence.instance.ecrire(() => prefs.setStringList(
                     'conseils_filtres_hippodromes',
-                    _btHippodrome != null ? [_btHippodrome!] : []);
-                final bool okDisc = await prefs.setStringList(
+                    _btHippodrome != null ? [_btHippodrome!] : []));
+                final bool okDisc = await PrefsCoherence.instance.ecrire(() => prefs.setStringList(
                     'conseils_filtres_disciplines',
-                    _btDiscipline != null ? [_btDiscipline!] : []);
-                final bool okConf = await prefs.setInt(
-                    'conseils_filtres_confiance_min', _btConfianceMin.round());
+                    _btDiscipline != null ? [_btDiscipline!] : []));
+                final bool okConf = await PrefsCoherence.instance.ecrire(() => prefs.setInt(
+                    'conseils_filtres_confiance_min', _btConfianceMin.round()));
                 // Flag pour signaler qu'un inject est en attente
                 final bool okFlag =
-                    await prefs.setBool('conseils_inject_pending', true);
+                    await PrefsCoherence.instance.ecrire(() => prefs.setBool('conseils_inject_pending', true));
 
                 if (!mounted) return;
 

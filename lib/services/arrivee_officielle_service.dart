@@ -119,6 +119,7 @@ import '../utils/conservation_divergences.dart';
 import '../utils/entier_identite.dart';
 import '../utils/membres_json.dart';
 import 'resultat_officiel_publie.dart' show publierResultatOfficielPersiste;
+import '../services/prefs_coherence.dart';
 
 // ─── Constantes de persistance ──────────────────────────────────────────────
 
@@ -789,12 +790,8 @@ class ArriveeOfficielleService {
   /// Indépendant de l'état de chargement — sert aux sauvegardes, aux
   /// restaurations et à un éventuel effacement explicite.
   Future<List<String>> enumererClesSurStockage() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs
-        .getKeys()
-        .where((k) => k.startsWith(kArriveeStoragePrefix))
-        .toList()
-      ..sort();
+    // ★ COHÉRENCE PREFS : énumération ATOMIQUE du STOCKAGE.
+    return PrefsCoherence.instance.clesAvecPrefixe(kArriveeStoragePrefix);
   }
 
   // ── Lecture d'une arrivée ─────────────────────────────────────────────────
@@ -1144,8 +1141,10 @@ class ArriveeOfficielleService {
       // ★ PC-01 (LR-10) : elle n'est vide que si elle ne porte plus AUCUN
       //   élément, compris ou non.
       if (contenu.isEmpty && _fileIncomprise.isEmpty) {
-        if (prefs.getKeys().contains(kArriveePendingKey)) {
-          final ok = await prefs.remove(kArriveePendingKey);
+        // Existence testée SUR LE STOCKAGE, jamais dans le cache.
+        if (await PrefsCoherence.instance
+            .contientSurStockage(kArriveePendingKey)) {
+          final ok = await PrefsCoherence.instance.ecrire(() => prefs.remove(kArriveePendingKey));
           if (!ok) {
             erreurs.add('file d\'attente : remove a retourné false');
             return false;
@@ -1154,7 +1153,7 @@ class ArriveeOfficielleService {
         return true;
       }
 
-      final ok = await prefs.setString(kArriveePendingKey, b64);
+      final ok = await PrefsCoherence.instance.ecrire(() => prefs.setString(kArriveePendingKey, b64));
       if (!ok) {
         erreurs.add('file d\'attente : setString a retourné false');
         return false; // ← garde le plus fort : intercepte AVANT la relecture
@@ -1351,7 +1350,7 @@ class ArriveeOfficielleService {
     }
 
     try {
-      final ok = await prefs.setString(cle, b64);
+      final ok = await PrefsCoherence.instance.ecrire(() => prefs.setString(cle, b64));
       if (!ok) {
         erreurs.add('$mois : setString a retourné false');
         return false;
@@ -1897,7 +1896,7 @@ class ArriveeOfficielleService {
     var effacees = 0;
     for (final cle in cles) {
       try {
-        if (await prefs.remove(cle)) effacees++;
+        if (await PrefsCoherence.instance.ecrire(() => prefs.remove(cle))) effacees++;
       } catch (e) {
         derniereErreur = 'effacerTout($cle) : $e';
       }
@@ -1906,7 +1905,7 @@ class ArriveeOfficielleService {
     // l'efface aussi, sinon des entrées orphelines seraient rejouées après.
     if (prefs.getKeys().contains(kArriveePendingKey)) {
       try {
-        if (await prefs.remove(kArriveePendingKey)) effacees++;
+        if (await PrefsCoherence.instance.ecrire(() => prefs.remove(kArriveePendingKey))) effacees++;
       } catch (e) {
         derniereErreur = 'effacerTout($kArriveePendingKey) : $e';
       }

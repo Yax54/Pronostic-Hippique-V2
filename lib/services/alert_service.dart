@@ -83,6 +83,7 @@ import 'resolution_gain_ticket_pmu.dart'
 import 'gains_tardifs_regles.dart' show repriseIndetermineEligible;
 import 'pmu_api_service.dart' show PmuApiService;
 import 'resultat_officiel_repository.dart' show IdentiteCoursePmu;
+import '../services/prefs_coherence.dart';
 
 /// ═══════════════════════════════════════════════════════════════════════════
 /// AlertService — Gestion complète des alertes Pronostic Hippique v3.0 (Lot 2)
@@ -1431,7 +1432,7 @@ class AlertService extends ChangeNotifier {
   ///   Aucune clé, aucune valeur, aucun ordre d'écriture n'est modifié.
   Future<void> _ecrireOuRefuser(
       SharedPreferences prefs, String cle, String valeur) async {
-    final bool ok = await prefs.setString(cle, valeur);
+    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setString(cle, valeur));
     if (!ok) {
       if (kDebugMode) {
         debugPrint('[AlertService] ⚠️ écriture REFUSÉE par le magasin : $cle');
@@ -1445,7 +1446,7 @@ class AlertService extends ChangeNotifier {
   ///   `getStringList`). Même mécanisme, même exception.
   Future<void> _ecrireListeOuRefuser(
       SharedPreferences prefs, String cle, List<String> valeur) async {
-    final bool ok = await prefs.setStringList(cle, valeur);
+    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setStringList(cle, valeur));
     if (!ok) {
       if (kDebugMode) {
         debugPrint('[AlertService] ⚠️ écriture REFUSÉE par le magasin : $cle');
@@ -1489,18 +1490,18 @@ class AlertService extends ChangeNotifier {
     // ★ B5c : _save ne gère pas le registre, il délègue entièrement.
     return _ecrireProtege((prefs) async {
       final configEcrit =
-          await prefs.setString(_configKey, json.encode(_config.toJson()));
+          await PrefsCoherence.instance.ecrire(() => prefs.setString(_configKey, json.encode(_config.toJson())));
       final alertsToSave = _alerts.take(50).map((a) => json.encode(a.toJson())).toList();
-      final alertsEcrit = await prefs.setStringList(_alertsKey, alertsToSave);
+      final alertsEcrit = await PrefsCoherence.instance.ecrire(() => prefs.setStringList(_alertsKey, alertsToSave));
       final trackedToSave = _trackedCourses.values.map((tc) => json.encode(tc.toJson())).toList();
-      final trackedEcrit = await prefs.setStringList(_trackedKey, trackedToSave);
+      final trackedEcrit = await PrefsCoherence.instance.ecrire(() => prefs.setStringList(_trackedKey, trackedToSave));
       // ★ Bug fix : persister les IDs envoyés (max 200 pour limiter la taille)
       final sentToSave = _sentAlertIds.take(200).toList();
-      final sentEcrit = await prefs.setStringList(_sentIdsKey, sentToSave);
+      final sentEcrit = await PrefsCoherence.instance.ecrire(() => prefs.setStringList(_sentIdsKey, sentToSave));
       // ★ Bug fix : persister les résultats vérifiés (max 100)
       final resultatsToSave = _resultatsVerifies.take(100).toList();
       final resultatsEcrit =
-          await prefs.setStringList(_resultatsKey, resultatsToSave);
+          await PrefsCoherence.instance.ecrire(() => prefs.setStringList(_resultatsKey, resultatsToSave));
       // ★ R21 §1 — écriture de `alert_cote_chute_notifies_v1` SUPPRIMÉE.
       //   Les CINQ écritures restantes sont tentées dans TOUS les cas (aucun
       //   court-circuit : une écriture non tentée serait un autre mensonge).
@@ -3014,7 +3015,7 @@ class AlertService extends ChangeNotifier {
     if (!persiste) return false;
 
     final prefs = await SharedPreferences.getInstance();
-    await prefs.reload();
+    await PrefsCoherence.instance.reload();
     final brut = prefs.getStringList(_alertsKey) ?? const <String>[];
     for (final ligne in brut) {
       try {

@@ -6,6 +6,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../services/prefs_coherence.dart';
 
 import 'coordination_restauration.dart'; // ★ ARB-30
 
@@ -207,7 +208,7 @@ class IaUserPrefsService extends ChangeNotifier {
     //   REFUSÉ (sans lever), le refus est compté et rendu à l'appelant.
     try {
       final sp = await SharedPreferences.getInstance();
-      final bool ok = await sp.setString(_key, jsonEncode(_prefs.toJson()));
+      final bool ok = await PrefsCoherence.instance.ecrire(() => sp.setString(_key, jsonEncode(_prefs.toJson())));
       if (!ok) {
         _nbRefuseesStockage++;
         if (kDebugMode) {

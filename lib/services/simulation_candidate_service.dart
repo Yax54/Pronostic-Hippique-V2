@@ -5,6 +5,7 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/simulation_candidate_model.dart';
+import '../services/prefs_coherence.dart';
 
 class SimulationCandidateService {
   static const String _key = 'simulation_candidates_v1';
@@ -63,10 +64,10 @@ class SimulationCandidateService {
 
     // Limiter à _maxCandidates
     final trimmed = filtered.take(_maxCandidates).toList();
-    final bool ok = await prefs.setStringList(
+    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setStringList(
       _key,
       trimmed.map((c) => jsonEncode(c.toJson())).toList(),
-    );
+    ));
     if (!ok) return _signalerRefus('saveCandidate');
     return true;
   }
@@ -78,10 +79,10 @@ class SimulationCandidateService {
     final prefs = await SharedPreferences.getInstance();
     final existing = await listCandidates();
     final filtered = existing.where((c) => c.id != id).toList();
-    final bool ok = await prefs.setStringList(
+    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setStringList(
       _key,
       filtered.map((c) => jsonEncode(c.toJson())).toList(),
-    );
+    ));
     if (!ok) return _signalerRefus('deleteCandidate');
     return true;
   }
@@ -89,7 +90,7 @@ class SimulationCandidateService {
   /// Rend `true` si le magasin a CONFIRMÉ le retrait (★ n°56).
   Future<bool> clearCandidates() async {
     final prefs = await SharedPreferences.getInstance();
-    final bool ok = await prefs.remove(_key);
+    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.remove(_key));
     if (!ok) return _signalerRefus('clearCandidates');
     return true;
   }

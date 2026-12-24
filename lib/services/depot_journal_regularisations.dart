@@ -30,6 +30,7 @@ import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'regularisation_ticket.dart';
+import '../services/prefs_coherence.dart';
 
 /// Clé de stockage — stable, versionnée, et propre à ce journal.
 ///
@@ -93,7 +94,7 @@ class DepotJournalRegularisationsPrefs implements DepotJournalRegularisations {
     final journal = JournalRegularisations();
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.reload();
+      await PrefsCoherence.instance.reload();
       final brut = prefs.getStringList(kCleJournalRegularisations);
       if (brut == null) {
         // Aucune écriture n'a jamais eu lieu : journal vide, sans échec.
@@ -142,13 +143,13 @@ class DepotJournalRegularisationsPrefs implements DepotJournalRegularisations {
     ];
     try {
       final prefs = await SharedPreferences.getInstance();
-      final ecrit = await prefs.setStringList(kCleJournalRegularisations, lignes);
+      final ecrit = await PrefsCoherence.instance.ecrire(() => prefs.setStringList(kCleJournalRegularisations, lignes));
       if (!ecrit) return false;
 
       // ⚠️ PREUVE : `reload()` réaligne le cache sur le support réel. Sans lui,
       //    la relecture lirait le CACHE — qui peut porter une valeur que le
       //    disque n'a pas. C'est le défaut déjà mesuré sur les gains.
-      await prefs.reload();
+      await PrefsCoherence.instance.reload();
       final relu = prefs.getStringList(kCleJournalRegularisations);
       if (relu == null || relu.length != lignes.length) return false;
       for (var i = 0; i < lignes.length; i++) {

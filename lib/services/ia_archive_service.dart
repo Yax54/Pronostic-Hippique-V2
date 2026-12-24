@@ -67,6 +67,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/connaissances/_archives/archives_segmentees.dart';
 import '../data/connaissances/_core/empreinte_contenu.dart';
 import 'ia_memory_models.dart';
+import '../services/prefs_coherence.dart';
 
 // ─── Clés de persistance ────────────────────────────────────────────────────
 const String kIaArchiveManifestKey = 'ia_archive_v1_manifest';
@@ -373,13 +374,15 @@ class IaArchiveService extends ChangeNotifier {
   /// C'est cette liste qu'utilisent les réinitialisations : elle ne peut pas
   /// « oublier » un shard présent sur le disque.
   Future<List<String>> enumererClesSurStockage() async {
-    final prefs = await SharedPreferences.getInstance();
-    final cles = prefs
-        .getKeys()
-        .where((k) => k == kIaArchiveManifestKey || k.startsWith(_kShardPrefix))
-        .toList()
-      ..sort();
-    return cles;
+    // ★ COHÉRENCE PREFS : énumération ATOMIQUE (reload + getKeys dans la même
+    //   section). Avant, `getKeys()` lisait le CACHE statique du greffon, qui
+    //   peut être amputé par un `reload()` concurrent (défaut mesuré R01c-B).
+    //   Un shard présent sur le disque pouvait ainsi être « oublié » par une
+    //   réinitialisation.
+    final cles = await PrefsCoherence.instance
+        .clesAvecPrefixe(_kShardPrefix);
+    if (cles.contains(kIaArchiveManifestKey)) return cles;
+    return <String>[kIaArchiveManifestKey, ...cles]..sort();
   }
 
   /// Efface DÉFINITIVEMENT l'archive (stockage + mémoire).
@@ -388,7 +391,7 @@ class IaArchiveService extends ChangeNotifier {
   Future<void> effacerTout() async {
     final prefs = await SharedPreferences.getInstance();
     for (final k in await enumererClesSurStockage()) {
-      await prefs.remove(k);
+      await PrefsCoherence.instance.ecrire(() => prefs.remove(k));
     }
     _resetInMemory();
     _charge = true;
@@ -480,9 +483,9 @@ class IaArchiveService extends ChangeNotifier {
     // décision d'identité (le canonique V2 est autonome).
     await _chargerCorrespondanceEmpreintes(prefs);
 
-    final clesPresentes = prefs
-        .getKeys()
-        .where((k) => k.startsWith(_kShardPrefix))
+    // Énumération ATOMIQUE : lit le STOCKAGE, jamais un cache amputé.
+    final clesPresentes = (await PrefsCoherence.instance
+            .clesAvecPrefixe(_kShardPrefix))
         .where((k) => k != kIaArchiveManifestKey)
         .toList();
 
@@ -627,8 +630,9 @@ class IaArchiveService extends ChangeNotifier {
   @visibleForTesting
   Future<void> viderPourTest() async {
     final prefs = await SharedPreferences.getInstance();
-    for (final k in prefs.getKeys().toList()) {
-      if (k.startsWith(_kShardPrefix)) await prefs.remove(k);
+    // Énumération ATOMIQUE du stockage (et non du cache du greffon).
+    for (final k in await PrefsCoherence.instance.clesAvecPrefixe(_kShardPrefix)) {
+      await PrefsCoherence.instance.ecrire(() => prefs.remove(k));
     }
     _resetInMemory();
     _charge = true;
@@ -881,7 +885,7 @@ class IaArchiveService extends ChangeNotifier {
       //   derniereErreurArchive). Aucune donnée critique n'est en jeu :
       //   la correspondance est une garantie d'audit, pas une source.
       final bool ok =
-          await prefs.setString(_kCorrespondanceEmpreintesKey, json.encode(charge));
+          await PrefsCoherence.instance.ecrire(() => prefs.setString(_kCorrespondanceEmpreintesKey, json.encode(charge)));
       if (!ok) {
         _signalerEchec('correspondance d\'empreintes V1→V2 NON persistée '
             '($_kCorrespondanceEmpreintesKey) — elle sera recalculée au '
@@ -1182,7 +1186,7 @@ class IaArchiveService extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     final b64 = _encoderVersions(versions);
     // Le bool représente une durabilité ANNONCÉE (pas une garantie physique).
-    final ok = await prefs.setString('$_kShardPrefix$mois', b64);
+    final ok = await PrefsCoherence.instance.ecrire(() => prefs.setString('$_kShardPrefix$mois', b64));
     if (ok) {
       _clesShardsConnues.add('$_kShardPrefix$mois');
       await _ecrireManifeste();
@@ -1563,10 +1567,10 @@ class IaArchiveService extends ChangeNotifier {
       }
     }
     mois.sort();
-    final bool ok = await prefs.setString(
+    final bool ok = await PrefsCoherence.instance.ecrire(() => prefs.setString(
       kIaArchiveManifestKey,
       json.encode({'version': kIaArchiveFormatVersion, 'mois': mois}),
-    );
+    ));
     if (!ok) {
       _signalerEchec('manifeste d\'archive NON confirmé '
           '($kIaArchiveManifestKey) — ${mois.length} mois resteront hors '

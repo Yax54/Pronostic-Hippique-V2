@@ -48,6 +48,7 @@ import '../services/service_regularisation_ticket.dart'
     show ServiceRegularisationTicket, AccesRegularisation;
 import '../services/regularisation_ticket.dart' show EtatFinancierTicket;
 import '../services/ia_memory_service.dart';
+import '../services/prefs_coherence.dart';
 import '../utils/type_pari_utils.dart'
     show estEtatSansPariRecommande, estTypeGagnantPlace;
 
@@ -939,7 +940,7 @@ class PmuProvider extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = _predictions.map((p) => jsonEncode(p.toJson())).toList();
-      return await prefs.setStringList(_prefsKey, raw);
+      return await PrefsCoherence.instance.ecrire(() => prefs.setStringList(_prefsKey, raw));
     } catch (e) {
       if (kDebugMode) debugPrint('_savePredictions error: $e');
       return false;
@@ -1134,7 +1135,7 @@ class PmuProvider extends ChangeNotifier {
   Future<bool> _disquePorteLaDecision(String id, DecisionGainPmu decision) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.reload();
+      await PrefsCoherence.instance.reload();
       final raw = prefs.getStringList(_prefsKey) ?? [];
       for (final s in raw) {
         final map = jsonDecode(s) as Map<String, dynamic>;
@@ -1380,7 +1381,7 @@ class PmuProvider extends ChangeNotifier {
       String id) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.reload();
+      await PrefsCoherence.instance.reload();
       final raw = prefs.getStringList(_prefsKey) ?? [];
       for (final s in raw) {
         final map = jsonDecode(s) as Map<String, dynamic>;
@@ -1496,7 +1497,7 @@ class PmuProvider extends ChangeNotifier {
       //    `reload()` réaligne le cache sur le support réel avant la lecture.
       //    Coût négligeable ; aucune donnée en mémoire applicative n'est
       //    touchée (`_predictions` n'est pas modifiée).
-      await prefs.reload();
+      await PrefsCoherence.instance.reload();
       final raw = prefs.getStringList(_prefsKey) ?? [];
       for (final s in raw) {
         final map = jsonDecode(s) as Map<String, dynamic>;
@@ -1571,7 +1572,7 @@ class PmuProvider extends ChangeNotifier {
       //    cache de `SharedPreferences` porte la valeur REFUSÉE par le
       //    support. Comparer la mémoire à ce cache ne prouverait rien — on
       //    compare à ce que le DISQUE contient réellement.
-      await prefs.reload();
+      await PrefsCoherence.instance.reload();
       final raw = prefs.getStringList(_prefsKey) ?? [];
       for (final s in raw) {
         final map = jsonDecode(s) as Map<String, dynamic>;
@@ -1711,7 +1712,7 @@ class PmuProvider extends ChangeNotifier {
       //    le cache porte la nouvelle valeur). Sans `reload()`, cette preuve
       //    lirait le CACHE et confirmerait une valeur que le DISQUE ne porte
       //    pas — un faux succès.
-      await prefs.reload();
+      await PrefsCoherence.instance.reload();
       final raw = prefs.getStringList(_prefsKey) ?? <String>[];
       for (final s in raw) {
         final map = jsonDecode(s) as Map<String, dynamic>;

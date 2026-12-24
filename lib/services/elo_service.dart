@@ -35,6 +35,7 @@ import '../utils/date_utils.dart' show dateDepuisCourseKey;
 //   (mesuré : 1 seule occurrence dans `lib/`, sa définition). Aucun cycle :
 //   `elo_empreinte.dart` n'importe ni service ni écran (verrou T-S5).
 import '../utils/elo_empreinte.dart' show empreinte64Ratings, octetsUtf8;
+import '../services/prefs_coherence.dart';
 // ★ A7 (3.3-B2-d2) : le registre est désormais ÉCRIT — mais seulement pour y
 //   AJOUTER une entrée `horsCourse`. Aucune fonction de ce modèle ne rend des
 //   ratings (verrou T-S6) : le registre reste un TÉMOIN, jamais une source.
@@ -2643,7 +2644,7 @@ class EloService {
             //     refusé est désormais COMPTÉ (`nbEchecsPurgeV1`) et mémorisé
             //     (`derniereErreurEcriture`). Aucune perte : les ELO migrés sont
             //     déjà en mémoire et la migration est idempotente.
-            final bool v1Retiree = await prefs.remove(_prefsKeyOld);
+            final bool v1Retiree = await PrefsCoherence.instance.ecrire(() => prefs.remove(_prefsKeyOld));
             if (!v1Retiree) {
               _nbEchecsPurgeV1++;
               _derniereErreurEcriture = StateError(
@@ -2738,7 +2739,7 @@ class EloService {
 
         // Marqueur écrit même si la liste est vide : le traitement est ainsi
         // exécuté une seule fois, sans dépendre du nombre trouvé.
-        await prefs.setBool('elo_orphelins_purges_v1', true);
+        await PrefsCoherence.instance.ecrire(() => prefs.setBool('elo_orphelins_purges_v1', true));
 
         if (clefsOrphelines.isNotEmpty) {
           debugPrint('[EloService] ✅ ${clefsOrphelines.length} rating(s) '
@@ -3013,7 +3014,7 @@ class EloService {
       _ratings.forEach((k, v) => data[k] = v.toJson());
       // ★ 3.2 : le booléen était JETÉ, il ne l'est plus.
       final bool okRatings =
-          await prefs.setString(_prefsKey, jsonEncode(data));
+          await PrefsCoherence.instance.ecrire(() => prefs.setString(_prefsKey, jsonEncode(data)));
       if (okRatings) {
         _nbPersistees++;
         etat = EtatPersistanceElo.persistee;
@@ -3037,8 +3038,8 @@ class EloService {
     // Écrit dans TOUS les cas, exactement comme avant. Son issue ne modifie
     // jamais `etat` : elle est seulement rendue observable.
     try {
-      final bool okTs = await prefs.setInt(
-          _prefsKeyTs, DateTime.now().millisecondsSinceEpoch);
+      final bool okTs = await PrefsCoherence.instance.ecrire(() => prefs.setInt(
+          _prefsKeyTs, DateTime.now().millisecondsSinceEpoch));
       if (!okTs) {
         _nbEchecsTs++;
         debugPrint('[EloService] ⚠️ Horodatage REFUSÉ sur `$_prefsKeyTs` '
@@ -3825,7 +3826,7 @@ class EloService {
     }
 
     try {
-      await prefs.reload();
+      await PrefsCoherence.instance.reload();
     } catch (e) {
       return (
         ratings: null,
@@ -3958,7 +3959,7 @@ class EloService {
 
     // ── Attente 2 : rechargement du cache depuis le store (LECTURE seule) ──
     try {
-      await prefs.reload();
+      await PrefsCoherence.instance.reload();
     } catch (e) {
       return nonEtabli('reload() impossible — cache non actualisé : $e');
     }
@@ -4138,7 +4139,7 @@ class EloService {
     //    confrontant l'enum aux branches réelles. Le refus et l'exception sont
     //    désormais DISTINGUÉS, comme le fait déjà `_executerSauvegarde`.
     IssueEcritureElo issue;
-    final Future<bool> future = prefs.setString(kCleRegistreElo, brut);
+    final Future<bool> future = PrefsCoherence.instance.ecrire(() => prefs.setString(kCleRegistreElo, brut));
     // ↓↓↓ Aucun `await` entre le contrôle ci-dessus et cette inscription. ↓↓↓
     _ecrituresPersistantesEnCours.add(future);
     future.whenComplete(() {
@@ -4240,7 +4241,7 @@ class EloService {
 
     // ── Écriture, avec inscription IMMÉDIATE (aucun `await` intermédiaire). ─
     IssueEcritureElo issue;
-    final Future<bool> future = prefs.setString(kCleRegistreElo, registreBrut);
+    final Future<bool> future = PrefsCoherence.instance.ecrire(() => prefs.setString(kCleRegistreElo, registreBrut));
     // ↓↓↓ Aucun `await` entre le contrôle ci-dessus et cette inscription. ↓↓↓
     _ecrituresPersistantesEnCours.add(future);
     future.whenComplete(() {
@@ -4319,7 +4320,7 @@ class EloService {
     }
 
     try {
-      await prefs.reload();
+      await PrefsCoherence.instance.reload();
     } catch (e) {
       _derniereErreurEcriture = e;
       debugPrint('[EloService] ⚠️ Relecture ELO impossible '

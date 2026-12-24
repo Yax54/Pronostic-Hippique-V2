@@ -36,6 +36,7 @@ import 'ia_widgets_communs.dart';
 // ★ É10/§9 — le composant COMMUN d'affichage des probabilités, variante
 //   « fiche persistée » (le Calendrier n'a pas la course en main).
 import 'ligne_reussite_pari_ia.dart';
+import '../../services/prefs_coherence.dart';
 
 // ── Constantes couleurs ────────────────────────────────────────────────────
 const Color _cDark    = Color(0xFF0D1B2A);
@@ -245,10 +246,10 @@ class _IaCalendrierTabState extends State<IaCalendrierTab>
 
   Future<void> _sauvegarderSeuils() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
+    await PrefsCoherence.instance.ecrire(() => prefs.setString(
       _keySeuilsCalendrier,
       '$_seuilVert|$_seuilJaune|$_seuilOrange',
-    );
+    ));
   }
 
   // ── Calcul palier dynamique (utilise les seuils éditables) ────────────

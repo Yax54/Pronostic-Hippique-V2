@@ -5,6 +5,7 @@
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../services/prefs_coherence.dart';
 
 // ─── Niveaux de l'IA ────────────────────────────────────────────────────────
 enum IaNiveau {
@@ -410,7 +411,7 @@ class IaPersonalityService extends ChangeNotifier {
       //   Aucune invention de date (ARB-33) : on n'écrit rien d'autre.
       final maintenant = DateTime.now();
       final bool ok =
-          await prefs.setString(_keyDateInstall, maintenant.toIso8601String());
+          await PrefsCoherence.instance.ecrire(() => prefs.setString(_keyDateInstall, maintenant.toIso8601String()));
       if (ok) {
         svc._dateInstall = maintenant;
         svc._derniereErreurDateInstall = null;
@@ -487,7 +488,7 @@ class IaPersonalityService extends ChangeNotifier {
   Future<void> setPrenom(String prenom) async {
     _prenom = prenom.trim().isEmpty ? 'Aria' : prenom.trim();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyPrenom, _prenom);
+    await PrefsCoherence.instance.ecrire(() => prefs.setString(_keyPrenom, _prenom));
     notifyListeners();
   }
 
@@ -495,7 +496,7 @@ class IaPersonalityService extends ChangeNotifier {
   Future<void> setAvatar(String avatarId) async {
     _avatarId = avatarId;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyAvatarId, _avatarId);
+    await PrefsCoherence.instance.ecrire(() => prefs.setString(_keyAvatarId, _avatarId));
     notifyListeners();
   }
 
@@ -503,7 +504,7 @@ class IaPersonalityService extends ChangeNotifier {
   Future<void> setBulleActive(bool active) async {
     _bulleActive = active;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_keyBulleActive, active);
+    await PrefsCoherence.instance.ecrire(() => prefs.setBool(_keyBulleActive, active));
     notifyListeners();
   }
 
@@ -517,7 +518,7 @@ class IaPersonalityService extends ChangeNotifier {
   Future<void> marquerBulleAffichee() async {
     _derniereBulle = DateTime.now();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyDerniereBuille, _derniereBulle!.toIso8601String());
+    await PrefsCoherence.instance.ecrire(() => prefs.setString(_keyDerniereBuille, _derniereBulle!.toIso8601String()));
   }
 
   // ════════════════════════════════════════════════════════════════════════
