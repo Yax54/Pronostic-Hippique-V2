@@ -202,6 +202,15 @@ void main() {
       // PC-11 (15/12/2026) — panneau expérimental du Laboratoire, qui exploite
       // `effectifMinimalComparaison`. Aucun effet sur la production.
       'lib/widgets/ia/panneau_v6_experimental.dart',
+      // ★ 24/12/2026 — AUTORISATION EXPLICITE de l'utilisateur : « Le
+      // raccordement des variantes mathématiques déjà prévues au Laboratoire
+      // IA est confirmé », en distinguant l'implémentation / disponibilité
+      // expérimentale + l'évaluation comparative (AUTORISÉES) de l'activation
+      // en production (INTERDITE sans arbitrage). Ce panneau rend disponibles
+      // et met en regard `probabilitesVictoire` (ARB-A11),
+      // `probabilitesPaiementPlace`, `positionsMusiqueVariante` (ARB-A7) et
+      // `noteEloCentree` (ARB-A8) — sans écrire aucun poids, aucun seuil.
+      'lib/widgets/ia/panneau_variantes_experimentales.dart',
     ];
     // ★ MESURE RESSERRÉE (16/12/2026) — ON MESURE L'IMPORT, PAS LA MENTION.
     //

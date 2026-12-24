@@ -40,6 +40,7 @@ import '../data/connaissances/_adapters/pont_elo.dart' show PontElo;
 import '../data/connaissances/_adapters/depot_sqlite.dart' show DepotSqlite;
 import '../widgets/ia/panneau_inference_pc11.dart';
 import '../widgets/ia/panneau_v6_experimental.dart';
+import '../widgets/ia/panneau_variantes_experimentales.dart';
 import '../widgets/ia/panneau_matrice_trois_modes.dart';
 // ★ §11 — probabilités calibrées des douze cases (consommateur de production).
 import '../widgets/ia/panneau_probabilites_autonome.dart';
@@ -774,6 +775,14 @@ class _SimulationScreenState extends State<SimulationScreen> {
             //   exploite `effectifMinimalComparaison`, qui n'avait jusqu'ici
             //   aucun consommateur de production.
             const PanneauV6Experimental(),
+            // ★ 24/12 — VARIANTES EXPÉRIMENTALES RENDUES DISPONIBLES.
+            //   Les variantes `probabilitesVictoire` (ARB-A11),
+            //   `probabilitesPaiementPlace`, `positionsMusiqueVariante`
+            //   (ARB-A7) et `noteEloCentree` (ARB-A8) n'avaient AUCUN
+            //   consommateur. Autorisation du 24/12 : implémentation et
+            //   disponibilité expérimentale + évaluation comparative
+            //   AUTORISÉES ; activation en production INTERDITE.
+            const PanneauVariantesExperimentales(),
           ],
         ),
       ),
