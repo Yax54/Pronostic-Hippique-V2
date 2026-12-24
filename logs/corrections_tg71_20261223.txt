@@ -1,0 +1,107 @@
+═══════════════════════════════════════════════════════════════════════════
+ TG71 — IaUserPrefsService._sauvegarder() : le booléen de setString est CONSOMMÉ
+ Date : 23/12/2026   Mandat : audit exhaustif des refus d'écriture et de
+ persistance (BLOCS 1 & 2), §3 familles fonctionnelles / §4 contre-épreuves
+═══════════════════════════════════════════════════════════════════════════
+
+FAMILLE  « _sauvegarder() de service rend void — booléen jeté »
+  Membres déjà corrigés : TG69 (PronosticResultatsRepository),
+                          TG70 (IaBadgesService)
+  Membre traité ici      : IaUserPrefsService
+
+1. DÉFAUT (avant correctif, mesuré par contre-épreuve)
+───────────────────────────────────────────────────────────────────────────
+  lib/services/ia_user_prefs_service.dart
+    l.171-177 (avant) :
+      Future<void> _sauvegarder() async {
+        final sp = await SharedPreferences.getInstance();
+        await sp.setString(_key, jsonEncode(_prefs.toJson()));   // booléen JETÉ
+      }
+    Unique appelant : analyserDepuisParis() (l.114+), qui
+      1) recalcule puis MUTE `_prefs = IaUserPrefs(...)` (RAM),
+      2) `await _sauvegarder();`
+      3) `notifyListeners();`
+
+  Le magasin peut REFUSER sans lever (setString rend `false`). Le service
+  annonçait alors une réussite inexistante.
+
+  [MESURÉ] AVANT (test jetable, store refuseur sur `ia_user_prefs_v1`,
+  une course factice `_FauxTracked('Quinté+','VINCENNES-TG71',12.5,14h)`) :
+      [TG71-AVANT] misesAvant=0 | misesApres=1 | typesAvant=0 | typesApres=1
+                   | surDisque=false
+      [TG71-AVANT] apres redemarrage, cle disque = null
+  → préférences recalculées en RAM, ABSENTES du disque, PERDUES au
+    redémarrage, sans aucun signalement. Perte silencieuse confirmée.
+
+2. CORRECTIF (minimal, même contrat que TG69/TG70)
+───────────────────────────────────────────────────────────────────────────
+  a) `_sauvegarder()` → `Future<bool>` ; le booléen est capturé :
+       final bool ok = await sp.setString(...);
+       if (!ok) { _nbRefuseesStockage++; debugPrint(...); }
+       return ok;
+     branche `catch` : `_derniereErreurEcriture = e; return false;`
+  b) Observables ajoutés : `nbRefuseesStockage`, `derniereErreurEcriture`
+     (mêmes noms que EloService / TG69 / TG70 — pas de nouveau modèle).
+  c) `analyserDepuisParis()` : instantané `final IaUserPrefs avant = _prefs;`
+     AVANT la mutation ; si `!ecrite` → `_prefs = avant;` (RAM = disque),
+     message, `return` SANS `notifyListeners()`.
+     La réservation ARB-30 (`demanderAutorisationEcriture` /
+     `terminerEcriture`) est INCHANGÉE ; le `finally` libère toujours.
+
+  AUCUNE formule, aucun seuil, aucun poids, aucun format persistant touché.
+  Signature publique inchangée (`analyserDepuisParis` reste `Future<void>`).
+  `_sauvegarder()` est privée : aucun appelant externe (vérifié par rg).
+
+3. CONTRE-ÉPREUVE (test/mandat2312_tg71_userprefs_refus_test.dart)
+───────────────────────────────────────────────────────────────────────────
+  StoreRefuseur partagé (test/support/store_refuseur.dart), clé refusée
+  `ia_user_prefs_v1`, redémarrage simulé via `simulerRedemarrage()`
+  (SharedPreferences.resetStatic — piège G6-E du cache statique).
+  [MESURÉ] APRÈS :
+      [IaUserPrefs] ⚠️ Sauvegarde REFUSÉE par le magasin (refus n°1)
+      [IaUserPrefs] ⛔ écriture REFUSÉE — préférences recalculées NON
+          persistées : mémoire restaurée à l'état disque (refus n°1)
+      [TG71] misesAvant=0 | misesApres=0 | typesAvant=0 | typesApres=0
+             | surDisque=false | refusees=1
+      1/1 PASS
+
+  Assertions : surDisque == false ; RAM restaurée (mises, types) ;
+  nbRefuseesStockage == 1 ; clé nulle après redémarrage simulé.
+
+4. VALIDATIONS
+───────────────────────────────────────────────────────────────────────────
+  [MESURÉ] flutter analyze lib/services/ia_user_prefs_service.dart
+           test/mandat2312_tg71_userprefs_refus_test.dart → No issues found!
+  [MESURÉ] Non-régression (5 fichiers, 53 tests) :
+           v23_b5c_reset_user_prefs_test.dart
+           v22_b5c_reset_badges_test.dart
+           mandat2312_badges_chaine_complete_test.dart
+           e4_b4_arb29_composition_rechargement_test.dart
+           e4_b4_arb30*_test.dart
+           → 53/53 PASS
+  [MESURÉ] flutter analyze (global) → 0 error, 0 warning
+           (84 `info` préexistants dans tool/, inchangés)
+
+5. INVENTAIRE — RESTE DE LA FAMILLE
+───────────────────────────────────────────────────────────────────────────
+  [MESURÉ] Inventaire machine : 200 sites prefs.setXxx/remove/clear dans lib/
+           11 consommés / 189 non consommés (logs/inventaire_persistance_2019
+           → logs/inventaire_persistance_20261223.txt).
+  Restent dans CETTE famille (correction une par une) :
+    - quasi_gros_paris_service._sauvegarder()   (2 clés, 6 appelants)
+    - ia_memory_service._sauvegarderPremiumHistorique
+    - alert_service._sauvegarderConseilIANotifies
+    - cote_tracker_service._sauvegarderMouvements
+    - data_refresh_service._sauvegarderCacheLocal
+    - detection_gains_tardifs.executerCycle l.557 (ecrireTout, confort)
+    - alert_settings_widgets._sauvegarder l.1196
+  Déjà CONFORME (booléen consommé + relecture) : resultat_officiel_repository,
+  depot_journal_regularisations, gains_tardifs_notifies_store, pmu_provider,
+  elo_service (modèle de référence EtatPersistanceElo).
+
+6. ÉTAT GIT
+───────────────────────────────────────────────────────────────────────────
+  Commit local uniquement (aucun push intermédiaire — mandat).
+  Chaîne : f1a0e7d (TG67) → 9245b4e (TG68) → e5dc6e1 (TG69) → 04c3c73 (TG70)
+           → ce commit (TG71)
+═══════════════════════════════════════════════════════════════════════════

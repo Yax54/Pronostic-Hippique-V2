@@ -97,6 +97,22 @@ class IaUserPrefsService extends ChangeNotifier {
   IaUserPrefs _prefs = const IaUserPrefs();
   IaUserPrefs get prefs => _prefs;
 
+  // ── ★ TG71 — observabilité du refus d'écriture du magasin ─────────────────
+  //
+  //   MÊME FAMILLE QUE TG69 (PronosticResultatsRepository) et TG70
+  //   (IaBadgesService) : `_sauvegarder()` rendait `void` en jetant le booléen
+  //   de `sp.setString`. Un magasin qui REFUSE (retour `false`, sans
+  //   exception) produisait donc une fausse réussite : `_prefs` recalculé
+  //   annoncé en RAM et par `notifyListeners()`, alors qu'aucune écriture
+  //   n'avait eu lieu — perte silencieuse au redémarrage.
+  //
+  //   AUCUNE règle métier, AUCUN poids, AUCUN seuil n'est touché : seul le
+  //   compte-rendu de l'écriture est rendu au lieu d'être jeté.
+  int _nbRefuseesStockage = 0;
+  int get nbRefuseesStockage => _nbRefuseesStockage;
+  Object? _derniereErreurEcriture;
+  Object? get derniereErreurEcriture => _derniereErreurEcriture;
+
   // ── Init ──────────────────────────────────────────────────────────────────
   static Future<void> init() async {
     final svc   = instance;
@@ -127,6 +143,11 @@ class IaUserPrefsService extends ChangeNotifier {
       }
       return;
     }
+
+    // ★ TG71 — instantané de la mémoire AVANT mutation. Sur refus du magasin,
+    //   la mémoire est remise à l'état du disque (RAM = disque) plutôt que de
+    //   laisser croire à une persistance qui n'a pas eu lieu.
+    final IaUserPrefs avant = _prefs;
 
     try {
       final freqType    = <String, int>{};
@@ -161,19 +182,45 @@ class IaUserPrefsService extends ChangeNotifier {
         frequenceHeure:      freqHeure,
       );
 
-      await _sauvegarder();
+      final bool ecrite = await _sauvegarder();
+      if (!ecrite) {
+        _prefs = avant;
+        if (kDebugMode) {
+          debugPrint('[IaUserPrefs] ⛔ écriture REFUSÉE — préférences recalculées '
+              'NON persistées : mémoire restaurée à l\'état disque '
+              '(refus n°$_nbRefuseesStockage)');
+        }
+        return;
+      }
     } finally {
       CoordinationRestauration.instance.terminerEcriture();
     }
     notifyListeners();
   }
 
-  Future<void> _sauvegarder() async {
+  Future<bool> _sauvegarder() async {
     // L'autorisation est prise par `analyserDepuisParis()` AVANT la mutation
     // de `_prefs`, et libérée après cet `await`. Le contenu écrit et le
     // format persistant sont inchangés (ARB-30).
-    final sp = await SharedPreferences.getInstance();
-    await sp.setString(_key, jsonEncode(_prefs.toJson()));
+    //
+    // ★ TG71 — le booléen de `setString` est CONSOMMÉ : `false` = le magasin a
+    //   REFUSÉ (sans lever), le refus est compté et rendu à l'appelant.
+    try {
+      final sp = await SharedPreferences.getInstance();
+      final bool ok = await sp.setString(_key, jsonEncode(_prefs.toJson()));
+      if (!ok) {
+        _nbRefuseesStockage++;
+        if (kDebugMode) {
+          debugPrint('[IaUserPrefs] ⚠️ Sauvegarde REFUSÉE par le magasin '
+              '(refus n°$_nbRefuseesStockage)');
+        }
+      }
+      return ok;
+    } catch (e) {
+      _derniereErreurEcriture = e;
+      if (kDebugMode) debugPrint('[IaUserPrefs] Erreur sauvegarde: $e');
+      return false;
+    }
   }
 
   // ── Conseils personnalisés ────────────────────────────────────────────────
