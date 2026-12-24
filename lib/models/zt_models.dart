@@ -19,6 +19,11 @@
 //   `ZtPartant` (les modèles ne tirent donc pas le service par ricochet).
 import '../services/admissibilite_cote_pmu.dart'
     show AdmissibiliteCote, ProvenanceCote;
+// ★ AUDIT 24/12/2026 — CONSTAT A14 : l'ORIGINE de la valeur du critère R.
+//   Import ADDITIF, même nature que le précédent : le module n'importe RIEN
+//   (énumération + helpers purs), donc les modèles ne tirent aucun service.
+import '../services/disponibilite_mouvement_r.dart'
+    show DisponibiliteMouvementR;
 
 // dart:math non utilisé directement dans ce fichier
 
@@ -572,6 +577,11 @@ class ZtPartant {
     //   `null` = non fourni ⇒ la valeur de l'original est conservée, comme
     //   pour les autres champs de cette méthode.
     double? scoreMouvementCote, // ★ LOT Z2-D
+    // ★ AUDIT 24/12/2026 — CONSTAT A14 : l'ORIGINE suit la valeur dans la
+    //   copie. Sans cette ligne, `analyserCourse*` (qui termine par un
+    //   `copyWith`) restituerait la valeur du critère R mais PERDRAIT sa
+    //   disponibilité — exactement le défaut Z2-D, un cran plus loin.
+    DisponibiliteMouvementR? disponibiliteMouvementR,
     // ★ CHANTIER 63 — L'IDENTITÉ DU CHEVAL (D-11) DOIT SURVIVRE À LA COPIE.
     //
     //   DÉFAUT MESURÉ : ce `copyWith` est le constructeur de copie utilisé par
@@ -636,7 +646,10 @@ class ZtPartant {
       //   MUTABLE initialisé à 50.0. Le passer au constructeur écraserait
       //   toujours la valeur de l'original ; on l'affecte donc après coup,
       //   et uniquement si l'appelant en fournit une.
-      ..scoreMouvementCote = scoreMouvementCote ?? this.scoreMouvementCote;
+      ..scoreMouvementCote = scoreMouvementCote ?? this.scoreMouvementCote
+      // ★ A14 : l'origine survit à la copie, comme la valeur (Z2-D).
+      ..disponibiliteMouvementR =
+          disponibiliteMouvementR ?? this.disponibiliteMouvementR;
   }
 
   // ── estHorsCourse ─────────────────────────────────────────────────
@@ -1097,10 +1110,40 @@ class ZtPartant {
   // Stocké comme champ mutable car mis à jour en cours de course.
   double scoreMouvementCote = 50.0;
 
-  // Label d'affichage pour l'UI
-  // Retourne null si hors fenêtre (pas de données)
+  /// ★ AUDIT 24/12/2026 — CONSTAT A14 : ORIGINE de `scoreMouvementCote`.
+  ///
+  /// DÉFAUT MESURÉ AVANT CE CHAMP : la valeur 50,0 désignait à la fois une
+  /// observation RÉELLE et stable (barème `MouvementCote.scoreIA`,
+  /// `return 50.0; // Stable`), un substitut « hors fenêtre » et une donnée
+  /// absente. `labelMouvementCote` en déduisait « hors fenêtre » pour les
+  /// trois, donc un mouvement authentiquement mesuré et stable était présenté
+  /// comme ABSENT, et une absence recevait la même note de critère qu'une
+  /// mesure.
+  ///
+  /// ⚠️ CHAMP ADDITIF. Aucune formule ne le lit, aucune valeur numérique n'est
+  ///    changée (50,0 reste 50,0 dans le calcul composite), le poids du
+  ///    critère R et son barème sont intacts.
+  ///
+  /// `null` = origine non déclarée : c'est le cas des partants construits hors
+  /// moteur (JSON historique, tests), pour lesquels on ne fabrique aucune
+  /// provenance — les consommateurs retombent alors sur le comportement
+  /// antérieur.
+  DisponibiliteMouvementR? disponibiliteMouvementR;
+
+  /// Label d'affichage pour l'UI
+  ///
+  /// ★ A14 — la neutralité 50,0 n'est PLUS interprétée comme « pas de
+  ///   données ». Trois cas sont désormais distingués :
+  ///     · 50,0 avec origine `neutreCalculee` ⇒ 'stable' (OBSERVATION) ;
+  ///     · 50,0 avec toute autre origine (ou origine non déclarée) ⇒ `null`,
+  ///       comportement historique conservé ;
+  ///     · score ≠ 50,0 ⇒ barème inchangé.
   String? get labelMouvementCote {
-    if (scoreMouvementCote == 50.0) return null; // hors fenêtre
+    if (scoreMouvementCote == 50.0) {
+      return disponibiliteMouvementR == DisponibiliteMouvementR.neutreCalculee
+          ? 'stable'
+          : null; // hors fenêtre / absent / non déclaré
+    }
     if (scoreMouvementCote >= 85) return 'effondrement';
     if (scoreMouvementCote >= 70) return 'forte_baisse';
     if (scoreMouvementCote >= 58) return 'baisse';

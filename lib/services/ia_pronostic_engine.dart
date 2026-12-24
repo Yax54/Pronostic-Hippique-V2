@@ -32,6 +32,7 @@ import 'instantane_t0.dart';
 import 'diagnostic_probabilites_ia.dart';
 import 'adaptateur_identite_t0.dart';
 import 'admissibilite_temporelle_r.dart';
+import 'disponibilite_mouvement_r.dart'; // ★ A14 — origine de la valeur R
 import 'decision_persistee_course.dart' show deciderOuLire;
 import 'recommandation_pari_service.dart' show RecommandationPari;
 // ★ AUDIT 24/12 — BLOC 1, famille « catégorie silencieusement exclue ».
@@ -397,6 +398,68 @@ class IaPronosticEngine {
   }
 
   // ══════════════════════════════════════════════════════════════════
+  // ★ AUDIT 24/12/2026 — CONSTAT A14 : ORIGINE DE LA VALEUR DU CRITÈRE R
+  // ══════════════════════════════════════════════════════════════════
+  //
+  //   ── LE DÉFAUT QUE CETTE FONCTION SERT À SUPPRIMER ────────────────────
+  //   `p.scoreMouvementCote = score ?? 50.0` coalesçait TROIS situations
+  //   distinctes dans la même valeur 50,0 :
+  //     · observation RÉELLE et stable (barème `MouvementCote.scoreIA`,
+  //       `return 50.0; // Stable`, variation dans ]−10 %, +10 % [) ;
+  //     · valeur de REMPLACEMENT hors fenêtre d'activation de R (30 min) ;
+  //     · donnée ABSENTE (`scoreCritereR()` rend `null`).
+  //   En aval, `labelMouvementCote` traitait 50,0 comme « hors fenêtre » :
+  //   un mouvement authentiquement mesuré et stable était donc présenté comme
+  //   ABSENT, et une absence recevait la même note de critère qu'une mesure.
+  //
+  //   ── CE QUE CETTE FONCTION FAIT ────────────────────────────────────────
+  //   Elle DÉCLARE l'origine. Elle ne calcule rien, ne modifie ni le barème,
+  //   ni le poids, ni la fenêtre de 30 min, ni `scoreCritereR`.
+  //
+  //   ⚠️ `limiteVerrouillageT10` (ARB-51) est RÉUTILISÉE telle quelle pour
+  //      distinguer une preuve acquise après le verrou. La preuve tardive
+  //      n'est pas écartée ici — le comportement historique de production est
+  //      conservé — mais elle est DÉCLARÉE inadmissible, conformément à
+  //      l'ARB-51 §3 (« ne jamais présenter la donnée comme admissible »).
+  /// Origine de la valeur du critère R pour un partant.
+  ///
+  /// Rend `null` uniquement si aucune conclusion n'est possible sans inventer
+  /// une provenance — cas réservé à la fenêtre fermée ET aucune preuve,
+  /// qui reste `substitutNeutre` : la neutralité 50,0 y est une décision de
+  /// politique, pas une observation.
+  static DisponibiliteMouvementR _origineMouvementR({
+    required String courseKey,
+    required String numero,
+    required ZtCourse course,
+    required bool dansFenetre,
+    required double? score,
+  }) {
+    // Hors fenêtre : la neutralité est une VALEUR DE REMPLACEMENT, jamais une
+    // mesure — quelle que soit la présence d'une preuve.
+    if (!dansFenetre) return DisponibiliteMouvementR.substitutNeutre;
+
+    // Fenêtre ouverte, aucune preuve : DONNÉE ABSENTE (cache vide, isolate
+    // sans mouvements transportés). On ne fabrique aucune provenance.
+    if (score == null) return DisponibiliteMouvementR.absente;
+
+    // Une preuve existe. Est-elle temporellement admissible ?
+    final limite = limiteVerrouillageT10(course);
+    if (limite != null) {
+      final m = CoteTrackerService.instance.mouvementPourPartant(
+          courseKey, numero);
+      if (m != null && m.dernierSnap.isAfter(limite)) {
+        return DisponibiliteMouvementR.temporellementInadmissible;
+      }
+    }
+
+    // Preuve recevable. Reste à distinguer l'observation stable (50,0 produit
+    // par le barème) d'une observation dont la variation sort du palier neutre.
+    return score == 50.0
+        ? DisponibiliteMouvementR.neutreCalculee
+        : DisponibiliteMouvementR.observee;
+  }
+
+  // ══════════════════════════════════════════════════════════════════
   // POINT D'ENTRÉE PRINCIPAL
   // ══════════════════════════════════════════════════════════════════
   static List<ZtPartant> analyserCourse(ZtCourse course,
@@ -417,16 +480,28 @@ class IaPronosticEngine {
     // ★ v9.92 : alimenter scoreMouvementCote depuis CoteTrackerService
     // Dans la fenêtre 30 min → score basé sur le mouvement réel
     // Hors fenêtre → 50.0 (neutre, critère inactif)
+    // ★ A14 — l'ORIGINE de la valeur est déclarée à côté d'elle. Les VALEURS
+    //   sont strictement inchangées (50.0 neutre, score réel sinon) : seul un
+    //   champ ADDITIF de provenance est renseigné, pour qu'une observation
+    //   stable ne soit plus indiscernable d'une absence de donnée.
     final courseKey = _buildCourseKey(course);
     final dansFenetre = CoteTrackerService.instance.estDansFenetre(course);
     for (final p in partantsEnrichis) {
+      double? scoreBrut;
       if (dansFenetre) {
-        final score = CoteTrackerService.instance
+        scoreBrut = CoteTrackerService.instance
             .scoreCritereR(courseKey, p.numero);
-        p.scoreMouvementCote = score ?? 50.0;
+        p.scoreMouvementCote = scoreBrut ?? 50.0;
       } else {
         p.scoreMouvementCote = 50.0; // hors fenêtre = neutre
       }
+      p.disponibiliteMouvementR = _origineMouvementR(
+        courseKey: courseKey,
+        numero: p.numero,
+        course: course,
+        dansFenetre: dansFenetre,
+        score: scoreBrut,
+      );
     }
 
     final scores  = <String, double>{};
@@ -513,14 +588,25 @@ class IaPronosticEngine {
     //   `analyserCourse()`, sans modifier la formule du critère ni son poids.
     final courseKey = _buildCourseKey(course);
     final dansFenetre = CoteTrackerService.instance.estDansFenetre(course);
+    // ★ A14 — même déclaration d'ORIGINE que dans `analyserCourse()`.
+    //   Les valeurs restent identiques au bit près ; seul le champ additif
+    //   `disponibiliteMouvementR` est renseigné.
     for (final p in partantsE) {
+      double? scoreBrut;
       if (dansFenetre) {
-        final score = CoteTrackerService.instance
+        scoreBrut = CoteTrackerService.instance
             .scoreCritereR(courseKey, p.numero);
-        p.scoreMouvementCote = score ?? 50.0;
+        p.scoreMouvementCote = scoreBrut ?? 50.0;
       } else {
         p.scoreMouvementCote = 50.0; // hors fenêtre = neutre
       }
+      p.disponibiliteMouvementR = _origineMouvementR(
+        courseKey: courseKey,
+        numero: p.numero,
+        course: course,
+        dansFenetre: dansFenetre,
+        score: scoreBrut,
+      );
     }
 
     final scores  = <String, double>{};
