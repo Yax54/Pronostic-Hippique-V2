@@ -107,8 +107,30 @@ class BacktestResult {
   /// sans jamais apparaître comme des pertes.
   final int nbRembourses;
   final int nbTotal;
-  final double tauxReussite; // %
-  final double roi; // Return on Investment %
+
+  /// ★ MANDAT 24/12 — CONSTAT A04 : UN TAUX INCONNU N'EST PAS « 0 % ».
+  ///
+  /// DÉFAUT MESURÉ (témoin `mandat2312_a04_valeurs_indeterminees_test`, T2) :
+  ///   cohorte de 3 paris TOUS indéterminés (`nbDetermines == 0`,
+  ///   `misesDeterminees == 0.0`) → avant : `tauxReussite == 0.0`,
+  ///   `roi == 0.0`, et `resumeTexte` annonçait « ROI : +0% » alors que
+  ///   `libelleTauxAvecIncertitude` disait, dans le MÊME objet, « aucun pari
+  ///   déterminé : aucun taux ». Deux affirmations contradictoires.
+  ///
+  /// APRÈS : `null` = INDÉTERMINÉ — l'absence de dénominateur ne fabrique plus
+  /// un zéro. Un zéro reste publié quand il est DÉMONTRÉ :
+  ///   • taux 0 % ⇒ 0 gagné sur N ≥ 1 pari déterminé ;
+  ///   • ROI 0 % ⇒ mise déterminée > 0 et gain net nul (remboursement intégral,
+  ///     ou gains = mises) ;
+  ///   • **aucun** dénominateur ⇒ `null`.
+  ///
+  /// ⚠️ AUCUNE FORMULE N'EST MODIFIÉE : le quotient est le même ; seule
+  ///    l'impossibilité de le calculer cesse de produire un zéro. Les pertes,
+  ///    les remboursements et les règles PMU sont intacts.
+  final double? tauxReussite; // %, `null` = aucun pari déterminé
+
+  /// ROI officiel en %, `null` = aucune mise déterminée (donc indéterminé).
+  final double? roi; // Return on Investment %, `null` = indéterminé
   final double gainNetCumule; // gain cumulé sur toute la période
   // Séries
   final int meilleureSerieGagnante;
@@ -242,7 +264,8 @@ class BacktestResult {
     }
     final IntervalleProportion? ic = intervalleTauxReussite;
     if (ic == null) return 'aucun pari déterminé : aucun taux';
-    final String pct = '${tauxReussite.toStringAsFixed(1)} %';
+    // `nbDetermines == 0` est déjà retourné ci-dessus : ici le taux existe.
+    final String pct = '${tauxReussite!.toStringAsFixed(1)} %';
     if (tauxNonInterpretable) {
       return '$pct sur $nbDetermines pari(s) déterminé(s) — effectif sous '
           '$kEffectifMinimalBacktest : taux NON INTERPRÉTABLE comme une '
@@ -293,11 +316,29 @@ class BacktestResult {
 
   bool get estRentable => gainNet > 0;
 
+  /// ★ A04 — gain net AFFICHABLE : `null` quand il ne repose sur aucune mise
+  /// déterminée.
+  ///
+  /// `gainNet` (le champ) reste la somme des nets des paris DÉTERMINÉS — il ne
+  /// change pas. Mais publier « Gain net : +0 € » sur une cohorte dont AUCUN
+  /// pari n'a été déterminé ferait lire un résultat mesuré là où il n'y a
+  /// qu'une absence de données. `null` ⇒ le libellé écrit « N/D ».
+  double? get gainNetAffiche => misesDeterminees > 0 ? gainNet : null;
+
   String get resumeTexte {
-    final roiStr =
-        roi >= 0 ? '+${roi.toStringAsFixed(0)}%' : '${roi.toStringAsFixed(0)}%';
-    final base = '$nbGagnes gagnés / $nbTotal paris — ROI : $roiStr — '
-        'Gain net : ${gainNet >= 0 ? "+" : ""}${gainNet.toStringAsFixed(0)} €';
+    // ★ A04 — `roi` est null-able : un ROI indéterminé s'écrit « N/D ».
+    final roiStr = roi == null
+        ? 'N/D'
+        : (roi! >= 0
+            ? '+${roi!.toStringAsFixed(0)}%'
+            : '${roi!.toStringAsFixed(0)}%');
+    // ★ A04 — même règle pour le gain net : `null` ⇒ « N/D », sans signe.
+    final gn = gainNetAffiche;
+    final gnStr = gn == null
+        ? 'N/D'
+        : '${gn >= 0 ? "+" : ""}${gn.toStringAsFixed(0)} €';
+    final base =
+        '$nbGagnes gagnés / $nbTotal paris — ROI : $roiStr — Gain net : $gnStr';
     // ★ BLOC 1 : la couverture ET les indéterminés sont TOUJOURS annoncés.
     //   Sans eux, l'utilisateur lirait un ROI sur un sous-ensemble sans le
     //   savoir — exactement ce que le mandat interdit.
@@ -582,8 +623,9 @@ class BacktestingService {
         nbGagnes: 0,
         nbPerdus: 0,
         nbTotal: 0,
-        tauxReussite: 0,
-        roi: 0,
+        // ★ A04 — cohorte vide : aucun dénominateur ⇒ indéterminé, jamais 0.
+        tauxReussite: null,
+        roi: null,
         gainNetCumule: 0,
         meilleureSerieGagnante: 0,
         pireSeriesPerdantes: 0,
@@ -867,8 +909,12 @@ class BacktestingService {
     final miseTotal = misesDeterminees;
     final gainsTotal = gainsBrutsTotal;
     final gainNet = gainCumule;
-    final taux = nbDetermines > 0 ? nbGagnes / nbDetermines * 100 : 0.0;
-    final roi = misesDeterminees > 0 ? (gainNet / misesDeterminees) * 100 : 0.0;
+    // ★ A04 — le quotient est INCHANGÉ ; seule son impossibilité cesse de
+    //   produire un zéro : pas de dénominateur ⇒ `null` (indéterminé).
+    final double? taux =
+        nbDetermines > 0 ? nbGagnes / nbDetermines * 100 : null;
+    final double? roi =
+        misesDeterminees > 0 ? (gainNet / misesDeterminees) * 100 : null;
     final couverture = nbTotal > 0 ? nbDetermines / nbTotal * 100 : 0.0;
     final couvertureInsuffisante = nbTotal > 0 && couverture < 50.0;
 
@@ -900,8 +946,9 @@ class BacktestingService {
         '— déterminés : $nbDetermines ($nbGagnes gagnés / $nbPerdus perdus), '
         'non déterminés : $nbNonDetermines — couverture : '
         '${couverture.toStringAsFixed(0)} % — Gain net officiel : '
-        '${gainNet.toStringAsFixed(0)} € — ROI officiel : '
-        '${roi.toStringAsFixed(0)} %');
+        '${misesDeterminees > 0 ? "${gainNet.toStringAsFixed(0)} €" : "N/D"} '
+        '— ROI officiel : '
+        '${roi == null ? "N/D" : "${roi.toStringAsFixed(0)} %"}');
 
     return BacktestResult(
       courses: courses,

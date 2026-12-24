@@ -809,7 +809,10 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
 
   Widget _buildResultatBacktest(BacktestResult r) {
     final gainColor = r.gainNet >= 0 ? _green : const Color(0xFFEF5350);
-    final roiColor = r.roi >= 0 ? _green : const Color(0xFFEF5350);
+    // ★ A04 — `roi` est null-able : un ROI indéterminé n'a pas de couleur.
+    final roiColor = r.roi == null
+        ? Colors.white38
+        : (r.roi! >= 0 ? _green : const Color(0xFFEF5350));
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -860,11 +863,19 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
               label: 'Gagnés', valeur: '${r.nbGagnes}', couleur: _green),
           ProfileMetriqueCol(
               label: 'Taux',
-              valeur: '${r.tauxReussite.round()}%',
-              couleur: r.tauxReussite >= 30 ? _green : _gold),
+              // ★ A04 — taux indéterminé ⇒ « N/D » (jamais « 0% »).
+              valeur: r.tauxReussite == null
+                  ? 'N/D'
+                  : '${r.tauxReussite!.round()}%',
+              couleur: r.tauxReussite == null
+                  ? Colors.white38
+                  : (r.tauxReussite! >= 30 ? _green : _gold)),
           ProfileMetriqueCol(
               label: 'ROI',
-              valeur: '${r.roi >= 0 ? "+" : ""}${r.roi.round()}%',
+              // ★ A04 — ROI indéterminé ⇒ « N/D ».
+              valeur: r.roi == null
+                  ? 'N/D'
+                  : '${r.roi! >= 0 ? "+" : ""}${r.roi!.round()}%',
               couleur: roiColor),
         ]),
 

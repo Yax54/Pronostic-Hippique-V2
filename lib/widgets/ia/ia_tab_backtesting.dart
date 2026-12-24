@@ -292,7 +292,16 @@ class _IaTabBacktestingState extends State<IaTabBacktesting> {
       List<String> types, List<BacktestResult> results) {
     final sorted =
         List.generate(types.length, (i) => (type: types[i], r: results[i]))
-          ..sort((a, b) => b.r.roi.compareTo(a.r.roi));
+          // ★ A04 — `roi` est null-able : un ROI indéterminé se CLASSE APRÈS
+          //   les ROI mesurés, il ne vaut jamais 0 dans un tri.
+          ..sort((a, b) {
+            final double? ra = a.r.roi;
+            final double? rb = b.r.roi;
+            if (ra == null && rb == null) return 0;
+            if (ra == null) return 1;
+            if (rb == null) return -1;
+            return rb.compareTo(ra);
+          });
 
     showModalBottomSheet(
       context: context,
@@ -356,11 +365,13 @@ class _IaTabBacktestingState extends State<IaTabBacktesting> {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                 children: sorted.map((item) {
                   final roi = item.r.roi;
-                  final isPos = roi >= 0;
+                  // ★ A04 — ROI indéterminé : ni couleur de gain ni « +0,0 % ».
+                  final isPos = roi != null && roi >= 0;
                   final color =
                       isPos ? const Color(0xFF4CAF7D) : Colors.redAccent;
-                  final roiStr =
-                      '${roi >= 0 ? "+" : ""}${roi.toStringAsFixed(1)}%';
+                  final roiStr = roi == null
+                      ? 'N/D'
+                      : '${roi >= 0 ? "+" : ""}${roi.toStringAsFixed(1)}%';
                   final gainStr =
                       '${item.r.gainNet >= 0 ? "+" : ""}${item.r.gainNet.toStringAsFixed(0)} €';
                   final isActif = item.type == _btType;
@@ -426,7 +437,9 @@ class _IaTabBacktestingState extends State<IaTabBacktesting> {
                             const SizedBox(width: 20),
                             _cmpStat(
                                 'Réussite',
-                                '${item.r.tauxReussite.toStringAsFixed(0)}%',
+                                item.r.tauxReussite == null
+                                    ? 'N/D'
+                                    : '${item.r.tauxReussite!.toStringAsFixed(0)}%',
                                 Colors.white60),
                             const SizedBox(width: 20),
                             _cmpStat(
@@ -1047,7 +1060,9 @@ class _IaTabBacktestingState extends State<IaTabBacktesting> {
   }
 
   void _exporterResultats(BacktestResult r) {
-    final roiStr = '${r.roi >= 0 ? "+" : ""}${r.roi.toStringAsFixed(1)}%';
+    final roiStr = r.roi == null
+        ? 'N/D'
+        : '${r.roi! >= 0 ? "+" : ""}${r.roi!.toStringAsFixed(1)}%';
     final gainStr =
         '${r.gainNet >= 0 ? "+" : ""}${r.gainNet.toStringAsFixed(0)} €';
     final buf = StringBuffer()
@@ -1061,7 +1076,7 @@ class _IaTabBacktestingState extends State<IaTabBacktesting> {
       ..writeln('📊 RÉSULTATS')
       ..writeln('ROI : $roiStr')
       ..writeln('Gain net : $gainStr')
-      ..writeln('Réussite : ${r.tauxReussite.toStringAsFixed(0)}%')
+      ..writeln('Réussite : ${r.tauxReussite == null ? "N/D" : "${r.tauxReussite!.toStringAsFixed(0)}%"}')
       ..writeln(
           'Courses : ${r.nbTotal} (${r.nbGagnes} gagnées / ${r.nbPerdus} perdues)')
       ..writeln('Misé au total : ${r.miseTotal.toStringAsFixed(0)} €')
@@ -2453,15 +2468,22 @@ class _IaTabBacktestingState extends State<IaTabBacktesting> {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  r.estRentable
-                      ? 'Sur ${_btJours}j, en jouant ${mise.toStringAsFixed(0)} € sur chaque course recommandée par l\'IA, '
-                          'tu aurais misé ${r.miseTotal.toStringAsFixed(0)} € au total '
-                          'et récupéré ${(r.miseTotal + r.gainNet).toStringAsFixed(0)} € — '
-                          'soit ${r.gainNet >= 0 ? "+" : ""}${r.gainNet.toStringAsFixed(0)} € de bénéfice net.'
-                      : 'Sur ${_btJours}j, en jouant ${mise.toStringAsFixed(0)} € sur chaque course recommandée par l\'IA, '
-                          'tu aurais misé ${r.miseTotal.toStringAsFixed(0)} € au total '
-                          'et récupéré ${(r.miseTotal + r.gainNet).toStringAsFixed(0)} € — '
-                          'soit ${r.gainNet.toStringAsFixed(0)} € de perte nette.',
+                  // ★ A04 — la phrase n'affirme un bilan que s'il repose sur des
+                  //   montants DÉTERMINÉS. Couverture nulle ⇒ aucun bilan.
+                  r.gainNetAffiche == null
+                      ? 'Sur ${_btJours}j, ${r.nbNonDetermines} pari(s) simulé(s) sur une '
+                          'couverture officielle de ${r.couvertureOfficielle.toStringAsFixed(0)} % : '
+                          'aucun montant déterminé. Ni gain, ni perte ne peut être '
+                          'affirmé.'
+                      : (r.estRentable
+                          ? 'Sur ${_btJours}j, en jouant ${mise.toStringAsFixed(0)} € sur chaque course recommandée par l\'IA, '
+                              'tu aurais misé ${r.miseTotal.toStringAsFixed(0)} € au total '
+                              'et récupéré ${(r.miseTotal + r.gainNet).toStringAsFixed(0)} € — '
+                              'soit ${r.gainNet >= 0 ? "+" : ""}${r.gainNet.toStringAsFixed(0)} € de bénéfice net.'
+                          : 'Sur ${_btJours}j, en jouant ${mise.toStringAsFixed(0)} € sur chaque course recommandée par l\'IA, '
+                              'tu aurais misé ${r.miseTotal.toStringAsFixed(0)} € au total '
+                              'et récupéré ${(r.miseTotal + r.gainNet).toStringAsFixed(0)} € — '
+                              'soit ${r.gainNet.toStringAsFixed(0)} € de perte nette.'),
                   style: const TextStyle(
                       color: Colors.white70, fontSize: 14, height: 1.5),
                 ),
@@ -2469,27 +2491,63 @@ class _IaTabBacktestingState extends State<IaTabBacktesting> {
 
               const SizedBox(height: 14),
 
+              // ★ A04 — COUVERTURE PARTIELLE : le sous-total déterminé est
+              //   ANNONCÉ COMME TEL, jamais présenté comme un bilan complet.
+              if (r.nbNonDetermines > 0 && r.nbDetermines > 0)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    'Montants établis sur ${r.nbDetermines} pari(s) déterminé(s) '
+                    'seulement : ${r.nbNonDetermines} pari(s) indéterminé(s) '
+                    '(${r.misesIndeterminees.toStringAsFixed(0)} € engagés) ne sont '
+                    'comptés ni dans le gain net, ni dans le ROI.',
+                    style: const TextStyle(
+                        color: Colors.orangeAccent, fontSize: 12, height: 1.4),
+                  ),
+                ),
+
               // 4 métriques clés
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
                   _btMetrique(
-                    '${r.roi >= 0 ? "+" : ""}${r.roi.toStringAsFixed(1)}%',
+                    // ★ A04 — ROI indéterminé ⇒ « N/D ». Aucune projection
+                    //   « 100 € ⇒ 100 € » n'est fabriquée sans mise établie.
+                    r.roi == null
+                        ? 'N/D'
+                        : '${r.roi! >= 0 ? "+" : ""}${r.roi!.toStringAsFixed(1)}%',
                     'ROI',
-                    'Pour 100 € misés\ntu récupères\n${(100 + r.roi).toStringAsFixed(0)} €',
-                    r.roi >= 0 ? const Color(0xFF4CAF7D) : Colors.redAccent,
+                    r.roi == null
+                        ? 'aucune mise déterminée :\naucun ROI'
+                        : 'Pour 100 € misés\ntu récupères\n${(100 + r.roi!).toStringAsFixed(0)} €'
+                            '${r.nbNonDetermines > 0 ? "\nsur ${r.nbDetermines} pari(s) établi(s)" : ""}',
+                    r.roi == null
+                        ? Colors.white38
+                        : (r.roi! >= 0
+                            ? const Color(0xFF4CAF7D)
+                            : Colors.redAccent),
                   ),
                   _btDivider(),
                   _btMetrique(
-                    '${r.gainNet >= 0 ? "+" : ""}${r.gainNet.toStringAsFixed(0)} €',
+                    // ★ A04 — gain net indéterminé ⇒ « N/D » (jamais « +0 € »).
+                    r.gainNetAffiche == null
+                        ? 'N/D'
+                        : '${r.gainNet >= 0 ? "+" : ""}${r.gainNet.toStringAsFixed(0)} €',
                     'Gain net',
-                    '${r.miseTotal.toStringAsFixed(0)} € misés\n→ ${(r.miseTotal + r.gainNet).toStringAsFixed(0)} € récupérés',
+                    r.gainNetAffiche == null
+                        ? 'aucun montant déterminé'
+                        : '${r.miseTotal.toStringAsFixed(0)} € misés\n→ ${(r.miseTotal + r.gainNet).toStringAsFixed(0)} € récupérés',
                     gainColor,
                   ),
                   _btDivider(),
                   _btMetrique(
-                    '${r.tauxReussite.toStringAsFixed(0)}%',
-                    '1 pari sur ${r.tauxReussite > 0 ? (100 / r.tauxReussite).toStringAsFixed(0) : "?"}',
+                    // ★ A04 — taux indéterminé ⇒ « N/D » (jamais « 0% »).
+                    r.tauxReussite == null
+                        ? 'N/D'
+                        : '${r.tauxReussite!.toStringAsFixed(0)}%',
+                    r.tauxReussite == null
+                        ? 'aucun pari déterminé'
+                        : '1 pari sur ${r.tauxReussite! > 0 ? (100 / r.tauxReussite!).toStringAsFixed(0) : "?"}',
                     '${r.nbGagnes} gagnés\n${r.nbPerdus} perdus\nsur ${r.nbTotal} courses',
                     Colors.white,
                   ),
