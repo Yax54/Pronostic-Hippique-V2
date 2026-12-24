@@ -901,10 +901,6 @@ class TransactionGlobale {
     }
 
     final prefs = await SharedPreferences.getInstance();
-    // ★ COHÉRENCE PREFS : contrôle lu SUR LE STOCKAGE. Sur un cache amputé
-    //   par un `reload()` concurrent, une clé critique bien présente pouvait
-    //   être signalée « absente » — faux écart de restauration.
-    await PrefsCoherence.instance.reload();
     for (final cle in clesCritiques) {
       if (!_estCleVolatile(cle) && !prefs.containsKey(cle)) {
         // Une clé critique absente n'est pas forcément une erreur (une

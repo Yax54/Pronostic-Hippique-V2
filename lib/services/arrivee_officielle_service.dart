@@ -1903,8 +1903,7 @@ class ArriveeOfficielleService {
     }
     // La file d'attente fait partie de CE stockage : un effacement explicite
     // l'efface aussi, sinon des entrées orphelines seraient rejouées après.
-    // ★ COHÉRENCE PREFS : existence testée SUR LE STOCKAGE.
-    if (await PrefsCoherence.instance.contientSurStockage(kArriveePendingKey)) {
+    if (prefs.getKeys().contains(kArriveePendingKey)) {
       try {
         if (await PrefsCoherence.instance.ecrire(() => prefs.remove(kArriveePendingKey))) effacees++;
       } catch (e) {

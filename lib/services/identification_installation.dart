@@ -275,11 +275,7 @@ class IdentificationInstallation {
 
     // (c) toute clé de connaissance déjà présente — un appareil vierge n'en a
     //     aucune. On teste l'EXISTENCE, pas la valeur : aucune date n'est lue.
-    // ★ COHÉRENCE PREFS : l'inventaire matériel lit le STOCKAGE réel. Sur un
-    //   cache amputé par un `reload()` concurrent, un appareil déjà installé
-    //   pouvait être déclaré vierge.
-    final clesPresentes =
-        (await PrefsCoherence.instance.toutesLesCles()).toSet();
+    final clesPresentes = prefs.getKeys();
     if (clesPresentes.isNotEmpty) {
       // On nomme un exemple pour que le fait soit vérifiable, sans exposer de
       // valeur. Un tri rend le message déterministe.

@@ -1597,10 +1597,7 @@ class EloService {
     // registre peut avoir été écrit par une opération antérieure et n'être
     // visible qu'après rechargement — `getString` seul lirait `_preferenceCache`.
     try {
-      // ★ COHÉRENCE PREFS : relecture par la file partagée — elle attend les
-      //   écritures en vol des autres services, qu'un `reload()` brut pouvait
-      //   photographier avant leur aboutissement (défaut mesuré R01c-B).
-      await PrefsCoherence.instance.reload();
+      await prefs.reload();
     } catch (_) {
       return (registre: null, refus: MotifRefusApplicationElo.registreIllisible,
               amorcage: false);
@@ -2283,8 +2280,7 @@ class EloService {
     }
 
     try {
-      // ★ COHÉRENCE PREFS : relecture par la file partagée (cf. ci-dessus).
-      await PrefsCoherence.instance.reload();
+      await prefs.reload();
     } catch (e) {
       debugPrint('[EloService] ⚠️ Constatation de protection impossible '
           '(reload() en échec — cache non actualisé) : $e');
