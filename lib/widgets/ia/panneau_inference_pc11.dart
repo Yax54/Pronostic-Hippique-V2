@@ -156,6 +156,16 @@ class _PanneauInferencePc11State extends State<PanneauInferencePc11> {
     //   ⚠️ On n'apparie QUE les courses où les DEUX modes sont évalués :
     //      comparer des listes de longueurs différentes mesurerait l'effet
     //      du corpus, pas l'effet du PMU.
+    // ★ AUDIT 24/12/2026 — MANDAT RÉSIDUEL, CONSTAT A11.
+    //   AVANT : `a` recevait l'IA initiale et `b` l'IA+PMU, donc
+    //   `ecartMoyen = a − b` valait IA − (IA+PMU), alors que le libellé
+    //   affiché annonçait « IA+PMU − IA » : les deux conventions étaient
+    //   OPPOSÉES. Une amélioration (plus de payés dans le TOP 3) donnait un
+    //   écart NÉGATIF présenté comme « IA+PMU − IA ».
+    //   Correction : on présente les séries dans l'ordre du libellé.
+    //   `a` = IA + PMU (T−10), `b` = IA seule (T₀) ⇒ `ecartMoyen = a − b`
+    //   = IA+PMU − IA, exactement ce qu'annonce l'affichage, et le sens
+    //   favorable est positif pour « payés dans le TOP 3 ».
     final List<double> a = <double>[];
     final List<double> b = <double>[];
     for (final CourseMatrice cc in c.courses) {
@@ -166,8 +176,8 @@ class _PanneauInferencePc11State extends State<PanneauInferencePc11> {
       final int? p1 = c1?.payesDansTop3;
       final int? p2 = c2?.payesDansTop3;
       if (p1 == null || p2 == null) continue;
-      a.add(p1.toDouble());
-      b.add(p2.toDouble());
+      a.add(p2.toDouble()); // IA + PMU (T−10)
+      b.add(p1.toDouble()); // IA seule (T₀)
     }
     final ComparaisonAppariee comparaison = comparerApparie(a: a, b: b);
 
@@ -206,6 +216,12 @@ class _PanneauInferencePc11State extends State<PanneauInferencePc11> {
                 'IC ${(comparaison.intervalleEcart!.niveau * 100).toStringAsFixed(1)} % de l\'écart',
                 '[${comparaison.intervalleEcart!.borneBasse!.toStringAsFixed(3)} ; '
                     '${comparaison.intervalleEcart!.borneHaute!.toStringAsFixed(3)}]'),
+          // ★ AUDIT 24/12/2026 — CONSTAT A11, compteurs alignés sur les séries.
+          //   Désormais `a` = IA+PMU et `b` = IA seule : `nbFoisAMeilleur`
+          //   compte les courses où IA+PMU fait mieux, `nbFoisBMeilleur` celles
+          //   où l'IA seule fait mieux. Le libellé et les valeurs sont dans le
+          //   MÊME ordre qu'avant (IA seule en premier, comme la ligne
+          //   ci-dessus), donc les nombres restent ceux attendus par le lecteur.
           _ligne('IA meilleure / IA+PMU meilleure / égalités',
               '${comparaison.nbFoisBMeilleur} / '
                   '${comparaison.nbFoisAMeilleur} / ${comparaison.nbEgalites}'),
