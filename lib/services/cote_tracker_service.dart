@@ -337,35 +337,94 @@ class CoteTrackerService {
       final now = DateTime.now();
       final Map<String, List<MouvementCote>> reconstruits = {};
       data.forEach((courseKey, listRaw) {
-        // Ne restaurer que les mouvements du jour (< 6h)
-        final dateMatch = RegExp(r'_(\d{8})$').firstMatch(courseKey);
-        if (dateMatch != null) {
-          try {
-            final ds = dateMatch.group(1)!;
-            final d = int.parse(ds.substring(0, 2));
-            final m = int.parse(ds.substring(2, 4));
-            final y = int.parse(ds.substring(4, 8));
-            final courseDate = DateTime(y, m, d);
-            if (now.difference(courseDate).inHours > 6) return;
-          } catch (_) { return; }
-        }
+        // ★ TG86-a2 — LE FILTRE DE RESTAURATION PORTE SUR CHAQUE MOUVEMENT, ET
+        //   NON PLUS SUR LA DATE DE LA COURSE.
+        //
+        //   ── DÉFAUT MESURÉ AVANT CE CORRECTIF ───────────────────────────────
+        //   L'ancien filtre reconstruisait la date de la COURSE à partir du
+        //   suffixe `_ddmmyyyy` de la clé — donc à MINUIT — puis comparait
+        //   `now.difference(courseDate).inHours > 6`. Conséquences mesurées :
+        //     • la fenêtre réelle était [00:00, 07:00) du lendemain de la course,
+        //       et non « 6 h après le mouvement » : un mouvement de 18 h était
+        //       écarté à 00 h 01 (6 h de rétention devenaient ~6 h arbitraires) ;
+        //     • `inHours` TRONQUE : 6 h 59 valait 6, donc « 6 h » en valait
+        //       presque 7 ;
+        //     • le rejet portait sur la COURSE ENTIÈRE (`return` dans le
+        //       `forEach`) : un seul mouvement périmé faisait perdre TOUS les
+        //       mouvements encore admissibles de la même course.
+        //
+        //   ── L'ANCRE EST `dernierSnap` (arbitrage option A) ──────────────────
+        //   `dernierSnap` est l'instant de la DERNIÈRE observation du mouvement :
+        //   c'est la date de la donnée elle-même, pas celle du calendrier de la
+        //   course. La rétention de 6 h se mesure donc sur l'âge du mouvement.
+        //
+        //   ── LES TROIS RÈGLES, EXACTES ────────────────────────────────
+        //   1. Âge > 6 h ⇒ ÉCARTÉ ; âge ≤ 6 h ⇒ ADMIS. La comparaison est faite sur
+        //      des `Duration` EXACTES (`difference`), sans `inHours` : la borne
+        //      incluse à 6 h pile est donc respectée à la microseconde.
+        //   2. Horodatage INVALIDE (non analysable) ou dans le FUTUR ⇒ NON
+        //      ADMISSIBLE. Un `dernierSnap` postérieur à `now` rendrait un âge
+        //      négatif, donc « toujours frais » : c'est précisément ce que la
+        //      règle interdit.
+        //   3. La filtration est INDIVIDUELLE : un mouvement écarté ne fait
+        //      plus perdre les autres mouvements de la même course. Une course
+        //      dont TOUS les mouvements sont écartés n'apparaît pas (même
+        //      comportement qu'avant : pas de clé vide dans la carte).
+        //
+        //   ── CE QUE ÇA NE CHANGE PAS ─────────────────────────────────────
+        //   • durée de rétention (6 h), formules, poids, seuils, TOP3, fenêtres
+        //     du critère R (`estDansFenetre`, `scoreCritereR`) : INCHANGÉS ;
+        //   • contrôle d'IDENTITÉ de la course : la clé `courseKey` est CONSERVÉE
+        //     telle quelle, sans réécriture ni regroupement ;
+        //   • contrôle d'ADMISSIBILITÉ TEMPORELLE : c'ÉTAIT le filtre à minuit.
+        //     Il est REMPLACÉ par la mesure sur `dernierSnap` ci-dessous — le
+        //     conserver en plus reviendrait à garder le défaut (un mouvement de
+        //     18 h perdu à 00 h 01, et un mouvement de 04 h gardé jusqu'à 07 h
+        //     alors qu'il n'a plus de donnée fraîche) ;
+        //   • `nettoyerDonneesPerimees()` (l.768+) : STRICTEMENT INTACTE, y compris
+        //     son filtre à minuit. Elle n'a AUCUN appelant en production — sa
+        //     divergence avec le présent filtre est documentée ici et non
+        //     corrigée, conformément à l'arbitrage.
         try {
-          final list = (listRaw as List<dynamic>).map((e) {
-            final j = e as Map<String, dynamic>;
-            return MouvementCote(
-              numero:       j['numero'] as String,
-              nom:          j['nom'] as String,
-              coteDebut:    (j['coteDebut'] as num).toDouble(),
-              coteCourante: (j['coteCourante'] as num).toDouble(),
-              variationPct: (j['variationPct'] as num).toDouble(),
-              premierSnap:  DateTime.parse(j['premierSnap'] as String),
-              dernierSnap:  DateTime.parse(j['dernierSnap'] as String),
-              nbSnapshots:  (j['nbSnapshots'] as int? ?? 1),
-            );
-          }).toList();
-          reconstruits[courseKey] = list;
-        } catch (_) {}
+          final List<MouvementCote> list = <MouvementCote>[];
+          for (final dynamic e in listRaw as List<dynamic>) {
+            // ★ L'ENTRÉE ILLISIBLE EST ÉCARTÉE SEULE : la lecture (donc
+            //   `DateTime.parse`) est DANS le `try` par mouvement. Si elle
+            //   était laissée dans le `try` de la course, un seul horodatage
+            //   invalide ferait perdre TOUS les mouvements valides de la même
+            //   course — exactement le défaut que l'arbitrage supprime
+            //   (« filtration individuelle par mouvement »).
+            final MouvementCote m;
+            try {
+              final j = e as Map<String, dynamic>;
+              m = MouvementCote(
+                numero:       j['numero'] as String,
+                nom:          j['nom'] as String,
+                coteDebut:    (j['coteDebut'] as num).toDouble(),
+                coteCourante: (j['coteCourante'] as num).toDouble(),
+                variationPct: (j['variationPct'] as num).toDouble(),
+                premierSnap:  DateTime.parse(j['premierSnap'] as String),
+                dernierSnap:  DateTime.parse(j['dernierSnap'] as String),
+                nbSnapshots:  (j['nbSnapshots'] as int? ?? 1),
+              );
+            } catch (_) {
+              continue; // entrée illisible : écartée SEULE, rien n'est fabriqué
+            }
+            if (now.difference(m.dernierSnap) > const Duration(hours: 6)) {
+              continue; // périmé : plus de 6 h après la dernière observation
+            }
+            if (m.dernierSnap.isAfter(now)) {
+              continue; // horodatage FUTUR : non admissible
+            }
+            list.add(m);
+          }
+          if (list.isNotEmpty) reconstruits[courseKey] = list;
+        } catch (_) {
+          // La LISTE de la course elle-même est illisible (type inattendu) :
+          // la course est écartée, aucun mouvement n'est fabriqué.
+        }
       });
+
       // ★ B5b : on ne remplace le cache que si aucun vidage n'a eu lieu
       //   pendant le `await` ci-dessus. Sinon on laisse le cache vide.
       if (_generationCache != generationAuChargement) {
