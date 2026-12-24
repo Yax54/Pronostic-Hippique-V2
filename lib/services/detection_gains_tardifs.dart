@@ -363,6 +363,25 @@ class DetecteurGainsTardifs {
   /// posée AVANT le premier `await` et retirée dans un `finally`.
   final Set<String> _enVol = <String>{};
 
+  /// ★ AUDIT 24/12 — CORRECTION n°70 : LE BOOLÉEN DE `ecrireTout` EST
+  ///   CONSULTÉ.
+  ///
+  ///   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+  ///   `executerCycle` appelait `await store.ecrireTout(etats);` sans lire le
+  ///   `bool` rendu. Sur un refus du magasin (false, SANS exception), le
+  ///   backoff (tentatives, échéance, dernière classification) n'était PAS
+  ///   persisté : le cycle suivant relisait l'état ANCIEN, réinterrogeait
+  ///   immédiatement les mêmes courses, et le bornage « pas plus d'un essai
+  ///   par échéance » — toute la raison d'être du backoff — était perdu, sans
+  ///   aucun signal. Aucun montant n'est touché : le backoff est un CONFORT.
+  ///
+  ///   ── LE CORRECTIF ─────────────────────────────────────────────────────
+  ///   Le booléen est collecté ; un refus est COMPTÉ (`nbRefusBackoff`),
+  ///   mémorisé (`derniereErreurBackoff`) et journalisé. Aucune suspension :
+  ///   la détection continue (ARB-40, donnée non critique).
+  int nbRefusBackoff = 0;
+  String? derniereErreurBackoff;
+
   DetecteurGainsTardifs({
     required this.store,
     DateTime Function()? horloge,
@@ -554,7 +573,17 @@ class DetecteurGainsTardifs {
       etats[id.cle] = avant.apresEssai(horloge(), r.classification);
     }
 
-    await store.ecrireTout(etats);
+    final bool backoffEcrit = await store.ecrireTout(etats);
+    if (!backoffEcrit) {
+      nbRefusBackoff++;
+      derniereErreurBackoff =
+          'backoff NON persisté (${BackoffTardifStore.clePrefs}) : '
+          '${selection.length} course(s) seront réinterrogées sans attendre '
+          'leur échéance';
+      debugPrint('[GainsTardifs] ⚠️ $derniereErreurBackoff');
+    } else {
+      derniereErreurBackoff = null;
+    }
     return List<ResultatDetectionCourse>.unmodifiable(resultats);
   }
 }

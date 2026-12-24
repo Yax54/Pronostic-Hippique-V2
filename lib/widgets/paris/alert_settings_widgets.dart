@@ -1,5 +1,6 @@
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import '../../services/alert_service.dart';
 
@@ -1191,15 +1192,58 @@ class _ModeSommeilWidgetState extends State<_ModeSommeilWidget> {
     } catch (_) {}
   }
 
-  Future<void> _sauvegarder() async {
+  /// ★ AUDIT 24/12 — CORRECTION n°76 : LE BOOLÉEN EST CONSULTÉ ET L'ÉTAT
+  ///   MÉMOIRE EST RÉALIGNÉ SUR LE DISQUE.
+  ///
+  ///   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+  ///   `setString('alerte_sommeil_v1', …)` jetait son booléen, puis
+  ///   `invaliderPlageSommeil()` était appelée INCONDITIONNELLEMENT. Sur un
+  ///   refus du magasin (false, SANS exception) : l'interrupteur restait
+  ///   « Actif » à l'écran alors que le disque portait l'ancienne plage ; la
+  ///   porte d'émission relisait donc l'ANCIENNE plage et les notifications
+  ///   continuaient d'être filtrées par une configuration qui n'existe plus —
+  ///   sans le moindre signal, et sans que l'utilisateur puisse comprendre
+  ///   pourquoi son mode sommeil semble ignoré.
+  ///
+  ///   ── LE CORRECTIF ─────────────────────────────────────────────────────
+  ///   Le booléen est collecté. En cas de refus : l'invalidation n'est PAS
+  ///   appelée (elle n'a rien à invalider), l'état mémoire est RÉALIGNÉ sur
+  ///   le disque par `_charger()` (aucune incohérence RAM/disque) et le refus
+  ///   est signalé en rouge. Aucune clé, aucune valeur, aucune règle n'est
+  ///   modifiée.
+  String? _derniereErreurSommeil;
+  String? get derniereErreurSommeil => _derniereErreurSommeil;
+
+  Future<bool> _sauvegarder() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kCle, jsonEncode({
+    final bool ok = await prefs.setString(_kCle, jsonEncode({
       'actif':       _actif,
       'heureDebut':  _heureDebut,
       'minuteDebut': _minuteDebut,
       'heureFin':    _heureFin,
       'minuteFin':   _minuteFin,
     }));
+    if (!ok) {
+      _derniereErreurSommeil =
+          'plage de sommeil NON mémorisée ($_kCle) — la plage précédente reste '
+          'appliquée par les notifications';
+      if (kDebugMode) debugPrint('[Sommeil] ⚠️ $_derniereErreurSommeil');
+      // Réalignement RAM ← disque : aucune incohérence affichage/stockage.
+      await _charger();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+                '⚠️ Le mode sommeil n\'a PAS pu être enregistré (stockage '
+                'indisponible) : la plage précédente reste appliquée.'),
+            backgroundColor: Color(0xFFB71C1C),
+            duration: Duration(seconds: 4),
+          ),
+        );
+      }
+      return false;
+    }
+    _derniereErreurSommeil = null;
     // ★ R21 §3 — INVALIDATION DU CACHE CÔTÉ SERVICE.
     //
     //   `AlertService._load()` pré-remplit son cache de plage pour que la
@@ -1213,6 +1257,7 @@ class _ModeSommeilWidgetState extends State<_ModeSommeilWidget> {
     //   persistée a changé, relis-la ». Le service relira via `_load()` ou
     //   via sa lecture de secours à la prochaine décision.
     widget.alertSvc.invaliderPlageSommeil();
+    return true;
   }
 
   /// Vérifie si on est actuellement en période de sommeil

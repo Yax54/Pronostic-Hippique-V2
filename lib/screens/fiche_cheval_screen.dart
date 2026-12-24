@@ -14,6 +14,7 @@
 // ═══════════════════════════════════════════════════════════════════
 
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/zt_models.dart';
@@ -63,6 +64,25 @@ class _FicheChevalScreenState extends State<FicheChevalScreen>
     setState(() => _suivi = suivis.contains(_cleCheval));
   }
 
+  /// ★ AUDIT 24/12 — CORRECTION n°66 : LE BOOLÉEN EST CONSULTÉ AVANT
+  ///   D'ANNONCER QUOI QUE CE SOIT.
+  ///
+  ///   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+  ///   `setStringList('chevaux_suivis_v1', …)` jetait son booléen. Sur un
+  ///   refus du magasin (false, SANS exception), l'état était basculé en RAM
+  ///   et la SnackBar promettait « vous serez alerté à sa prochaine course »
+  ///   alors que la clé n'était pas écrite : la promesse était FAUSSE et le
+  ///   cheval disparaissait de la liste au rechargement suivant, sans aucun
+  ///   signal.
+  ///
+  ///   ── LE CORRECTIF ─────────────────────────────────────────────────────
+  ///   Le booléen est collecté ; en cas de refus l'état mémoire n'est PAS
+  ///   basculé (aucune incohérence RAM/disque), aucun message de succès n'est
+  ///   affiché et le refus est signalé en rouge. Aucune clé, aucune valeur,
+  ///   aucun mécanisme nouveau.
+  String? _derniereErreurSuivi;
+  String? get derniereErreurSuivi => _derniereErreurSuivi;
+
   Future<void> _toggleSuivi() async {
     final prefs  = await SharedPreferences.getInstance();
     final suivis = (prefs.getStringList('chevaux_suivis_v1') ?? []).toSet();
@@ -71,18 +91,34 @@ class _FicheChevalScreenState extends State<FicheChevalScreen>
     } else {
       suivis.add(_cleCheval);
     }
-    await prefs.setStringList('chevaux_suivis_v1', suivis.toList());
-    setState(() => _suivi = !_suivi);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(_suivi
-            ? '🔔 ${widget.partant.nom} suivi — vous serez alerté à sa prochaine course'
-            : '🔕 ${widget.partant.nom} retiré des chevaux suivis'),
-        backgroundColor: _suivi ? const Color(0xFF1B5E20) : Colors.grey.shade800,
-        duration: const Duration(seconds: 3),
+    final bool ok =
+        await prefs.setStringList('chevaux_suivis_v1', suivis.toList());
+    if (!ok) {
+      _derniereErreurSuivi =
+          'suivi du cheval NON mémorisé (chevaux_suivis_v1)';
+      if (kDebugMode) debugPrint('[FicheCheval] ⚠️ $_derniereErreurSuivi');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text(
+            '⚠️ Le suivi n\'a PAS pu être enregistré (stockage indisponible) : '
+            'aucune alerte ne sera envoyée pour ce cheval.'),
+        backgroundColor: Color(0xFFB71C1C),
+        duration: Duration(seconds: 4),
         behavior: SnackBarBehavior.floating,
       ));
+      return; // état mémoire NON basculé : cohérence RAM/disque
     }
+    _derniereErreurSuivi = null;
+    if (!mounted) return;
+    setState(() => _suivi = !_suivi);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(_suivi
+          ? '🔔 ${widget.partant.nom} suivi — vous serez alerté à sa prochaine course'
+          : '🔕 ${widget.partant.nom} retiré des chevaux suivis'),
+      backgroundColor: _suivi ? const Color(0xFF1B5E20) : Colors.grey.shade800,
+      duration: const Duration(seconds: 3),
+      behavior: SnackBarBehavior.floating,
+    ));
   }
 
   String get _cleCheval =>

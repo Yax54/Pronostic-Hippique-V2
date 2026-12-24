@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../providers/pmu_provider.dart';
@@ -75,9 +76,38 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
     });
   }
 
-  Future<void> _sauvegarderCapital(double val) async {
+  /// ★ AUDIT 24/12 — CORRECTION n°77 : LE BOOLÉEN EST CONSULTÉ AVANT DE
+  ///   VALIDER LE DIALOGUE.
+  ///
+  ///   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+  ///   `setDouble('bankroll_capital_v1', val)` jetait son booléen et le
+  ///   dialogue se fermait sur « Valider ». Sur un refus du magasin
+  ///   (false, SANS exception) : le capital de départ AFFICHÉ changeait pour
+  ///   toute la session, mais TOUS les calculs de ROI / progression lisaient
+  ///   l'ANCIEN capital au redémarrage — l'utilisateur voyait un ROI calculé
+  ///   sur un capital qui ne correspondait plus à celui qu'il avait saisi,
+  ///   sans aucun signal.
+  ///
+  ///   ── LE CORRECTIF ─────────────────────────────────────────────────────
+  ///   La méthode rend un `bool` ; l'appelant ne valide QUE si le magasin a
+  ///   confirmé, sinon : retour à l'ancienne valeur en RAM (cohérence
+  ///   RAM/disque), dialogue laissé ouvert et refus signalé en rouge.
+  ///   Aucune clé, aucun calcul financier, aucune formule n'est touché.
+  String? _derniereErreurCapital;
+  String? get derniereErreurCapital => _derniereErreurCapital;
+
+  Future<bool> _sauvegarderCapital(double val) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble(_keyCapital, val);
+    final bool ok = await prefs.setDouble(_keyCapital, val);
+    if (!ok) {
+      _derniereErreurCapital =
+          'capital de départ NON mémorisé ($_keyCapital) — l\'ancien capital '
+          'reste la base des calculs de ROI';
+      if (kDebugMode) debugPrint('[Progression] ⚠️ $_derniereErreurCapital');
+      return false;
+    }
+    _derniereErreurCapital = null;
+    return true;
   }
 
   @override
@@ -256,8 +286,28 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
           TextButton(
             onPressed: () async {
               final val = double.tryParse(ctrl.text) ?? _capitalDepart;
-              setState(() => _capitalDepart = val.clamp(1.0, 100000.0));
-              await _sauvegarderCapital(_capitalDepart);
+              final double ancien = _capitalDepart;
+              final double nouveau = val.clamp(1.0, 100000.0);
+              setState(() => _capitalDepart = nouveau);
+              final bool ok = await _sauvegarderCapital(nouveau);
+              if (!ok) {
+                // ★ n°77 — refus : RAM réalignée sur le disque, dialogue
+                //   laissé ouvert, aucun faux succès.
+                if (mounted) setState(() => _capitalDepart = ancien);
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                          '⚠️ Le capital de départ n\'a PAS pu être '
+                          'enregistré (stockage indisponible) : l\'ancien '
+                          'capital reste la base des calculs.'),
+                      backgroundColor: Color(0xFFB71C1C),
+                      duration: Duration(seconds: 4),
+                    ),
+                  );
+                }
+                return;
+              }
               if (ctx.mounted) Navigator.pop(ctx);
             },
             child: const Text('Valider',

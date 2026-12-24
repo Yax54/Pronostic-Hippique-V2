@@ -1107,6 +1107,13 @@ class EloService {
   /// `elo_ratings_v2_ts` n'est PAS une preuve d'application ELO.
   int get nbEchecsTs => _nbEchecsTs;
 
+  /// ★ n°61 — Retraits REFUSÉS de l'ancienne clé `elo_ratings_v1` après
+  /// migration. Un tel refus n'affecte AUCUN rating : la migration est
+  /// idempotente et les ELO sont déjà en mémoire. Il est compté pour que le
+  /// silence ne soit plus possible.
+  int _nbEchecsPurgeV1 = 0;
+  int get nbEchecsPurgeV1 => _nbEchecsPurgeV1;
+
   /// Dernière exception observée pendant une écriture, ou `null`.
   /// Conservée pour le diagnostic : 3.2 n'ouvre AUCUN rejeu à partir d'elle.
   Object? _derniereErreurEcriture;
@@ -2627,7 +2634,23 @@ class EloService {
             // ★ v9.99 : supprimer l'ancienne clé après migration pour libérer
             //   l'espace. Ce retrait est sans risque : les valeurs viennent
             //   d'être copiées en mémoire sous une clé plus riche.
-            await prefs.remove(_prefsKeyOld);
+            //
+            //   ★ AUDIT 24/12 — CORRECTION n°61 : LE BOOLÉEN DU RETRAIT EST
+            //     CONSULTÉ. `prefs.remove` rend `false` SANS lever quand le
+            //     magasin refuse : la clé v1 restait alors sur le disque, et
+            //     chaque démarrage re-faisait la migration (entrées `NOM|`
+            //     reconstruites) sans que rien ne le signale. Le retrait
+            //     refusé est désormais COMPTÉ (`nbEchecsPurgeV1`) et mémorisé
+            //     (`derniereErreurEcriture`). Aucune perte : les ELO migrés sont
+            //     déjà en mémoire et la migration est idempotente.
+            final bool v1Retiree = await prefs.remove(_prefsKeyOld);
+            if (!v1Retiree) {
+              _nbEchecsPurgeV1++;
+              _derniereErreurEcriture = StateError(
+                  'retrait refusé par le magasin (migration ELO) sur '
+                  '« $_prefsKeyOld »');
+              debugPrint('[EloService] ⚠️ $_derniereErreurEcriture');
+            }
           }
           // ⚠️ R21 §10.2 — `luDepuisPrefs` reste FAUX ici : ni v2 ni v1
           //    n'ont fourni de contenu. Si `_ratings` portait déjà des

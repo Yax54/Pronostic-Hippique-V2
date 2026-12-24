@@ -1,0 +1,136 @@
+================================================================================
+AUDIT EXHAUSTIF DES REFUS D'ÉCRITURE ET DE PERSISTANCE — TG85
+Date : 24/12 2026 — corrections des 8 emplacements défectueux restants
+Aucun nouveau découpage G1-G9 / chantier / lot / sous-lot créé.
+================================================================================
+
+1. LES 8 EMPLACEMENTS DÉFECTUEUX (correction effective, preuve au code)
+-----------------------------------------------------------------------
+Chacun : le booléen du magasin est désormais CONSULTÉ ; aucun faux succès ;
+aucune incertitude RAM/disque ; aucun mécanisme financier protégé touché.
+
+n°66  lib/screens/fiche_cheval_screen.dart :: _toggleSuivi (chevaux_suivis_v1)
+  AVANT : `await prefs.setStringList(...)` jeté -> sur refus, état basculé en
+          RAM + SnackBar « vous serez alerté à sa prochaine course » (promesse
+          FAUSSE), cheval disparu au rechargement, silence total.
+  APRÈS : `final bool ok = await prefs.setStringList(...)`.
+          Si !ok : `_derniereErreurSuivi` posé, `debugPrint`, SnackBar ROUGE
+          « ⚠️ Le suivi n'a PAS pu être enregistré… », `return` SANS basculer
+          l'état mémoire (cohérence RAM/disque). Ajout import kDebugMode.
+
+n°59  lib/services/cote_tracker_service.dart :: _sauvegarderMouvements
+      (cote_tracker_mouvements_v1)
+n°60  lib/services/cote_tracker_service.dart :: _syncMouvementsVersPrefs
+      (cote_mouvements_live_v1 — clé lue par le Worker Kotlin)
+  AVANT : les deux `setString` jetaient le booléen -> RAM croyait les
+          mouvements persistés ; au redémarrage (et pour le Worker) l'état
+          était PÉRIMÉ, sans signal.
+  APRÈS : `final bool ok = await prefs.setString(...)` sur les DEUX écritures.
+          Si !ok : `_signalerRefusMouvements(op, clé)` -> `_nbRefuseesStockage++`,
+          `_etatPersistanceMouvements = 'refus:<clé>'`, `_derniereErreurEcriture`
+          posé, debugPrint. Succès : `_etatPersistanceMouvements = 'ok'`,
+          `_derniereErreurEcriture = null`. Aucune suspension (ARB-40).
+          Exposé : `nbRefuseesStockage`, `derniereErreurEcriture`,
+          `etatPersistanceMouvements`, `static prefsKeyMouvements`.
+
+n°61  lib/services/elo_service.dart :: migration v1→v2 (remove _prefsKeyOld)
+  AVANT : `await prefs.remove(_prefsKeyOld)` jeté -> clé v1 laissée sur le
+          disque, migration rejouée à chaque démarrage, silence.
+  APRÈS : `final bool v1Retiree = await prefs.remove(_prefsKeyOld)`.
+          Si !v1Retiree : `_nbEchecsPurgeV1++` + `_derniereErreurEcriture =
+          StateError(...)` + debugPrint. Nouveau getter `nbEchecsPurgeV1`.
+          Aucun rating affecté : la migration est idempotente (commentaire au
+          code le démontre) — défaut de SILENCE seul.
+
+n°53  lib/services/ia_archive_service.dart :: _ecrireManifeste
+      (kIaArchiveManifestKey = 'ia_archive_v1_manifest')
+  AVANT : `await prefs.setString(kIaArchiveManifestKey, …)` jeté -> manifeste
+          resté à l'ANCIENNE liste de mois pendant que le shard était écrit ;
+          restauration ultérieure ignorant un mois présent ; silence.
+  APRÈS : `Future<bool> _ecrireManifeste()` ; si !ok ->
+          `_signalerEchec('manifeste d\'archive NON confirmé …')` (mécanisme
+          EXISTANT : dernierArchivageConfirme, cyclesEchecConsecutifs,
+          derniereErreurArchive). Aucun appelant n'en dépend pour un succès :
+          le manifeste est reconstructible (§530), aucune donnée perdue.
+
+n°(risque L874) lib/services/ia_archive_service.dart ::
+      _persisterCorrespondanceEmpreintes (_kCorrespondanceEmpreintesKey)
+  AVANT : `await prefs.setString(...)` jeté dans un `try/catch` -> refus muet.
+  APRÈS : `final bool ok = await prefs.setString(...)` ; si !ok ->
+          `_signalerEchec('correspondance d\'empreintes V1→V2 NON persistée …')`.
+          La correspondance est une garantie d'audit, recalculable.
+
+n°76  lib/widgets/paris/alert_settings_widgets.dart :: _ModeSommeilWidgetState
+      ._sauvegarder (alerte_sommeil_v1)
+  AVANT : `await prefs.setString(_kCle, …)` jeté PUIS
+          `widget.alertSvc.invaliderPlageSommeil()` appelée INCONDITIONNELLEMENT
+          -> sur refus, interrupteur « Actif » à l'écran, disque sur l'ancienne
+          plage, porte d'émission relisant l'ANCIENNE plage, silence.
+  APRÈS : `Future<bool> _sauvegarder()` ; si !ok : `_derniereErreurSommeil`,
+          debugPrint, `await _charger()` (réalignement RAM←disque), SnackBar
+          ROUGE « ⚠️ Le mode sommeil n'a PAS pu être enregistré… »,
+          `return false` SANS invalider. Succès : invalidation (inchangée).
+          Ajout import kDebugMode.
+
+n°77  lib/widgets/profile/profile_progression_tab.dart ::
+      _sauvegarderCapital (bankroll_capital_v1)
+  AVANT : `await prefs.setDouble(_keyCapital, val)` jeté + dialogue fermé ->
+          capital affiché changé pour la session, mais ROI/progression lus sur
+          l'ANCIEN capital au redémarrage, silence.
+  APRÈS : `Future<bool> _sauvegarderCapital(val)` ; l'appelant conserve
+          `ancien`, applique `nouveau`, et si !ok : RAM réalignée
+          (`setState(() => _capitalDepart = ancien)`), dialogue LAISSÉ OUVERT,
+          SnackBar ROUGE, `return` (pas de Navigator.pop). Ajout import kDebugMode.
+
+n°70  lib/services/detection_gains_tardifs.dart :: DetecteurGainsTardifs
+      .executerCycle (BackoffTardifStore.ecrireTout, gains_tardifs_backoff_v1)
+  AVANT : `await store.ecrireTout(etats);` sans lire le booléen -> sur refus,
+          backoff (tentatives/échéance/classification) NON persisté ; le cycle
+          suivant relisait l'état ancien et réinterrogeait les mêmes courses,
+          annulant le bornage par échéance — silence total.
+  APRÈS : `final bool backoffEcrit = await store.ecrireTout(etats);` ;
+          si !backoffEcrit : `nbRefusBackoff++`, `derniereErreurBackoff = …`
+          (clé citée, nb de courses concernées), debugPrint. Sinon
+          `derniereErreurBackoff = null`. Aucune suspension (confort).
+
+2. AUTRES APPELANTS VÉRIFIÉS (aucune correction nécessaire)
+-----------------------------------------------------------
+- `ecrireTout` : unique appelant = DetecteurGainsTardifs.executerCycle (grep lib/).
+- `lireTout` : 3 sites internes au même fichier + gains_tardifs_notifies_store
+  (fichier distinct, clé distincte, hors périmètre des 77).
+
+3. RISQUES RESTANT À CONTRE-ÉPROUVER (non traités dans ce segment)
+-------------------------------------------------------------------
+  [R1] ia_personality_service.init L389 — ia_date_installation (ARB-33/36) :
+       lecture du code : `_dateInstall = null` sur refus, et `dateInstall` LÈVE
+       volontairement (`StateError`, ARB-33) ; `dateInstallConnue` est consulté
+       par ageLabel et ia_badges_service. Aucune invention de date. Contre-épreuve
+       ARB-36 « IA née le jour même » encore à écrire.
+  [R2] quasi_gros_paris_service L421 / L440 / L494 / L545 — 4 drapeaux de
+       migration non persistés : vérifier si le rejeu est idempotent.
+  [R3] surveillance_elo_service L242 / L481 — `_ecrire` rend déjà Future<bool>,
+       l'appelant le jette ; `reinitialiser` idem. Appelants à raccorder.
+  [R4] declenchement_recalibration_production L663 — état de déclenchement
+       non persisté : le run supplémentaire est-il destructif ?
+  [R5] ia_audit_cache_service L185 — invalidation de cache non persistée.
+
+4. ANALYSE ET ÉTAT
+-------------------
+  flutter analyze lib/  -> No issues found!   [MESURÉ, 12.0 s]
+  Chaque fichier modifié analysé séparément -> propre.
+  Serveur preview : port 5060, PID 131052, HTTP 200 — non redémarré.
+  Témoins créés dans ce segment : AUCUN (les 8 correctifs sont vérifiés au code
+  et à l'analyse ; les témoins restent à écrire + exécuter).
+
+5. RESTE À FAIRE (liste unique, ordre du registre)
+--------------------------------------------------
+  a) Témoins StoreRefuseur pour les 8 sites ci-dessus (n°66, 59, 60, 61, 53,
+     L874, 76, 77, 70) + TG85.
+  b) 5 risques [R1]..[R5] à contre-éprouver.
+  c) Témoins n°1-6 / n°7-12 / n°68 : corrections présentes au code (vérifiées
+     dans ce segment, lignes citées) mais SANS témoin dédié à ce jour.
+  d) Consignes P5, P6, P7, P8, P9 — non commencées.
+  e) Clôture APRÈS (d) : inventaire final, analyze global, suite machine
+     complète, APK universel signé, doc consolidée append-only, backup Genspark
+     vérifié, UN SEUL push origin/main, rapport final unique.
+================================================================================

@@ -151,6 +151,41 @@ class CoteTrackerService {
 
   // ★ v9.99 : clé SharedPreferences pour persister les derniers mouvements
   static const String _prefsKeyMouvements = 'cote_tracker_mouvements_v1';
+  static const String prefsKeyMouvements = _prefsKeyMouvements;
+
+  /// ★ AUDIT 24/12 — CORRECTION n°59/n°60 : DIAGNOSTIC DES REFUS D'ÉCRITURE.
+  ///
+  ///   `_sauvegarderMouvements()` (clé `cote_tracker_mouvements_v1`) et
+  ///   `_syncMouvementsVersPrefs()` (clé `cote_mouvements_live_v1`, lue par le
+  ///   Worker Kotlin) jetaient tous deux le booléen rendu par le magasin. Un
+  ///   refus (false, SANS exception) laissait donc la RAM croire les mouvements
+  ///   persistés : l'écran les affichait, mais au redémarrage (et pour le
+  ///   Worker) l'état était PÉRIMÉ — sans aucun signal.
+  ///
+  ///   Le booléen est désormais collecté sur les deux écritures.
+  ///   • `nbRefuseesStockage` / `derniereErreurEcriture` recensent le refus ;
+  ///   • `etatPersistanceMouvements` vaut 'ok' ou 'refus:…' (observable) ;
+  ///   • AUCUNE suspension : le suivi de cotes reste pleinement fonctionnel en RAM
+  ///     (ARB-40, données non critiques) — seul le mensonge sur la persistance
+  ///     est levé.
+  int _nbRefuseesStockage = 0;
+  int get nbRefuseesStockage => _nbRefuseesStockage;
+
+  Object? _derniereErreurEcriture;
+  Object? get derniereErreurEcriture => _derniereErreurEcriture;
+
+  String? _etatPersistanceMouvements;
+  String? get etatPersistanceMouvements => _etatPersistanceMouvements;
+
+  void _signalerRefusMouvements(String operation, String cle) {
+    _nbRefuseesStockage++;
+    _etatPersistanceMouvements = 'refus:$cle';
+    _derniereErreurEcriture = StateError(
+        'écriture refusée par le magasin ($operation) sur « $cle »');
+    if (kDebugMode) {
+      debugPrint('[CoteTracker] ⚠️ $_derniereErreurEcriture');
+    }
+  }
 
   // ── Démarrage / arrêt ────────────────────────────────────────────────────
   void demarrer(List<ZtReunion> reunions) {
@@ -323,7 +358,15 @@ class CoteTrackerService {
             'nbSnapshots':  m.nbSnapshots,
           }).toList();
         });
-        await prefs.setString(_prefsKeyMouvements, jsonEncode(data));
+        final bool ok =
+            await prefs.setString(_prefsKeyMouvements, jsonEncode(data));
+        if (!ok) {
+          _signalerRefusMouvements(
+              '_sauvegarderMouvements', _prefsKeyMouvements);
+          return;
+        }
+        _etatPersistanceMouvements = 'ok';
+        _derniereErreurEcriture = null;
       } catch (e) {
         if (kDebugMode) debugPrint('[CoteTracker] ⚠️ Erreur sauvegarde : $e');
       }
@@ -638,7 +681,15 @@ class CoteTrackerService {
             });
           }
         });
-        await prefs.setString('cote_mouvements_live_v1', json.encode(tous));
+        final bool ok =
+            await prefs.setString('cote_mouvements_live_v1', json.encode(tous));
+        if (!ok) {
+          _signalerRefusMouvements(
+              '_syncMouvementsVersPrefs', 'cote_mouvements_live_v1');
+          return;
+        }
+        _etatPersistanceMouvements = 'ok';
+        _derniereErreurEcriture = null;
       } catch (e) {
         if (kDebugMode) debugPrint('[CoteTracker] Erreur sync prefs: $e');
       }

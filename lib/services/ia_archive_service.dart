@@ -871,7 +871,22 @@ class IaArchiveService extends ChangeNotifier {
         },
         'ambigus': _v1Ambigues.keys.toList()..sort(),
       };
-      await prefs.setString(_kCorrespondanceEmpreintesKey, json.encode(charge));
+      // ★ AUDIT 24/12 — CORRECTION n°(risque L874) : LE BOOLÉEN EST CONSULTÉ.
+      //   `setString` rend `false` SANS lever : la correspondance d'audit
+      //   V1→V2 n'était alors pas écrite, et au démarrage suivant les
+      //   correspondances étaient RECALCULÉES (elles sont dérivées des
+      //   shards, donc reconstructibles) — mais rien ne le signalait.
+      //   Le refus passe par le mécanisme EXISTANT `_signalerEchec`
+      //   (dernierArchivageConfirme / cyclesEchecConsecutifs /
+      //   derniereErreurArchive). Aucune donnée critique n'est en jeu :
+      //   la correspondance est une garantie d'audit, pas une source.
+      final bool ok =
+          await prefs.setString(_kCorrespondanceEmpreintesKey, json.encode(charge));
+      if (!ok) {
+        _signalerEchec('correspondance d\'empreintes V1→V2 NON persistée '
+            '($_kCorrespondanceEmpreintesKey) — elle sera recalculée au '
+            'prochain démarrage');
+      }
     } catch (e) {
       // La correspondance est une garantie d'audit : son échec d'écriture ne
       // doit jamais empêcher l'application de fonctionner.
@@ -1517,7 +1532,24 @@ class IaArchiveService extends ChangeNotifier {
     }
   }
 
-  Future<void> _ecrireManifeste() async {
+  /// ★ AUDIT 24/12 — CORRECTION n°53 : LE BOOLÉEN D'ÉCRITURE DU MANIFESTE EST
+  ///   CONSULTÉ.
+  ///
+  ///   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+  ///   `prefs.setString(kIaArchiveManifestKey, …)` jetait son booléen. Sur un
+  ///   refus du magasin (false, SANS exception), le manifeste restait
+  ///   l'ANCIENNE liste de mois pendant que le shard, lui, était écrit : une
+  ///   restauration ultérieure ignorait un mois pourtant présent sur le disque,
+  ///   et `_verifierArchive()` voyait un manifeste incomplet — sans aucun
+  ///   signal. La restauration n'est JAMAIS destructive ici : au pire le
+  ///   manifeste est reconstruit (§530).
+  ///
+  ///   ── LE CORRECTIF ─────────────────────────────────────────────────────
+  ///   La méthode rend un `bool` ; un refus passe par `_signalerEchec(...)`,
+  ///   mécanisme EXISTANT (dernierArchivageConfirme, cyclesEchecConsecutifs,
+  ///   derniereErreurArchive). Aucune clé, aucune structure de manifeste
+  ///   n'est modifiée.
+  Future<bool> _ecrireManifeste() async {
     final prefs = await SharedPreferences.getInstance();
     // ★ E3 : le manifeste décrit ce qui est RÉELLEMENT écrit (écritures
     // confirmées + shards trouvés sur le disque), jamais l'intention. Ainsi
@@ -1531,10 +1563,16 @@ class IaArchiveService extends ChangeNotifier {
       }
     }
     mois.sort();
-    await prefs.setString(
+    final bool ok = await prefs.setString(
       kIaArchiveManifestKey,
       json.encode({'version': kIaArchiveFormatVersion, 'mois': mois}),
     );
+    if (!ok) {
+      _signalerEchec('manifeste d\'archive NON confirmé '
+          '($kIaArchiveManifestKey) — ${mois.length} mois resteront hors '
+          'manifeste jusqu\'à la prochaine reconstruction');
+    }
+    return ok;
   }
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -1737,6 +1775,10 @@ class IaArchiveService extends ChangeNotifier {
         }
       }
       if (moisNonEcrits == 0 && moisModifies.isNotEmpty) {
+        // ★ n°53 : un manifeste non confirmé est signalé par _ecrireManifeste
+        //   elle-même (via _signalerEchec) ; la restauration reste un succès
+        //   car TOUS les shards sont écrits et le manifeste est reconstructible
+        //   (§530) — aucune donnée perdue, rien de destructif.
         await _ecrireManifeste();
       }
 
