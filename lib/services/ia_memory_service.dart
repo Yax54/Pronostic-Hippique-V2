@@ -3190,6 +3190,19 @@ class IaMemoryService extends ChangeNotifier {
       //   ne sont jamais touchés (ajout seul dans `_save()`).
       _blobPoidsFautif = null;
       _blobSeuilsFautif = null;
+
+      // ★★ TG79 — RESYNCHRONISATION DU CACHE **AVANT TOUTE LECTURE**.
+      //   Le bloc a été retiré de sa position d'origine (après les bilans) pour
+      //   être placé ici, tout de suite après l'obtention de `prefs`.
+      //   Un refus d'écriture laisse le cache du greffon porteur de la valeur
+      //   refusée (le greffon écrit le cache AVANT le magasin) : sans cette
+      //   resynchronisation préalable, les poids, pronostics, journal,
+      //   rapports et bilans lus ci-dessous proviendraient du CACHE et non du
+      //   STOCKAGE. Défaut mesuré : cf. sonde PORTEE-3.
+      if (_refusEcritureObserve) {
+        await _resynchroniserCachePrefs(prefs);
+      }
+
       final poidsStr = prefs.getString(_poidsKey);
       // ★ §4 — lecture de θ V6 persisté. Fait AVANT toute estimation : sans
       //   cela, un redémarrage repartirait de l'a priori d'initialisation et
@@ -3366,15 +3379,6 @@ class IaMemoryService extends ChangeNotifier {
           _bilansMois.add(BilanMois.fromJson(
               json.decode(s) as Map<String, dynamic>));
         } catch (_) {}
-      }
-
-      // ★★ MANDAT 23/12 (suite) — §4.1/G6-E : le cache du greffon est
-      //   resynchronisé sur le STOCKAGE RÉEL avant la lecture de l'agrégat et
-      //   de la ventilation — MAIS SEULEMENT si un refus d'écriture a été
-      //   observé dans cette session (sinon le cache est identique au stockage
-      //   par construction, et un `getAll()` de plus serait une surcharge).
-      if (_refusEcritureObserve) {
-        await _resynchroniserCachePrefs(prefs);
       }
 
       // ★ Chargement des stats par type de pari

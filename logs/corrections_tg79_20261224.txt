@@ -1,0 +1,105 @@
+================================================================================
+AUDIT EXHAUSTIF DES REFUS D'ECRITURE ET DE PERSISTANCE — TG79
+Date : 2026-12-24
+Branche : main (LOCAL UNIQUEMENT — aucun push intermediaire)
+HEAD avant : 9cf03a4 (reconciliation des inventaires)
+================================================================================
+
+1. ORIGINE — VERIFICATION DE LA PORTEE REELLE DES CORRECTIONS TG76-TG78
+   Question posee par la consigne : « la detection et la journalisation d'un
+   refus ne constituent pas necessairement une correction fonctionnelle
+   suffisante ». Verification point par point.
+
+   Fait etabli (source du greffon, lue dans le pub-cache) :
+     shared_preferences-2.5.3/lib/src/shared_preferences_legacy.dart l.178-185
+       _preferenceCache[key] = value;        // 1) CACHE ecrit D'ABORD
+       return _store.setValue(...);           // 2) le magasin peut REFUSER
+   -> un refus laisse le CACHE du greffon porteur de la valeur REFUSEE.
+
+   Or, dans `IaMemoryService._load()`, la resynchronisation du cache
+   (`if (_refusEcritureObserve) await _resynchroniserCachePrefs(prefs);`)
+   etait placee APRES les lectures de :
+     _poidsKey (l.3193), _thetaV6Key (l.3197), _compressionKey (l.3298),
+     _pronosticsKey (l.3315/3325), _journalKey (l.3334), _rapportsKey (l.3344),
+     _bilansSemaineKey (l.3354), _bilansMoisKey (l.3362).
+   -> les 8 premieres lectures pouvaient donc provenir du CACHE et non du disque.
+
+2. DEFAUT MESURE PAR EXECUTION (sonde PORTEE-3, creee puis SUPPRIMEE)
+   Scenario : magasin refuse `ia_journal_v2` ; `annulerJourneeAtypique()` ;
+   puis `recharger()` EN SESSION (sans vidage du cache statique).
+   MESURE AVANT CORRECTIF :
+     [PORTEE3] apres refus: journalEnRam=1 | surDisque=false | refusees=1
+     [PORTEE3] cache greffon: journal=1 entrees
+     [PORTEE3] apres recharger(): journalEnRam=1 | surDisque=false
+     [PORTEE3] VERDICT: donnee refusee relue en RAM = true     <-- DEFAUT
+   -> une donnee JAMAIS persistee etait relue comme si elle l'avait ete :
+      divergence silencieuse RAM/disque et exploitation d'une donnee non
+      persistee. C'est exactement le cas que TG76 (comptage) ne couvrait pas.
+
+   Controle complementaire (sonde PORTEE / PORTEE-2, supprimees) :
+     - apres redemarrage REEL (resetPourTest + resetStatic + recharger),
+       la RAM etait deja correcte (nbMisesAJour=0, surDisque=false) : le
+       defaut est propre au rechargement EN SESSION, cache pollue.
+     - il fallait donc un temoin qui n'efface PAS le cache statique : c'est
+       ce que fait TG79.
+
+3. CORRECTIF (lib/services/ia_memory_service.dart)
+   Le bloc `if (_refusEcritureObserve) { await _resynchroniserCachePrefs(prefs); }`
+   est DEPLACE en TETE de `_load()`, immediatement apres l'obtention de `prefs`
+   et AVANT toute lecture. Il est retire de son ancien emplacement (apres les
+   bilans) : UN SEUL appel subsiste (l.3203).
+   ⚠️ Aucun getAll() supplementaire sur le chemin nominal : le bloc reste
+      conditionne a `_refusEcritureObserve` (temoin V26-3 / V26-9 preserve).
+   ⚠️ Aucune signature publique modifiee, aucune formule, aucun poids, aucun
+      seuil, aucune decision modifies.
+
+4. CONTRE-EPREUVE (execution reelle)
+   Temoin : test/mandat2312_tg79_cache_resync_avant_lecture_test.dart
+   AVANT correctif (service en stash) :
+     [TG79] apres refus: journalEnRam=1 | surDisque=false | refusees=1
+     [TG79] apres recharger(): journalEnRam=1 | surDisque=false
+     ECHEC : Expected: <0>  Actual: <1>
+   APRES correctif :
+     [TG79] apres refus: journalEnRam=1 | surDisque=false | refusees=1
+     [TG79] apres recharger(): journalEnRam=0 | surDisque=false
+     1/1 PASS
+   Le temoin porte deux assertions de non-vacuite : surDisque==false et
+   refusees>=1 (le refus a bien eu lieu), et journalEnCache>0 (le cache porte
+   effectivement la valeur refusee).
+
+5. VALIDATIONS
+   - Analyse statique ciblee : flutter analyze lib/services/ia_memory_service.dart
+     -> « No issues found! »
+   - Non-regression (9 fichiers, dont temoins d'acces disque) : 50/50 PASS
+     v26_b5c_reset_ia_memory, mandat2312_ventilation_persistante,
+     mandat2312_ventilation_garanties, mandat2312_paire_atomique,
+     mandat2312_chaine_paire_cycle_de_vie,
+     mandat2312_tg73_iamemory_refus, mandat2312_tg76_iamemory_save_refus,
+     mandat2312_tg77_iamemory_lambda_refus,
+     mandat2312_tg79_cache_resync_avant_lecture
+
+6. ETAT DE LA VERIFICATION DE PORTEE (point 2 de la consigne)
+   Couverts par TG67..TG79 :
+     - absence de faux succes aupres des appelants : TG71/TG72/TG74/TG77
+       (retour/etat restaure, aucune notification de succes non persiste) ;
+     - absence de comptage d'un refus : TG73/TG76/TG78 (compteurs) ;
+     - coherence RAM/disque apres redemarrage : TG79 (relecture du STOCKAGE,
+       pas du cache) + temoins existants G6-E/C2/§4.1/§4.3 ;
+     - reprise apres refus : la prochaine `_save()` reecrit l'ensemble ;
+     - exploitation d'une donnee perimee : §4.3 (agregat reconcilie depuis la
+       ventilation au chargement, deja en place) ;
+     - non-blocage : TG76/TG78 (helpers non bloquants, ARB-40 respecte) ;
+     - ARB-40 : aucune suspension arbitraire ajoutee.
+   RESTE A VERIFIER (poursuite du point 2) : les services hors
+   IaMemoryService (backup, elo, cote_tracker, data_refresh, uploads UI) :
+     - faux succes rendu au widget appelant (Future<void> qui ne remonte rien) ;
+     - reprise apres refus ;
+     - coherence RAM/cache/disque.
+   Sera traite famille par famille dans la suite.
+
+7. FICHIERS
+   M lib/services/ia_memory_service.dart   (bloc resync deplace en tete de _load)
+   A test/mandat2312_tg79_cache_resync_avant_lecture_test.dart
+   A logs/corrections_tg79_20261224.txt
+   (sondes tmp_probe_scope*.dart : creees puis SUPPRIMEES)
+================================================================================
