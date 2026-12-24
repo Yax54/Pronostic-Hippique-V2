@@ -1,0 +1,89 @@
+Analyzing flutter_app...                                        
+
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:103:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:114:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:116:7 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:118:9 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:121:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:122:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:123:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:151:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:152:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:153:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:154:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:156:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:181:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:182:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:183:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:184:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:185:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:209:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:210:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:215:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:218:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:220:7 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:221:7 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:247:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:248:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:254:9 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:257:5 • avoid_print
+   info • Don't invoke 'print' in production code • test/audit/d18_recharger_poids_mesure_test.dart:258:5 • avoid_print
+   info • Unnecessary braces in a string interpolation • test/audit/e8_absence_de_derive_test.dart:362:48 • unnecessary_brace_in_string_interps
+   info • Unnecessary braces in a string interpolation • test/audit/e8_absence_de_derive_test.dart:363:26 • unnecessary_brace_in_string_interps
+   info • Unnecessary braces in a string interpolation • test/audit/e8_absence_de_derive_test.dart:364:28 • unnecessary_brace_in_string_interps
+   info • Unnecessary braces in a string interpolation • test/audit/r21_section6_worker_lectures_test.dart:47:35 • unnecessary_brace_in_string_interps
+   info • Unnecessary braces in a string interpolation • test/audit/r21_section6_worker_lectures_test.dart:107:34 • unnecessary_brace_in_string_interps
+   info • Angle brackets will be interpreted as HTML • test/audit/r21_sommeil_porte_synchrone_test.dart:50:30 • unintended_html_in_doc_comment
+   info • Angle brackets will be interpreted as HTML • test/audit/r21_sommeil_porte_synchrone_test.dart:50:53 • unintended_html_in_doc_comment
+   info • Use interpolation to compose strings and values • test/audit/r21_t7_proprietaire_natif_test.dart:298:10 • prefer_interpolation_to_compose_strings
+   info • The constant name 'NB' isn't a lowerCamelCase identifier • test/data/connaissances/e4_b4_f2_registre_chaines_reelles_test.dart:121:13 • constant_identifier_names
+   info • The constant name 'NB' isn't a lowerCamelCase identifier • test/data/connaissances/e4_b4_f2_registre_chaines_reelles_test.dart:198:13 • constant_identifier_names
+   info • Unnecessary escape in string literal • test/e10_g41_paris_detail_capture_persistee_test.dart:295:43 • unnecessary_string_escapes
+   info • Unnecessary braces in a string interpolation • test/mandat2312_tg86a_cote_tracker_refus_test.dart:80:29 • unnecessary_brace_in_string_interps
+   info • The import of 'package:pronostic_hippique/models/quasi_gros_paris_models.dart' is unnecessary because all of the used elements are also provided by the import of 'package:pronostic_hippique/services/quasi_gros_paris_service.dart' • test/services/e4_b4_arb34_producteurs_test.dart:29:8 • unnecessary_import
+   info • The import of 'package:pronostic_hippique/models/pronostic_resultat_utilisateur.dart' is unnecessary because all of the used elements are also provided by the import of 'package:pronostic_hippique/services/quasi_gros_paris_service.dart' • test/services/e4_b4_arb34_producteurs_test.dart:30:8 • unnecessary_import
+   info • Unnecessary use of string interpolation • test/services/e4_b6_arb42_couverture_controles_test.dart:85:48 • unnecessary_string_interpolations
+   info • Unnecessary braces in a string interpolation • test/services/g56_mesures_e11_test.dart:149:37 • unnecessary_brace_in_string_interps
+   info • Unnecessary use of string interpolation • test/services/l2_e5_arb53_coordinateur_test.dart:392:19 • unnecessary_string_interpolations
+   info • Unnecessary use of string interpolation • test/services/l2_e5_arb53_coordinateur_test.dart:478:19 • unnecessary_string_interpolations
+   info • Unnecessary use of string interpolation • test/services/l2_e5_arb53_coordinateur_test.dart:946:74 • unnecessary_string_interpolations
+   info • Unnecessary use of string interpolation • test/services/l2_e5_arb53_coordinateur_test.dart:1003:19 • unnecessary_string_interpolations
+   info • Unnecessary use of string interpolation • test/services/l2_e5_arb53_coordinateur_test.dart:1226:47 • unnecessary_string_interpolations
+   info • Unnecessary use of string interpolation • test/services/l2_e5_arb53_coordinateur_test.dart:1390:41 • unnecessary_string_interpolations
+   info • Unnecessary use of string interpolation • test/services/l2_e5_arb53_coordinateur_test.dart:1457:42 • unnecessary_string_interpolations
+   info • Type could be non-nullable • test/services/l2_e5_arb53_coordinateur_test.dart:1641:21 • unnecessary_nullable_for_final_variable_declarations
+   info • Type could be non-nullable • test/services/l2_e5_arb53_coordinateur_test.dart:1642:21 • unnecessary_nullable_for_final_variable_declarations
+   info • Type could be non-nullable • test/services/l2_e5_arb53_coordinateur_test.dart:1643:21 • unnecessary_nullable_for_final_variable_declarations
+   info • Type could be non-nullable • test/services/l2_e5_arb53_coordinateur_test.dart:1644:21 • unnecessary_nullable_for_final_variable_declarations
+   info • Type could be non-nullable • test/services/l2_e5_arb53_coordinateur_test.dart:1647:21 • unnecessary_nullable_for_final_variable_declarations
+   info • Unnecessary use of string interpolation • test/services/l2_e5_arb53_coordinateur_test.dart:1746:41 • unnecessary_string_interpolations
+   info • Don't invoke 'print' in production code • tool/m_cles.dart:11:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_cles.dart:13:5 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_cles.dart:15:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_cles.dart:16:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_cles.dart:17:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_cles.dart:18:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_cles.dart:19:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_cles.dart:20:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_cles.dart:22:5 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_cles.dart:24:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_cles.dart:25:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_cles.dart:26:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_cles.dart:27:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_dateiso.dart:14:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_dateiso.dart:15:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_dateiso.dart:33:5 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_dateiso.dart:36:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_dateiso.dart:37:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_dateiso.dart:38:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_dateiso.dart:39:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_dateiso.dart:41:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_dateiso.dart:42:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_dateiso.dart:43:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_dateiso.dart:44:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_dateiso.dart:45:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_dateiso.dart:46:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_dateiso.dart:47:3 • avoid_print
+   info • Don't invoke 'print' in production code • tool/m_dateiso.dart:48:3 • avoid_print
+
+85 issues found. (ran in 4.8s)

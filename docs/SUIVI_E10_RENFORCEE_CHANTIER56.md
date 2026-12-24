@@ -5799,3 +5799,74 @@ empreintes de l'archive).
 commit final peut ne contenir que des modifications **documentaires**. Aucun
 fichier de `lib/` ni de `test/` n'est modifié entre les deux, ce qui est
 vérifié explicitement avant le push.
+
+---
+
+## 13. AUDIT DES BLOCS 1 ET 2 — CHANTIERS TG98 → TG105 ET VALIDATION DU 24/12/2026
+
+`[DÉCLARÉ]` Cette section est ajoutée **en ajout seul** : aucune ligne antérieure
+de ce document n'est retranchée ni modifiée. Elle rapporte les corrections
+postérieures au dernier suivi (§A→§E) et la validation du 24 décembre.
+
+### 13.1 Corrections livrées (24/12/2026)
+
+| Lot | Objet | Commit | Témoins |
+|---|---|---|---|
+| TG98 | Les **variantes mathématiques** de la recherche sont rendues disponibles et évaluables au Laboratoire IA (panneau expérimental, sans activation) | `56e9957` | TG98-V1→V4 |
+| TG99/TG100 | Onglets Audit et Discipline : **un groupe vide = Insuffisant**, jamais une moyenne zéro ; discipline canonique (Steeple Chase et Cross n'étaient plus écartés) | `b3da881` | verts |
+| TG101 | **Raccordement réel** `SimulationScreen` → `PanneauVariantesExperimentales` → les 4 variantes | `714204b` | TG101-R1→R5 |
+| TG102 | Filtre **Obstacle** du Laboratoire couvre désormais **Cross** (+ icône/couleur `ZtReunion`) — famille « catégorie silencieusement exclue » | `c1682a6` | TG102-a→f (6/6) |
+| TG103 | Moteur : appartenance au galop des critères P (poids porté) et H (seuil de vitesse) par un **prédicat unique** `estDisciplineGalop` (Cross reconnu) ; formules, poids `poidsRel` 0,03 et seuils 13,0/8,5 **inchangés** | `9182066` | 8/8 + non-régression 77/77 |
+| TG104 | **Absence de donnée n'est plus présentée comme un 0 % mesuré** — bandeau confiance Conseils gardé par `_totalCourses > 0`, tuiles et jauges du rapport journalier gardées par `jourAvecResultat` ; formules de taux inchangées | `2ce3d94` | 7/7 + non-régression 24/24 |
+| TG105 | Profil : une **absence de course évaluée** n'est plus affichée comme un diagnostic d'humeur. Garde d'affichage `aucuneDonnee` (`stats.coursesAvecResultat == 0`) : l'humeur `IaForme` est remplacée par « — aucune course évaluée ». **Mécanisme de personnalité, seuils 60/40, `IaForme` et `mettreAJourStats` INCHANGÉS** (vérifié par T4/T5) | `67bac4b` | 6/6 + non-régression 31/31 |
+
+`[DÉCLARÉ]` Aucune formule de production, aucun poids, aucun seuil, aucun barème
+n'a été modifié par ces lots. `kPurgeE1CActivee = false`, `_maxPronostics = 600`,
+`_maxPronosticsAge = 90`, `analyseJourneeComplete()`, archives T0, échéances
+T0/T−10, notifications R21 et `lib/screens/paris_detail_screen.dart` sont
+**inchangés**.
+
+### 13.2 Validation globale du 24/12/2026 — état figé `67bac4b`
+
+| Contrôle | Valeur mesurée |
+|---|---|
+| Analyse statique `flutter analyze` | **85 `info`, 0 erreur, 0 avertissement** |
+| Suite machine `flutter test --machine --concurrency=2` | **terminée, `EXIT=0`**, `done.success = true` |
+| Événements `testDone` | **8 793** (7 964 visibles = 7 961 réussis + 3 ignorés ; 829 `hidden`) |
+| Échec / erreur / timeout | **0 / 0 / 0** |
+| Fichiers de tests (`suite`) | **610** |
+| `verifier_lot.py inventaire` | **610 attendus / 610 retrouvés**, 0 échec, fin positive, 3 ignorés visibles |
+| Journal complet archivé | `docs/preuves_validation_20261224/suite_finale_67bac4b.jsonl` (11 922 447 o, SHA-256 `5a144b7c2b633a7018b7fe819f95998f68daf796acc4d075e3f99ce7d40c9d05`) |
+| Analyse archivée | `docs/preuves_validation_20261224/analyse_statique_67bac4b.txt` |
+
+### 13.3 Tests ignorés — justification
+
+`[MESURÉ]` Trois tests ignorés, tous justifiés dans le code :
+`A26-COEX-2.1 — [PREUVE HISTORIQUE — AVANT CORRECTION]` (preuve historique
+conservée) ; `TG85-n59/60` et `TG85-n63/64` (`skip:` « MONTAGE INCOMPLET »
+l.175/258 de `test/mandat2312_tg85_refus_huit_sites_test.dart`), explicitement
+remplacés par `mandat2312_tg86a_cote_tracker_refus_test.dart` et
+`mandat2312_tg86b_surveillance_elo_refus_test.dart` (verts).
+
+### 13.4 Réconciliation des compteurs de fichiers de tests
+
+`[DÉMONTRÉ]` **563 → 610** : 563 fichiers `*_test.dart` réels à `45735e8` + 47
+ajoutés = **610** ; 0 suppression. L'apparent chiffre 604 était un `grep` sans
+ancre qui comptait aussi les **41 archives `*.dart.txt`** de
+`test/audit/ARCHIVES_EXPERIMENTALES/sources/` (non exécutables). 610 suites
+exécutées = 610 fichiers `*_test.dart` de l'arbre.
+
+### 13.5 APK universelle signée du 24/12/2026
+
+`[MESURÉ]` `app-release.apk` — **76 227 013 o**, SHA-256
+`ae444d660d812531d65b1fb4d20ff6cfe9f5097d8f6fcaef083bc0595bc69725`,
+**arm64-v8a / armeabi-v7a / x86_64** (universelle), `com.racepredictor.predict`,
+**9.94.0 (184)**, minSdk **24** / targetSdk **36**, signature **v2 vérifiée**,
+certificat SHA-256 `5b3a5973335722eebf0a3cba18d857a3ecf70620c7c848f97341f3f29dfbe21b`,
+compilée depuis `67bac4b`. `[DÉCLARÉ]` Elle **remplace** l'APK de `45735e8`, périmée.
+
+### 13.6 Renvoi
+
+`[DÉCLARÉ]` Le détail complet (table de couverture des 34 obligations, précision de
+périmètre H, table Laboratoire, preuves de validation, sauvegarde) est dans
+`docs/RAPPORT_CONSOLIDE_UNIQUE_BLOCS_1_ET_2_20261222.md` §16 et §17.

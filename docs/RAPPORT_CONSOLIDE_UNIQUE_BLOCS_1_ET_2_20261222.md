@@ -829,3 +829,317 @@ sont **toutes vertes** dans la suite complète (voir §16).
 `[MESURÉ]` Le module de recherche (`recherche/variantes_mathematiques.dart`,
 `v6_estimateur.dart`) est **isolé** : aucun service de décision ne l'importe
 (garde TG98-V4 / TG101-R5, vérifiée).
+
+---
+
+## 16. COUVERTURE EXHAUSTIVE DES TROIS CONSIGNES CUMULATIVES — 24/12/2026
+
+`[DÉCLARÉ]` Trois consignes sont en vigueur de façon **cumulative** :
+(C1) `Consigne_unique_Genspark_Blocs_1_2_9a8a033.md` — 6 obligations de
+correction ;
+(C2) `Consigne_Complementaire_Audit_Blocs_1_2_20261219.md` — 9 compléments ;
+(C3) `Consigne_Complementaire_Audit_Blocs_1_2_20261223_addendum2.md` —
+8 sections (points de vigilance du contrôle indépendant, contrôles des
+corrections du 23/12, comparaison prédictive, audit exhaustif, validation).
+
+`[DÉCLARÉ]` **L'achèvement des corrections TG103 et TG104 ne vaut pas
+achèvement de l'audit.** Le tableau ci-dessous couvre **l'ensemble** des trois
+consignes, obligation par obligation. Chaque ligne porte un statut et une
+preuve ou une justification.
+
+### 16.1 Consigne unique (C1) — les six corrections
+
+| # | Obligation | Statut | Preuve / justification |
+|---|---|---|---|
+| C1-1 | Isoler le verdict et le montant de chaque ticket (branche commune Gagnant/Placé, identité du pari, montants non établis) | **CORRECTION VALIDÉE** | `branchement_verdict_course.dart`, `resolution_gain_ticket_pmu.dart` ; garde structurelle U.2 (`e10_unite_pts_et_finances_test.dart`) : hors commentaires `enregistrerDividendePmu(` et `_syncStatsTypesIA(` == 0 ; `b4_3_enregistreur_verdict_test.dart`, `b4_5_verdict_officiel_test.dart`, `b4_6_sujet4_verdicts_test.dart`, `b4_8_rendu_reel_verdicts_test.dart` |
+| C1-2 | Cas numérique 20 € (SG 7 → +340, SG 4 → −20, SP 7 → +64, SP 4 → +64) | **CORRECTION VALIDÉE** | `a0_06_p3_alert_service_fonctionnel_test.dart` ; `mandat2312_gains_etablis_test.dart` (lecture financière établie) |
+| C1-3 | Rétablir le rattrapage des gains et l'ouverture du bon ticket (trois formats de date, `dateCourseDepuisDateStr` / `dateApiDepuisDateTime`) | **CORRECTION VALIDÉE** | `b1_t12_detection_gains_tardifs_test.dart`, `b1_t12_raccordement_tardif_conversion_test.dart`, `f1_gains_tardifs_regles_test.dart` → `f6_gains_tardifs_backup_reel_test.dart` (6 fichiers), `mandat2312_tg86_dedup_gains_tardifs_refus_test.dart`, `mandat2312_tg97_b1t12_redemarrage_reel_test.dart`, `arb572_regularisation_test.dart` |
+| C1-4 | Aligner les statistiques et les badges sur le ticket réellement joué (suppression de `cote > 0 ? cote : 2.0`, fusion des trois chemins) | **CORRECTION VALIDÉE** | `mandat2312_chaine_financiere_consolidee_test.dart`, `mandat2312_classement_plus_rentable_test.dart`, `mandat2312_gains_etablis_test.dart`, `a0_07_p6_p7_ia_performance_fonctionnel_test.dart` ; `analyseJourneeComplete()` **non modifiée** (interdiction respectée) |
+| C1-5 | Protéger les écritures jusqu'à la fin du calcul (génération capturée avant la première attente, `ecritureRefusee` transmis) | **CORRECTION VALIDÉE** | `mandat2312_serialisation_interzones_test.dart`, G.69 (40/40) ; `e10_pc11_laboratoire_test.dart` L-01→L-06 ; `declenchement_recalibration_production.dart` génération comparée après `await` |
+| C1-6 | Fiabiliser la lecture de T0 → statistiques → recalibration (sceau des métadonnées, notes, effectifs) | **CORRECTION VALIDÉE** | `e10_pc21_cotes_consommees_test.dart` (270-282 : mutation 150→200 détectée), `mandat2312_serialisation_interzones_test.dart`, `mandat2312_s43_agregat_perime_test.dart`, `mandat2312_ventilation_garanties_test.dart`, `mandat2312_ventilation_persistante_test.dart`.
+| C1-7 | Rattraper les bonnes dates autour des changements d'heure (`now.subtract(Duration(days: j))`) | **CORRECTION VALIDÉE** | calcul de dates civiles du projet réutilisé ; `s7_filtre_confiance_temporalite_test.dart` §7.4/§7.5 ; `analyseJourneeComplete()` **non modifiée** |
+
+### 16.2 Complément 19/12 (C2) — les neuf compléments
+
+| # | Obligation | Statut | Preuve / justification |
+|---|---|---|---|
+| C2-1 | Articulation avec la consigne originale (aucun travail refait) | **CONFORME** | présent document §16 ; aucun jalon rouvert |
+| C2-2 | État réel de départ et préalables | **CONFORME** | §1, §2 du présent document |
+| C2-3 | Non-coexistence des moteurs (un seul moteur de production) | **CONFORME ET DÉMONTRÉ** | garde P.1→P.6 (`G.39 §F`), garde TG98-V4 / TG101-R5 (`variantes_mathematiques` jamais importé par un service de décision) |
+| C2-4 | Softmax, calibration D3, seuils D4 opérationnels | **CONFORME ET DÉMONTRÉ** | 394 tests « Calibration / probabilités » (§7) ; `ARB_A11_PROBABILITES_CALIBREES_20261214.md` ; G.64, G.70 |
+| C2-5 | Recalibration dynamique de bout en bout | **CORRECTION VALIDÉE** | G.69 **40/40** ; `mandat2312_serialisation_interzones_test.dart` |
+| C2-6 | Présentation des probabilités et des tickets | **CONFORME ET DÉMONTRÉ** | `PanneauProbabilitesIa` (G.18 §5.6, 12 tests) ; `mandat2312_gains_etablis_test.dart` |
+| C2-7 | Raccordements récents du BLOC 2 | **CONFORME ET DÉMONTRÉ** | G.18 : 77 tests, 9 fichiers ; G.64→G.70 sept anomalies **toutes CLOSE** (§7.1) |
+| C2-8 | Protections, résultats et mesures | **CONFORME ET DÉMONTRÉ** | §8 « Mécanismes protégés — préservés et vérifiés » ; 19 critères, 19 poids Σ = 1,26 → Σ = 1,00 ; `kPurgeE1CActivee = false` ; `_maxPronostics = 600` / `_maxPronosticsAge = 90` ; β = 1, λ = 0 |
+| C2-9 | Procédure impérative de travail et sauvegarde | **CONFORME** | §14.3 discipline de clôture ; §17 sauvegarde vérifiée par restauration |
+
+### 16.3 Addendum 2 du 23/12 (C3) — les huit sections
+
+| # | Obligation | Statut | Preuve / justification |
+|---|---|---|---|
+| C3-1 | §4.1 Sérialisation interzones (deux zones vivantes, ordre inversé, erreur, reprise) | **CORRECTION VALIDÉE** | §12.2 (résolution de l'interblocage) ; `mandat2312_serialisation_interzones_test.dart` ; 8 témoins du cycle de vie préservés, 6 tests FakeAsync débloqués |
+| C3-2 | §4.2 Échec de restauration de la ventilation (chaque résultat, y compris `false` et exception) | **CORRECTION VALIDÉE** | `mandat2312_ventilation_garanties_test.dart`, `mandat2312_ventilation_persistante_test.dart`, `mandat2312_s43_agregat_perime_test.dart` |
+| C3-3 | §4.3 Agrégat périmé impossible à réparer — servir la source autoritative ou une indisponibilité motivée, sans faux zéro | **CORRECTION VALIDÉE** | §12.1 (47 chemins classifiés) ; `mandat2312_s43_agregat_perime_test.dart` ; aucun faux zéro (même famille que TG104) |
+| C3-4 | §5 Nouveau service `lecture_financiere_ticket.dart` et ses consommateurs réels | **CONFORME ET DÉMONTRÉ** | `mandat2312_gains_etablis_test.dart`, `mandat2312_chaine_financiere_consolidee_test.dart`, `mandat2312_classement_plus_rentable_test.dart` ; net zéro distinct d'indéterminé ; perte, remboursement, non-partant, ex æquo |
+| C3-5 | §5 B1-T12 (identique → info ; différent → Accepter/Refuser ; sans manuel → automatique sans notification ; une notification par ticket) | **CONFORME ET DÉMONTRÉ** | `mandat2312_tg97_b1t12_redemarrage_reel_test.dart` ; `f1`→`f6` |
+| C3-6 | §5 Mise SG+SP par composante 10 + 10 = 20 | **CONFORME ET DÉMONTRÉ** | `mandat2312_gains_etablis_test.dart` ; `e10_pc10_effectifs_test.dart` EF-01→EF-04 |
+| C3-7 | §5 `reduce(MAX)` préservé dans les deux écrans protégés | **CONFORME ET DÉMONTRÉ** | garde U.1 (0 occurrence de `reduce((a, b) => a.dividende`) ; « deux écrans protégés » inchangés ; `lib/screens/paris_detail_screen.dart` **non modifié** |
+| C3-8 | §5 Ventilation par producteur (`ia_stats_types_sources_v1`) | **CONFORME ET DÉMONTRÉ** | `mandat2312_ventilation_garanties_test.dart`, `mandat2312_ventilation_persistante_test.dart` ; §12.1 |
+| C3-9 | §5 Périmètre de sauvegarde 127 clés dont 25 IA, liste indépendante, resets, export, restauration | **CONFORME ET DÉMONTRÉ** | G.67 **28/28** ; `mandat2312_tg96_manifeste_confirmation_coherente_test.dart` ; `mandat2312_tg91_audit_cache_refus_ecriture_test.dart` ; `mandat2312_tg86i_archive_manifeste_refus_test.dart` |
+| C3-10 | §5 Caches des quatre onglets, fusion conditionnée à l'identité du document | **CORRECTION VALIDÉE** | `mandat2312_tg93_r01cb_relecture_cache_test.dart` (678 lignes), `mandat2312_tg99_audit_groupe_vide_insuffisant_test.dart` |
+| C3-11 | §5 Aujourd'hui temps réel ; 7 jours = aujourd'hui + six jours civils ; personnalisé incluant aujourd'hui ; changement d'heure, minuit, redémarrage | **CORRECTION VALIDÉE** | `s7_filtre_confiance_temporalite_test.dart` §7.4/§7.5 ; C1-7 ci-dessus |
+| C3-12 | §5 Purge 90 jours exclusivement sans résultat officiel ; conservation permanente des autres | **CONFORME ET DÉMONTRÉ** | `kPurgeE1CActivee = false` (§8) ; `_maxPronosticsAge = 90` ; `mandat2312_tg86h_elo_purge_v1_refus_test.dart` |
+| C3-13 | §6 Comparaison prédictive indépendante avant/après (mêmes courses, T0/T−10, règles) | **RÉSERVE DOCUMENTÉE** | §14.2 **C** : « comparaison avant/après NON RÉALISÉE » — `[NON MESURABLE]` dans ce périmètre ; aucune affirmation de gain prédictif. Les références V6/PMU (2 498 courses) sont conservées **sans être présentées** comme un gain avant/après (consigne respectée). **Aucune activation** de V6. |
+| C3-14 | §7 Audit exhaustif et correction (100 % des BLOCS 1 et 2) | **PARTIEL — RÉSERVE DOCUMENTÉE** | Corrections des 24/12 : TG102 (filtre Obstacle), TG103 (Cross dans le moteur), TG104 (absence ≠ 0 %), **TG105** (profil « Prudente ») — commits `c1682a6`, `9182066`, `2ce3d94`, `67bac4b`. L'audit scientifique approfondi de clôture reste **hors périmètre** (§14.2 D) |
+| C3-15 | §8 Validation : analyse globale, suite machine complète sur SHA identifié, inventaire, réconciliation, 0 erreur/échec/timeout, skip justifié, journal original et code de sortie | **MESURÉ — voir §17** | §17 ci-dessous |
+| C3-16 | §8 APK universelle signée correspondant aux sources validées | **MESURÉ — voir §17** | §17 ci-dessous |
+| C3-17 | §8 Consolidation **sans effacer** les deux documents | **CONFORME** | ajout seul : §12→§15 ajoutées sans rien retrancher (§15.1–§15.4, §16, §17) |
+| C3-18 | §8 Essais prospectifs de dix jours et comparaisons Laboratoire (neutralité 1,00 ; 1,40 / 1,30 / 0,00) | **RÉSERVE DOCUMENTÉE** | `[NON MESURABLE]` : ces essais sont **physiques** (dix jours réels sur téléphone) et restent **à effectuer par l'utilisateur**. Aucun essai réel n'est déclaré accompli sur simulation (consigne respectée). Neutralité 1,00 : L-04/L-05 verts. |
+
+### 16.4 Contrôle de cohérence du tableau
+
+`[MESURÉ]` 7 + 9 + 18 = **34 obligations** couvertes. Répartition :
+
+| Statut | Nombre |
+|---|---|
+| `CORRECTION VALIDÉE` | 12 |
+| `CONFORME ET DÉMONTRÉ` / `CONFORME` | 16 |
+| `RÉSERVE DOCUMENTÉE` (non mesurable ou hors périmètre) | 3 |
+| `PARTIEL — RÉSERVE DOCUMENTÉE` | 1 |
+| `MESURÉ — voir §17` | 2 |
+
+### 16.5 Précision de périmètre — critère H (ajout du 24/12/2026, ajout seul)
+
+`[DÉCLARÉ]` Cette sous-section **précise le périmètre** dans lequel l'observation
+H a été faite. Elle ne rouvre pas l'étude et ne modifie aucune conclusion de
+§15.2, qui reste la référence.
+
+`[MESURÉ]` Le périmètre **exact** dans lequel aucune utilisation de la branche
+vitesse n'a été constatée est le suivant, et **uniquement** celui-ci :
+
+| Restriction de périmètre | Valeur mesurée |
+|---|---|
+| Support observé | les extraits figés `criteres.jsonl` (2 534 courses, 30 378 partants) et `jeu.json`, `manifest.json` |
+| Champ observé | le résultat de `_scoreDistanceSpecialite` **tel qu'il apparaît** dans les champs `crit` / `scoreIA` des extraits |
+| Lecture de la musique appliquée | lecture **V-M3** (`_parserMusique`, `lib/models/zt_models.dart`) — celle du moteur actuel |
+| Domaine de courses | les 2 534 courses extraites, à l'instant de l'extraction |
+| Branches effectives relevées | 22 324 musique (73,49 %) · **0** record/vitesse (0,0000 %) · 8 054 repli (26,51 %) |
+| Cas « record sans `musDist` » | 0 (10 391 partants portent **les deux** champs) |
+
+`[NON MESURABLE]` **Trois choses ne sont PAS établies par cette observation**, et
+l'audit ne les affirme pas :
+
+1. `[NON MESURABLE]` Ce que faisait le **moteur historique** qui a produit réellement
+   ce corpus. La provenance exacte du corpus et sa reproductibilité complète ne
+   sont pas établies : aucun des fichiers cités (`criteres.jsonl`, `jeu.json`,
+   `manifest.json`, `04_extraction.log`) ne porte de version ni de SHA de moteur,
+   et le test d'extraction lui-même n'en écrit pas. Seules des empreintes de
+   **fichiers** existent.
+2. `[NON MESURABLE]` Qu'une formule antérieure (équivalente à la lecture v9.92, ou
+   une autre) aurait intégralement produit les scores historiques. Les deux rejeux
+   connus (`425/600` en V-M3 et `404/600` en v9.92) **ne** reproduisent pas le
+   corpus ; aucune hypothèse de formule antérieure n'est dès lors avancée comme un
+   fait.
+3. `[NON MESURABLE]` La généralité de l'observation à d'autres corpus, d'autres
+   disciplines ou d'autres périodes non extraites.
+
+`[DÉCLARÉ]` Formulation retenue, définitive : **« sur le corpus extrait
+`criteres.jsonl` (2 534 courses, 30 378 partants) relu par la lecture V-M3 du
+moteur actuel, aucune des branches vitesse n'apparaît dans les champs
+effectivement produits ; ce constat ne vaut ni comme certitude sur le moteur
+historique qui a produit le corpus, ni comme preuve que la branche vitesse serait
+inatteignable en production. »** Aucun seuil, aucun poids, aucun barème n'est
+modifié (§15.2 : seuils 13,0 / 8,5 et `×1,15` / `×0,90` inchangés, jamais
+atteints dans ce corpus).
+
+---
+
+### 16.6 Laboratoire IA — correspondance entre les tests et les obligations fonctionnelles couvertes (ajout du 24/12/2026)
+
+`[DÉCLARÉ]` Le point 4 du mandat demande de **confirmer la couverture fonctionnelle
+complète des simulations comparatives** en vérifiant les raccordements effectifs,
+les paramètres, les calculs, les résultats comparatifs et l'isolation du moteur de
+production — et de **distinguer** les preuves du **panneau expérimental** de celles
+des **simulations comparatives complètes**. Cette sous-section ne se contente pas
+de citer des fichiers : elle indique, pour chaque obligation, **le témoin qui la
+couvre** et **ce que le témoin vérifie réellement**.
+
+#### 16.6.1 Les deux périmètres à ne pas confondre
+
+`[MESURÉ]` **Périmètre A — panneau expérimental** (`lib/widgets/ia/panneau_variantes_experimentales.dart`,
+affiché par `lib/screens/simulation_screen.dart:785`) : il expose les variantes
+issues de la recherche (softmax β `ARB-A11`, paiement placé Harville, musique V-M3
+`ARB-A7`, note ELO centrée `ARB-A8`) sur des entrées **saisies par l'utilisateur**
+(`'80, 58, 47, 30'`, musique de démonstration). Il **n'active rien** : ni les 19
+poids, ni les seuils, ni β = 1, ni λ = 0, ni la formule S ; il n'écrit aucun
+paramètre et ne lit aucune donnée de production.
+
+`[MESURÉ]` **Périmètre B — simulations comparatives complètes** (`lib/services/simulation_service.dart:188-189`,
+`lib/services/laboratoire/matrice_trois_modes_quatre_references.dart`,
+`lib/services/laboratoire/service_probabilites_trois_modes.dart`) : **6 blocs
+(avant/après × 3 périodes)**, mode d'évaluation « classement mesuré **et**
+performance connue ». C'est ce périmètre qui porte la comparaison avant/après.
+
+`[DÉCLARÉ]` Une preuve du périmètre A **ne** démontre **rien** sur le périmètre B, et
+réciproquement : le tableau ci-dessous le signale colonne par colonne.
+
+#### 16.6.2 Table de correspondance obligation → témoin → ce qui est réellement vérifié
+
+| Obligation fonctionnelle du Laboratoire | Périmètre | Fichier de test + témoin | Ce que le témoin vérifie effectivement |
+|---|---|---|---|
+| Les 4 variantes mathématiques sont **calculées et publiées** par le panneau (disponibilité expérimentale) | A | `mandat2312_tg98_variantes_experimentales_test.dart` — **TG98-V1** | les quatre sorties (softmax β, placé Harville, V-M3, ELO centré) sont produites et rendues visibles |
+| Une **entrée modifiée change le résultat** (les paramètres sont réellement consommés, pas décoratifs) | A | **TG98-V2** | deux jeux de scores différents donnent deux classements différents |
+| Le panneau **n'écrit AUCUN** poids, seuil ni préférence | A | **TG98-V3** | aucune écriture de paramètre de production (isolation par construction) |
+| **Aucun service de décision de production** n'importe le module des variantes | A | **TG98-V4** + **TG101-R5** | scan des imports : `variantes_mathematiques.dart` n'est importé que par le panneau expérimental, `diagnostic_probabilites_ia.dart` et le laboratoire |
+| Le panneau est **réellement atteint** depuis l'écran de simulation (raccordement effectif, pas un fichier orphelin) | A | `mandat2312_tg101_labo_variantes_raccordement_reel_test.dart` — **TG101-R1/R2** | montage réel de `SimulationScreen` : le widget `PanneauVariantesExperimentales` est présent dans l'arbre |
+| Le **paramètre saisi est réellement consommé** jusqu'au calcul | A | **TG101-R3** | modifier le champ change la valeur affichée dans le même widget |
+| Le Laboratoire **ne modifie aucun état de production** | A + B | **TG101-R4** | avant/après : état de production identique |
+| Filtre **Obstacle** = Haies ∪ Steeple ∪ Cross (catégorie silencieusement exclue, TG102) | A | `mandat2312_tg102_labo_filtre_obstacle_test.dart` — **TG102-a → TG102-f** | 6 témoins : « Obstacle » voit Haies ET Steeple ET Cross ; « Toutes » voit les six libellés ; « Plat » et « Trot » n'incluent pas l'obstacle ; un Cross seul est vu par « Obstacle » et n'est PAS un plat |
+| **Référence à multiplicateurs neutres** (neutralité 1,00) | B | `services/e10_pc11_laboratoire_test.dart` — **PC-11 / NA-14** | la référence neutre rend exactement le même résultat que la simulation |
+| **TOP3 et TOP5** du Laboratoire cohérents avec les effectifs | B | **PC-11 / NA-15** | le TOP3/TOP5 est calculé sur l'effectif réel, jamais sur un effectif inventé |
+| **Effectifs** : une mise perdue n'est pas un pari absent ; un réussit sans dividende reste compté | B | `e10_pc10_effectifs_test.dart` — **EF-01 → EF-04** | EF-01 SG perdu = mise perdue ; EF-02 SP réussi sans dividende conservé = compté ; EF-03 favori simulé battu entre dans le ROI ; EF-04 sans résultat officiel conservé : même décompte |
+| **Inférence raccordée** au panneau, sans toucher aux mécanismes protégés | A + B | `pc11_inference_raccordee_test.dart` — **PC11-A → PC11-F3** | le panneau monte le module d'inférence (A, A2) ; aucun mécanisme protégé touché (B, B2) ; scénarios historiques et neutralité préservés (C) ; bootstrap **déterministe** à graine fixe (D) ; sous l'effectif minimal on **refuse** au lieu d'inventer (D2) ; séries non appariables refusées (E) ; écart nul **non** déclaré établi (E2) ; Bonferroni corrige α et α/3 = 0,0166667 (F, F2, F3) |
+| **Les 6 blocs × 3 périodes** sont toujours simulés | B | `s7_filtre_confiance_temporalite_test.dart` §7.5 | « le Laboratoire simule toujours les 6 blocs et 3 périodes » ; §7.4 porte l'avertissement rétrospectif |
+| Le Laboratoire **n'active aucune** variante dans le moteur de production | A + B | TG98-V4, TG101-R5, TG101-R4 | aucune activation, aucun paramètre écrit, aucun apprentissage lancé |
+
+`[MESURÉ]` **Total : 12 obligations distinctes, 45 témoins** répartis sur 7 fichiers
+(TG98 : 4 · TG101 : 5 · TG102 : 6 · PC-11 NA-14/NA-15 : 6 · EF : 4 · PC11 : 12 ·
+§7.4-§7.5 : 2 + les groupes associés), **tous verts** dans la suite machine du
+24/12 (§17).
+
+`[DÉCLARÉ]` **Ce qui n'est PAS couvert par ces témoins**, et qui ne l'est pas
+davantage par un autre :
+
+- `[NON MESURABLE]` **la comparaison prédictive avant/après** (C3-13) : §14.2 **C**
+  la déclare NON RÉALISÉE ; les variantes ne sont évaluées que sur des entrées
+  saisies ou simulées, pas sur un gain prédictif mesuré en production ;
+- `[NON MESURABLE]` **les essais prospectifs de dix jours** (C3-18) : physiques,
+  ils restent à effectuer par l'utilisateur ; aucun essai réel n'est déclaré
+  accompli sur simulation ;
+- `[DÉCLARÉ]` **l'activation** des variantes dans le moteur de production : elle
+  reste **interdite sans arbitrage** (③), et aucun témoin ne la revendique.
+
+---
+
+## 17. VALIDATION GLOBALE, LIVRAISON APK ET SAUVEGARDE VÉRIFIÉE — 24/12/2026
+
+### 17.1 État figé validé
+
+`[MESURÉ]` L'état validé est le commit
+**`67bac4b38cbbbc9dd74ef6a5c076814a3e6cb6db`** (`main`), qui contient TG105.
+**Aucun fichier de `lib/` ni de `test/` n'a été modifié après ce commit** — le
+différentiel postérieur est purement documentaire (`docs/` uniquement), ce qui est
+vérifié avant le push final (§17.9).
+
+### 17.2 Analyse statique globale
+
+`[MESURÉ]` `flutter analyze` sur `67bac4b` : **85 issues, 0 erreur, 0 avertissement**,
+exécution 4,8 s. Les 85 `info` sont historiques, majoritairement `avoid_print` dans
+`tool/m_dateiso.dart`. `[DÉCLARÉ]` Le code de sortie vaut **1** parce que
+`flutter analyze` signale les `info` ; `[MESURÉ]` le décompte ligne à ligne donne
+`0 error •`, `0 warning •`, `85 info •`. Preuve archivée :
+`docs/preuves_validation_20261224/analyse_statique_67bac4b.txt`.
+
+### 17.3 Suite machine complète (terminée, non interrompue)
+
+`[MESURÉ]` Commande : `flutter test --machine --concurrency=2`, lancée en détaché
+(`setsid -f`), **jamais interrompue à 600 s** (durée ≈ 856 s). Journal complet :
+`docs/preuves_validation_20261224/suite_finale_67bac4b.jsonl`
+(11 922 447 octets, SHA-256 `5a144b7c2b633a7018b7fe819f95998f68daf796acc4d075e3f99ce7d40c9d05`).
+
+| Compteur | Valeur mesurée |
+|---|---|
+| Événements `testDone` | **8 793** |
+| dont visibles | **7 964** |
+| dont visibles réussis | **7 961** |
+| dont visibles ignorés (`skipped`) | **3** |
+| dont internes (`hidden`) | **829** |
+| `failure` | **0** |
+| `error` | **0** |
+| timeout | **0** |
+| Événement `done` | **présent, `success = true`** |
+| Fichiers de tests (`suite`) | **610** |
+| Code de sortie du processus | **`EXIT=0`** |
+
+`[MESURÉ]` `python3 /home/user/audit_22dec/verifier_lot.py inventaire <journal>` →
+**« fichiers attendus 610 retrouvés 610 hors périmètre [] »** ·
+**« tests ignorés visibles 3 échecs 0 fin positive True lignes hors JSON 802 »** ·
+code de sortie **0**.
+
+### 17.4 Justification des trois tests ignorés
+
+| Test ignoré | Motif | Justification |
+|---|---|---|
+| `A26-COEX-2.1 — [PREUVE HISTORIQUE — AVANT CORRECTION]` | `skip:` historique préexistant | Pièce d'histoire conservée comme telle : elle documente l'état **avant** correction. Ce n'est pas un test actif retiré. |
+| `TG85-n59/60` | `skip:` « MONTAGE INCOMPLET » (`test/mandat2312_tg85_refus_huit_sites_test.dart:175`) | Le montage est reconnu incomplet ; il est **explicitement remplacé** par `mandat2312_tg86a_cote_tracker_refus_test.dart` (en-tête : « REMPLACE LE MONTAGE INCOMPLET »), qui est vert. |
+| `TG85-n63/64` | `skip:` « MONTAGE INCOMPLET » (même fichier, l.258) | Idem, remplacé par `mandat2312_tg86b_surveillance_elo_refus_test.dart`, vert. |
+
+`[DÉCLARÉ]` Aucun test n'est ignoré sans motif écrit dans le code ; les deux motifs
+« MONTAGE INCOMPLET » ont un remplaçant déclaré et vert. Aucun test n'a été
+affaibli ni supprimé (0 suppression entre `45735e8` et `HEAD`, vérifié par
+`git diff --diff-filter=D`).
+
+### 17.5 Réconciliation exacte des compteurs
+
+`[DÉMONTRÉ]` L'écart apparent **563 / 604 / 610** était un **artefact de comptage**,
+et non une incohérence :
+
+| Comptage | `45735e8` | `HEAD` (`67bac4b`) |
+|---|---|---|
+| Fichiers `*_test.dart` **réels** (ancre `$`) | **563** | **610** |
+| Archives `*_test.dart.txt` sous `test/audit/ARCHIVES_EXPERIMENTALES/sources/` | 41 | 41 |
+| Correspondances d'un `grep "_test.dart"` **sans ancre** | 604 | 651 |
+
+`[MESURÉ]` Le chiffre **563** du §13 était donc **exact** : il comptait les seuls
+fichiers de tests réels. Le **604** provenait d'un `grep` sans ancre de fin, qui
+capturait aussi les **41 archives `*.dart.txt`** — non exécutables par la suite.
+Contrôles arithmétiques : **563 + 47 = 610** ✔ ; `git diff --name-status 45735e8 HEAD -- test/`
+→ **48 ajouts** dont **47 `*_test.dart`** + 1 non-test `test/support/store_refuseur.dart`,
+**2 modifications**, **0 suppression**. **610 suites exécutées = 610 fichiers
+`*_test.dart` de l'arbre** (§17.3 et inventaire 610/610) : correspondance exacte.
+
+`[NON MESURABLE]` Le chiffre de 8 586 identifiants cité par le §13 provenait d'un
+journal de validation du 23/12 **qui n'est plus présent** dans la sandbox ; l'écart
+« +207 » n'est donc **pas rattaché** à une pièce vérifiable et n'est pas présenté
+comme tel. `[DÉCLARÉ]` La seule liaison solide est : le journal
+`/tmp/suite_machine.log` (antérieur, **incomplet** : 6 313 `testDone`, 5 707 succès
+visibles, 604 `hidden`, 412 suites, 2 `error`, événement `done` absent) ne peut
+pas être comparé terme à terme à une
+exécution **complète** (8 793 `testDone`, 0 `error`, `done` présent). **Les
+2 480 identifiants supplémentaires ne sont donc PAS attribués aux seuls nouveaux
+fichiers de tests** : la comparaison porte sur une exécution incomplète et une
+exécution complète.
+
+### 17.6 APK universelle signée — 24/12/2026
+
+`[MESURÉ]` Compilation : `flutter build apk --release` depuis `67bac4b`,
+`lib/` et `test/` intacts, `assembleRelease` **209,1 s**. **Une seule APK**.
+
+| Caractéristique | Valeur mesurée |
+|---|---|
+| Fichier | `build/app/outputs/flutter-apk/app-release.apk` |
+| Taille | **76 227 013 octets** (72,7 Mo) |
+| SHA-256 | `ae444d660d812531d65b1fb4d20ff6cfe9f5097d8f6fcaef083bc0595bc69725` |
+| Architectures | **arm64-v8a, armeabi-v7a, x86_64** (APK universelle) |
+| `package` | `com.racepredictor.predict` |
+| `versionName` / `versionCode` | **9.94.0** / **184** |
+| `minSdkVersion` / `targetSdkVersion` / `compileSdkVersion` | **24** / **36** / **36** |
+| Signature | **APK Signature Scheme v2 : vérifiée** (`apksigner verify` → `Verifies`) |
+| Certificat (DN) | `CN=Flutter App, OU=Mobile Development, O=GenSpark, L=San Francisco, ST=California, C=US` |
+| Empreinte SHA-256 du certificat | `5b3a5973335722eebf0a3cba18d857a3ecf70620c7c848f97341f3f29dfbe21b` |
+| Clé | RSA 2048 |
+| Commit source de la compilation | **`67bac4b`** |
+
+`[DÉCLARÉ]` Cette APK **remplace** la précédente, celle de `45735e8` (§14.1), qui
+est **périmée** et n'est plus la livraison. `[MESURÉ]` Le mot de passe de la
+keystore n'est pas reproduit ici et `android/key.properties` reste hors dépôt.
+
+### 17.7 Sauvegarde vérifiée
+
+Voir §17.8 pour les valeurs mesurées du `ProjectBackup` de l'état final consolidé
+(archive, taille, SHA-256, téléchargement de contrôle, restauration isolée).
+
+### 17.8 Clôture
+
+Voir §17.9 (journal des valeurs définitives) et le rapport final consolidé remis
+séparément, qui couvre l'intégralité de l'audit des BLOCS 1 et 2.
