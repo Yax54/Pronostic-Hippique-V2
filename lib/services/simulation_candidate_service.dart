@@ -10,6 +10,27 @@ class SimulationCandidateService {
   static const String _key = 'simulation_candidates_v1';
   static const int _maxCandidates = 50;
 
+  /// ★ AUDIT 24/12 — CORRECTION n°54/n°55/n°56 : DIAGNOSTIC DE PERSISTANCE.
+  ///
+  ///   Les trois écritures de ce service (`saveCandidate`, `deleteCandidate`,
+  ///   `clearCandidates`) jetaient le booléen rendu par le magasin. Un refus
+  ///   (`false`, SANS exception) laissait donc l'interface annoncer
+  ///   « ✅ Piste enregistrée » alors que rien n'était persisté, ou faire
+  ///   réapparaître une piste supprimée. Les trois méthodes rendent désormais
+  ///   un `bool` fiable et le refus est compté + mémorisé ici.
+  int _nbRefuseesStockage = 0;
+  int get nbRefuseesStockage => _nbRefuseesStockage;
+
+  Object? _derniereErreurEcriture;
+  Object? get derniereErreurEcriture => _derniereErreurEcriture;
+
+  bool _signalerRefus(String operation) {
+    _nbRefuseesStockage++;
+    _derniereErreurEcriture =
+        StateError('écriture refusée par le magasin ($operation) sur « $_key »');
+    return false;
+  }
+
   // ── Lecture ───────────────────────────────────────────────────────────────
 
   Future<List<SimulationCandidate>> listCandidates() async {
@@ -31,7 +52,8 @@ class SimulationCandidateService {
 
   // ── Sauvegarde ────────────────────────────────────────────────────────────
 
-  Future<void> saveCandidate(SimulationCandidate candidate) async {
+  /// Rend `true` si le magasin a CONFIRMÉ l'écriture (★ n°54).
+  Future<bool> saveCandidate(SimulationCandidate candidate) async {
     final prefs = await SharedPreferences.getInstance();
     final existing = await listCandidates();
 
@@ -41,27 +63,35 @@ class SimulationCandidateService {
 
     // Limiter à _maxCandidates
     final trimmed = filtered.take(_maxCandidates).toList();
-    await prefs.setStringList(
+    final bool ok = await prefs.setStringList(
       _key,
       trimmed.map((c) => jsonEncode(c.toJson())).toList(),
     );
+    if (!ok) return _signalerRefus('saveCandidate');
+    return true;
   }
 
   // ── Suppression ───────────────────────────────────────────────────────────
 
-  Future<void> deleteCandidate(String id) async {
+  /// Rend `true` si le magasin a CONFIRMÉ l'écriture (★ n°55).
+  Future<bool> deleteCandidate(String id) async {
     final prefs = await SharedPreferences.getInstance();
     final existing = await listCandidates();
     final filtered = existing.where((c) => c.id != id).toList();
-    await prefs.setStringList(
+    final bool ok = await prefs.setStringList(
       _key,
       filtered.map((c) => jsonEncode(c.toJson())).toList(),
     );
+    if (!ok) return _signalerRefus('deleteCandidate');
+    return true;
   }
 
-  Future<void> clearCandidates() async {
+  /// Rend `true` si le magasin a CONFIRMÉ le retrait (★ n°56).
+  Future<bool> clearCandidates() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_key);
+    final bool ok = await prefs.remove(_key);
+    if (!ok) return _signalerRefus('clearCandidates');
+    return true;
   }
 
   // ── Rechargement (rejouer) ────────────────────────────────────────────────

@@ -1,0 +1,93 @@
+================================================================================
+AUDIT EXHAUSTIF DES REFUS D'ÉCRITURE ET DE PERSISTANCE — TG84
+Date : 24/12 2026 — chantier technique TG84 (n°54 / n°55 / n°56)
+Aucun nouveau découpage G1-G9 / chantier / lot / sous-lot créé.
+================================================================================
+
+1. SITES CORRIGÉS
+-----------------
+n°54  lib/services/simulation_candidate_service.dart :: saveCandidate
+n°55  lib/services/simulation_candidate_service.dart :: deleteCandidate
+n°56  lib/services/simulation_candidate_service.dart :: clearCandidates
+
+DÉFAUT (classification du 24/12) : DÉFAUT CONFIRMÉ — les trois écritures de la
+clé `simulation_candidates_v1` jetaient le booléen rendu par le magasin.
+Un refus (`false`, SANS exception) laissait donc :
+  - l'écran annoncer « ✅ Piste enregistrée — aucun poids IA modifié » alors
+    que RIEN n'était persisté (fausse réussite) ;
+  - la suppression retirer la ligne de l'écran pendant que la piste restait
+    sur le disque (réapparition silencieuse au rechargement) ;
+  - « Tout effacer » annoncer l'effacement sans que les pistes disparaissent.
+
+2. CORRECTIF (réutilisation des mécanismes existants, aucun mécanisme nouveau)
+---------------------------------------------------------------------------
+a) lib/services/simulation_candidate_service.dart
+   + int  _nbRefuseesStockage / int get nbRefuseesStockage
+   + Object? _derniereErreurEcriture / get derniereErreurEcriture
+   + bool _signalerRefus(String operation)
+   + Future<bool> saveCandidate(...)   -> true seulement si le magasin confirme
+   + Future<bool> deleteCandidate(...) -> idem
+   + Future<bool> clearCandidates()    -> idem (`remove`)
+
+b) lib/screens/simulation_screen.dart — les TROIS appelants consomment le bool :
+   - enregistrement (n°54, ~L527) : `final bool pisteEnregistree = ...`
+     SnackBar verte « ✅ Piste enregistrée » OU rouge
+     « ⚠️ La piste n'a PAS pu être enregistrée (stockage indisponible)… »
+   - `_MesPistesScreenState._supprimer(id)` (n°55) : `final bool supprimee`,
+     rechargement puis, si refus, SnackBar rouge
+     « ⚠️ La piste n'a PAS pu être supprimée (stockage indisponible). Elle est
+     toujours présente. » — la ligne n'est plus effacée à la légère.
+   - « Tout effacer » (n°56) : `final bool effacees`, rechargement puis, si
+     refus, SnackBar rouge « ⚠️ Les pistes n'ont PAS pu être effacées… ».
+   Le `ScaffoldMessenger` est capturé AVANT le `await` (supprime l'info
+   `use_build_context_synchronously`).
+
+3. AUCUN MÉCANISME FINANCIER TOUCHÉ
+------------------------------------
+Seule la liste des pistes de laboratoire (clé `simulation_candidates_v1`,
+50 entrées max) est concernée. Aucun poids IA (IaMemoryService) n'est écrit :
+le service reste en lecture seule vis-à-vis du moteur.
+
+4. TÉMOIN — test/mandat2312_tg84_simulation_candidats_refus_test.dart
+---------------------------------------------------------------------
+`TestWidgetsFlutterBinding.ensureInitialized()` présent. Harnais partagé
+`test/support/store_refuseur.dart` (refus = false sans exception) +
+`simulerRedemarrage()` (SharedPreferences.resetStatic) pour lire le VRAI disque.
+
+RÉSULTATS [MESURÉ] — 3/3 PASS :
+  [TG84-a] ok=false | surDisque=false | nbRefus=1 |
+           erreur=Bad state: écriture refusée par le magasin (saveCandidate)
+           sur « simulation_candidates_v1 »
+  [TG84-b] ok=false | restantesSurDisque=2 | nbRefus=1
+  [TG84-c] ok=false | restantesApresRedemarrage=1 | nbRefus=1
+
+  -> Aucune fausse réussite : `ok` est `false` et la donnée n'est pas sur le
+     disque ; une suppression refusée ne perd pas la piste ; un effacement
+     refusé conserve les pistes après redémarrage.
+
+5. ANALYSE
+----------
+flutter analyze lib/ test/mandat2312_tg84_simulation_candidats_refus_test.dart
+  -> No issues found!
+
+6. SERVICE DE PREVIEW [MESURÉ]
+------------------------------
+port 5060, PID 131052, HTTP 200 — vivant, aucun redémarrage effectué.
+
+7. RESTE À FAIRE (inchangé, ordre du registre)
+---------------------------------------------
+  n°66  fiche_cheval_screen.dart L74   (chevaux_suivis_v1, promesse fausse)
+  n°59/60 cote_tracker_service L326/L641 (cote_tracker_mouvements_v1,
+                                        cote_mouvements_live_v1)
+  n°61  elo_service.dart L2630         (remove _prefsKeyOld)
+  n°53  ia_archive_service.dart L1534  (kIaArchiveManifestKey)
+  n°76  alert_settings_widgets.dart L1196 (alerte_sommeil_v1)
+  n°77  profile_progression_tab.dart L80  (bankroll_capital_v1)
+  n°70  detection_gains_tardifs.dart L336 (BackoffTardifStore.ecrireTout)
+  10 risques à contre-épreuve (ia_personality L389, quasi_gros_paris
+  L421/440/494/545, ia_archive L874, surveillance_elo L242/481,
+  declenchement_recalibration L663, ia_audit_cache L185)
+  Puis : inventaire final, analyze global, suite complète, APK universel
+  signé, doc consolidée, backup vérifié, UN SEUL push origin/main,
+  rapport final unique.
+================================================================================

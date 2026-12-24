@@ -173,6 +173,23 @@ class _SimulationScreenState extends State<SimulationScreen> {
   }
 
   // ── Persistance état Labo ─────────────────────────────────────────────────
+  /// ★ AUDIT 24/12 — CORRECTION n°68 : LE BOOLÉEN EST CONSULTÉ ET LE REFUS
+  ///   EST SIGNALÉ (plus de `catch (_) {}` muet).
+  ///
+  ///   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+  ///   Cet état (discipline, multiplicateurs, critères actifs) est relu au
+  ///   démarrage par `_restaurerEtat()` et PRÉ-REMPLIT le laboratoire. Le
+  ///   `setString` jetait son booléen et le `catch (_) {}` avalait tout : un
+  ///   refus du magasin laissait l'utilisateur redémarrer sur des coefficients
+  ///   DIFFÉRENTS de ceux qu'il avait laissés, sans aucune trace.
+  ///
+  ///   ── LE CORRECTIF ─────────────────────────────────────────────────────
+  ///   Le booléen est collecté ; un refus est mémorisé dans
+  ///   `derniereErreurEtatLabo` et signalé une fois à l'écran (SnackBar) —
+  ///   aucune donnée métier n'est en jeu, donc AUCUNE suspension : le labo
+  ///   reste pleinement utilisable avec ses valeurs en mémoire (ARB-40).
+  String? _derniereErreurEtatLabo;
+
   Future<void> _sauvegarderEtat() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -181,8 +198,31 @@ class _SimulationScreenState extends State<SimulationScreen> {
         'mults': _mults,
         'actifs': _critersActifs.toList(),
       };
-      await prefs.setString(_kEtatLabo, json.encode(etat));
-    } catch (_) {}
+      final bool ok = await prefs.setString(_kEtatLabo, json.encode(etat));
+      if (!ok) {
+        _derniereErreurEtatLabo =
+            'état du laboratoire NON mémorisé ($_kEtatLabo) — il repartira de '
+            'l\'état précédent au prochain démarrage';
+        debugPrint('[Labo] ⚠️ $_derniereErreurEtatLabo');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                  '⚠️ L\'état du laboratoire n\'a pas pu être enregistré '
+                  '(stockage indisponible) : il ne sera pas retrouvé au '
+                  'prochain démarrage.'),
+              backgroundColor: Color(0xFFB71C1C),
+              duration: Duration(seconds: 3),
+            ),
+          );
+        }
+        return;
+      }
+      _derniereErreurEtatLabo = null;
+    } catch (e) {
+      _derniereErreurEtatLabo = 'état du laboratoire : $e';
+      debugPrint('[Labo] ⚠️ $_derniereErreurEtatLabo');
+    }
   }
 
   Future<void> _restaurerEtat() async {
@@ -482,14 +522,22 @@ class _SimulationScreenState extends State<SimulationScreen> {
       verdict:        _resultat!.verdict,
     );
 
-    await _cSvc.saveCandidate(candidate);
+    // ★ AUDIT 24/12 — CORRECTION n°54 : la confirmation n'est annoncée QUE si
+    //   le magasin a réellement écrit (faux succès « Piste enregistrée » sinon).
+    final bool pisteEnregistree = await _cSvc.saveCandidate(candidate);
     await _chargerCandidats();
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('✅ Piste enregistrée — aucun poids IA modifié'),
-          backgroundColor: Color(0xFF2E7D32),
+        SnackBar(
+          content: Text(pisteEnregistree
+              ? '✅ Piste enregistrée — aucun poids IA modifié'
+              : '⚠️ La piste n\'a PAS pu être enregistrée (stockage '
+                  'indisponible). Elle n\'apparaîtra pas dans « Mes pistes ».'),
+          backgroundColor: pisteEnregistree
+              ? const Color(0xFF2E7D32)
+              : const Color(0xFFB71C1C),
+          duration: Duration(seconds: pisteEnregistree ? 4 : 5),
         ),
       );
     }
@@ -1680,8 +1728,19 @@ class _MesPistesScreenState extends State<_MesPistesScreen> {
   }
 
   Future<void> _supprimer(String id) async {
-    await _svc.deleteCandidate(id);
+    final bool supprimee = await _svc.deleteCandidate(id);
     await _charger();
+    if (!mounted) return;
+    if (!supprimee) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('⚠️ La piste n\'a PAS pu être supprimée (stockage '
+              'indisponible). Elle est toujours présente.'),
+          backgroundColor: Color(0xFFB71C1C),
+          duration: Duration(seconds: 5),
+        ),
+      );
+    }
   }
 
   Future<void> _rejouer(SimulationCandidate p) async {
@@ -1710,6 +1769,7 @@ class _MesPistesScreenState extends State<_MesPistesScreen> {
               icon: const Icon(Icons.delete_sweep_outlined, color: Colors.white38),
               tooltip: 'Tout effacer',
               onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
                 final ok = await showDialog<bool>(
                   context: context,
                   builder: (ctx) => AlertDialog(
@@ -1733,8 +1793,20 @@ class _MesPistesScreenState extends State<_MesPistesScreen> {
                   ),
                 );
                 if (ok == true) {
-                  await _svc.clearCandidates();
+                  final bool effacees = await _svc.clearCandidates();
                   await _charger();
+                  if (!mounted) return;
+                  if (!effacees) {
+                    messenger.showSnackBar(
+                      const SnackBar(
+                        content: Text('⚠️ Les pistes n\'ont PAS pu être '
+                            'effacées (stockage indisponible). Elles sont '
+                            'toujours présentes.'),
+                        backgroundColor: Color(0xFFB71C1C),
+                        duration: Duration(seconds: 5),
+                      ),
+                    );
+                  }
                 }
               },
             ),

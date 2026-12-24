@@ -4,6 +4,7 @@
 //           Hippodrome multi, Discipline multi) + persistance prefs
 // ═══════════════════════════════════════════════════════════════════
 import '../widgets/type_pari_badge.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../widgets/favori_button.dart';
@@ -120,12 +121,47 @@ class _ConseilsScreenState extends State<ConseilsScreen> {
   }
 
   /// ★ v10.29 : lit le flag inject et applique les filtres si présents
+  /// ★ AUDIT 24/12 — CORRECTION n°10 : LE BOOLÉEN DE CONSOMMATION DU FLAG EST
+  ///   CONSULTÉ.
+  ///
+  ///   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+  ///   `await prefs.setBool('conseils_inject_pending', false)` jetait son
+  ///   booléen. Si le magasin REFUSAIT cette écriture (false, sans exception),
+  ///   le flag restait à `true` sur le disque : à CHAQUE retour sur l'onglet
+  ///   Conseils (`_onNavChanged`), les filtres étaient ré-appliqués, écrasant
+  ///   les réglages que l'utilisateur venait de faire à la main. Le flag est
+  ///   l'unique mécanisme « à consommer une fois » : il doit donc être
+  ///   réellement consommé.
+  ///
+  ///   ── LE CORRECTIF ─────────────────────────────────────────────────────
+  ///   Le booléen est collecté. En cas de refus : un signalement est affiché
+  ///   (l'injection se répétera, l'utilisateur le sait) — mais les filtres
+  ///   sont tout de même appliqués une fois, aucune donnée n'est perdue.
+  ///   Aucun mécanisme nouveau : le flag reste le seul canal.
   Future<void> _rechargerSiInjectPending() async {
     final prefs = await SharedPreferences.getInstance();
     final inject = prefs.getBool('conseils_inject_pending') ?? false;
     if (!inject) return;
     // Consommer le flag immédiatement
-    await prefs.setBool('conseils_inject_pending', false);
+    final bool flagConsomme = await prefs.setBool('conseils_inject_pending', false);
+    if (!flagConsomme) {
+      if (kDebugMode) {
+        debugPrint('[Conseils] ⚠️ flag d\'inject NON consommé (refus du '
+            'stockage) : les filtres seront ré-appliqués au prochain focus');
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+                '⚠️ Filtres transférés, mais le marqueur de transfert n\'a pas '
+                'pu être consommé (stockage indisponible) : ils pourront être '
+                'ré-appliqués au prochain retour sur cet onglet.'),
+            backgroundColor: Color(0xFFB71C1C),
+            duration: Duration(seconds: 4),
+          ),
+        );
+      }
+    }
     final types = prefs.getStringList(_kTypesParis)  ?? [];
     final hipps = prefs.getStringList(_kHippodromes) ?? [];
     final discs = prefs.getStringList(_kDisciplines) ?? [];

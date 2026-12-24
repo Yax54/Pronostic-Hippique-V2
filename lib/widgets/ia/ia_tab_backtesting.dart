@@ -108,22 +108,62 @@ class _IaTabBacktestingState extends State<IaTabBacktesting> {
     });
   }
 
+  /// ★ AUDIT 24/12 — CORRECTION n°1 à n°6 : LES SIX BOOLÉENS SONT CONSULTÉS.
+  ///
+  ///   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+  ///   Ces six clés ne sont PAS décoratives : `_chargerPrefs()` les relit et
+  ///   elles alimentent DIRECTEMENT le calcul du backtest —
+  ///   `BacktestingService.instance.lancer(mise:, typePari:, nbJours:,
+  ///   confianceMin:, discipline:, hippodrome:)`. Leur écriture jetait son
+  ///   booléen : un refus du magasin (false, sans exception) laissait
+  ///   l'utilisateur avec, à l'écran, des paramètres qui n'étaient pas ceux
+  ///   qu'il retrouverait au redémarrage — les simulations suivantes portaient
+  ///   alors sur d'AUTRES paramètres, sans le moindre signal (n°1-6).
+  ///
+  ///   ── LE CORRECTIF ─────────────────────────────────────────────────────
+  ///   Aucune clé, aucune valeur, aucun ordre modifié : les six écritures sont
+  ///   tentées (ARB-40 : jamais de suspension arbitraire d'une fonction de
+  ///   labo non critique), leur booléen est collecté, et un refus est SIGNALÉ
+  ///   une fois (compteur + `derniereErreurPrefsLabo`). Le labo continue de
+  ///   fonctionner avec ses valeurs en mémoire.
+  int _nbRefusPrefsLabo = 0;
+  int get nbRefusPrefsLabo => _nbRefusPrefsLabo;
+  String? _derniereErreurPrefsLabo;
+  String? get derniereErreurPrefsLabo => _derniereErreurPrefsLabo;
+
   Future<void> _sauvegarderPrefs() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble('bt_mise', _btMise);
-    await prefs.setInt('bt_jours', _btJours);
-    await prefs.setString('bt_type', _btType);
-    await prefs.setDouble('bt_confiance_min', _btConfianceMin);
-    if (_btDiscipline != null) {
-      await prefs.setString('bt_discipline', _btDiscipline!);
-    } else {
-      await prefs.remove('bt_discipline');
+    final bool okMise = await prefs.setDouble('bt_mise', _btMise);
+    final bool okJours = await prefs.setInt('bt_jours', _btJours);
+    final bool okType = await prefs.setString('bt_type', _btType);
+    final bool okConf =
+        await prefs.setDouble('bt_confiance_min', _btConfianceMin);
+    final bool okDisc = _btDiscipline != null
+        ? await prefs.setString('bt_discipline', _btDiscipline!)
+        : await prefs.remove('bt_discipline');
+    final bool okHippo = _btHippodrome != null
+        ? await prefs.setString('bt_hippodrome', _btHippodrome!)
+        : await prefs.remove('bt_hippodrome');
+
+    final List<String> refusees = <String>[
+      if (!okMise) 'bt_mise',
+      if (!okJours) 'bt_jours',
+      if (!okType) 'bt_type',
+      if (!okConf) 'bt_confiance_min',
+      if (!okDisc) 'bt_discipline',
+      if (!okHippo) 'bt_hippodrome',
+    ];
+    if (refusees.isEmpty) {
+      _derniereErreurPrefsLabo = null;
+      return;
     }
-    if (_btHippodrome != null) {
-      await prefs.setString('bt_hippodrome', _btHippodrome!);
-    } else {
-      await prefs.remove('bt_hippodrome');
-    }
+    // ★ Le refus n'est jamais avalé : il est compté, mémorisé et journalisé.
+    //   Aucune suspension : le labo reste utilisable avec ses valeurs en RAM.
+    _nbRefusPrefsLabo++;
+    _derniereErreurPrefsLabo =
+        'paramètre(s) de backtest NON mémorisé(s) : ${refusees.join(', ')} '
+        '— au redémarrage le labo repartira des valeurs précédentes';
+    if (kDebugMode) debugPrint('[Backtest] ⚠️ $_derniereErreurPrefsLabo');
   }
 
   // ★ v10.20 — FIX FREEZE : _btEnCours TOUJOURS remis à false dans tous les chemins
@@ -1986,24 +2026,63 @@ class _IaTabBacktestingState extends State<IaTabBacktesting> {
                 if (confirme != true) return;
                 if (!mounted) return;
 
-                // Injecter les filtres dans SharedPreferences
-                // ConseilsScreen les lira automatiquement à son prochain focus
+                // ★ AUDIT 24/12 — CORRECTION n°7 à n°12 : LES CINQ BOOLÉENS
+                //   DE LA TRANSMISSION SONT CONSULTÉS AVANT D'ANNONCER QUOI
+                //   QUE CE SOIT.
+                //
+                //   ── LE DÉFAUT MESURÉ ────────────────────────────────────────
+                //   La transmission labo IA → écran Conseils passe ENTIÈREMENT
+                //   par ces cinq clés. Les cinq `setXxx` jetaient leur booléen
+                //   et le dialogue « Filtres appliqués » s'affichait
+                //   inconditionnellement. Un refus du magasin (false, sans
+                //   exception) affichait donc « N critères transférés » alors
+                //   que RIEN n'était transféré ; et si `conseils_inject_pending`
+                //   était refusé, les filtres n'étaient JAMAIS relus par
+                //   l'écran Conseils — sans le moindre signal.
+                //
+                //   ── LE CORRECTIF ─────────────────────────────────────────────
+                //   Les cinq écritures restent inchangées (mêmes clés, mêmes
+                //   valeurs, même ordre), leur booléen est collecté, et
+                //   l'annonce n'a lieu QUE si les cinq ont été confirmées.
+                //   Sur refus : message d'échec explicite, aucune promesse de
+                //   transfert. Le flag d'inject est écrit EN DERNIER : il
+                //   n'est posé que si les filtres sont déjà en place.
                 final prefs = await SharedPreferences.getInstance();
                 // Types de paris : convertir depuis le type backtesting
                 final List<String> types =
                     _btType != 'Conseil IA' ? [_btType] : [];
-                await prefs.setStringList(
+                final bool okTypes = await prefs.setStringList(
                     'conseils_filtres_types_paris', types);
-                await prefs.setStringList('conseils_filtres_hippodromes',
+                final bool okHippo = await prefs.setStringList(
+                    'conseils_filtres_hippodromes',
                     _btHippodrome != null ? [_btHippodrome!] : []);
-                await prefs.setStringList('conseils_filtres_disciplines',
+                final bool okDisc = await prefs.setStringList(
+                    'conseils_filtres_disciplines',
                     _btDiscipline != null ? [_btDiscipline!] : []);
-                await prefs.setInt(
+                final bool okConf = await prefs.setInt(
                     'conseils_filtres_confiance_min', _btConfianceMin.round());
                 // Flag pour signaler qu'un inject est en attente
-                await prefs.setBool('conseils_inject_pending', true);
+                final bool okFlag =
+                    await prefs.setBool('conseils_inject_pending', true);
 
                 if (!mounted) return;
+
+                final bool transfertOk =
+                    okTypes && okHippo && okDisc && okConf && okFlag;
+                if (!transfertOk) {
+                  // ★ Aucun « Filtres appliqués » sur un refus : la
+                  //   transmission n'a pas eu lieu, l'utilisateur le sait.
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                          '⚠️ Les filtres n\'ont PAS pu être transmis à Conseils IA '
+                          '(stockage indisponible). Aucun filtre n\'a été appliqué.'),
+                      backgroundColor: Color(0xFFB71C1C),
+                      duration: Duration(seconds: 4),
+                    ),
+                  );
+                  return;
+                }
 
                 final nbFiltres = [
                   if (types.isNotEmpty) types.length,
