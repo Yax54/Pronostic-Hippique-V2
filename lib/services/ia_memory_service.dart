@@ -7551,13 +7551,39 @@ class IaMemoryService extends ChangeNotifier {
       }
 
       // ★ Fix v9.6 : fusionner pronostics IA du jour + paris manuels
+      // ★★ MANDAT 24/12 — CONSTAT A07 : RÉUSSITE SPORTIVE ≠ RÉUSSITE DU PARI.
+      //
+      //   DÉFAUT MESURÉ (témoin `mandat2312_a07_isCorrect_sportif_ou_pari_test`,
+      //   sur ce chemin exact) : `isCorrect` valait
+      //        p.rangFavoriIaDansArrivee != null && p.rangFavoriIaDansArrivee! <= 3
+      //   soit « le favori IA est dans le TOP 3 réel » — un indicateur
+      //   SPORTIF, indépendant du TYPE de pari conseillé. Un Simple Gagnant
+      //   dont le cheval finit 2ᵉ était ainsi publié GAGNÉ (nbGagnes=1,
+      //   taux 100 %) alors qu'il est PERDANT au sens des règles PMU.
+      //
+      //   CE QUI CHANGE, ET RIEN DE PLUS : la QUALIFICATION de la réussite
+      //   pour les STATISTIQUES PAR TYPE DE PARI. `_estBonConseilParType()`
+      //   —  mécanisme existant et validé (ARB-57), qui applique les règles
+      //   officielles de chaque type (Simple Gagnant = 1ᵉʳ, Couplé Gagnant =
+      //   top 2, Couplé Placé = top 3, Tiercé = 2 des 3, Quarté+ = 3 des 4,
+      //   Quinté+ = 4 des 5, et le verdict de place réglementaire pour les
+      //   paris placés) — remplace cette expression.
+      //
+      //   NE SONT PAS MODIFIÉS : `rangFavoriIaDansArrivee`,
+      //   `nbTop3DansArriveeReelle`, `nbTop5DansArriveeReelle`,
+      //   `scorePerformance`, l'apprentissage TOP 3, le gradient, les poids,
+      //   les seuils, l'ELO, les formules, le classement des chevaux — donc
+      //   AUCUN indicateur SPORTIF n'est touché, et l'apprentissage ne reçoit
+      //   aucun de ces champs (`_statsTypes` n'est lu par aucun mécanisme
+      //   d'apprentissage : 15 occurrences, toutes internes, 2 lecteurs
+      //   d'affichage). Aucun historique n'est recalculé : la correction ne
+      //   vaut que pour les contributions produites à partir de maintenant.
       final statsIa = pronosticsJour
           .where((p) => p.resultatsReels && p.typePariConseille != null &&
                         p.typePariConseille!.isNotEmpty)
           .map((p) => <String, dynamic>{
             'typePari':  p.typePariConseille,
-            'isCorrect': p.rangFavoriIaDansArrivee != null &&
-                         p.rangFavoriIaDansArrivee! <= 3,
+            'isCorrect': _estBonConseilParType(p, p.typePariConseille!),
             'gainNet':   0.0,
           }).toList();
       final statsManuel = predictionsUtilisateur ?? [];
