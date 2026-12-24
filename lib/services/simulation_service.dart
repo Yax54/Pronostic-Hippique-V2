@@ -478,6 +478,17 @@ class SimulationService {
   }
 
   // ── Filtre discipline ─────────────────────────────────────────────────────
+  //
+  //  ★ AUDIT 24/12 — BLOC 2, famille « catégorie silencieusement exclue ».
+  //
+  //    Le filtre « Obstacle » ne reconnaissait ni « Steeple Chase » ni « Cross »,
+  //    alors que `ZoneTurfService._pmuDisciplineToZt` (l.3227) les produit
+  //    tels quels et que `IaPronostic.discipline` conserve `course.type` sans
+  //    retouche. Deux des trois disciplines d'obstacle étaient donc ÉCARTÉES
+  //    du Laboratoire dès que le filtre « Obstacle » était choisi — mesuré.
+  //    La classification métier est : Obstacle = Haies ∪ Steeple-chase ∪ Cross.
+  //
+  //    « Steeple Chase » contient déjà « steeple » ; « Cross » manquait.
   static bool _matchDisc(String discProno, String discFiltre) {
     if (discFiltre == 'Toutes') return true;
     final t = discProno.toLowerCase();
@@ -487,7 +498,10 @@ class SimulationService {
       case 'Trot':
         return t.contains('att') || t.contains('mont') || t.contains('trot');
       case 'Obstacle':
-        return t.contains('haies') || t.contains('steeple') || t.contains('obstacle');
+        return t.contains('haies') ||
+            t.contains('steeple') ||
+            t.contains('obstacle') ||
+            t.contains('cross');
       default:
         return true;
     }

@@ -1879,10 +1879,21 @@ class ZtReunion {
       );
 
   // Icône hippodrome selon type
+  //
+  // ★ AUDIT 24/12 — représentation VISUELLE seulement (aucun calcul).
+  //   `_pmuDisciplineToZt` produit « Haies », « Steeple Chase », « Cross »
+  //   (il n'émet JAMAIS le mot « obstacle »). Le test sur « obstacle » était
+  //   donc du code mort et « Cross » tombait sur l'icône du plat.
+  //   Classification métier : Obstacle = Haies ∪ Steeple-chase ∪ Cross.
   String get disciplineIcon {
     final d = discipline.toLowerCase();
-    if (d.contains('trot')) return '🎠';
-    if (d.contains('obstacle') || d.contains('haies') || d.contains('steeple')) {
+    if (d.contains('trot') || d.contains('attel') || d.contains('mont')) {
+      return '🎠';
+    }
+    if (d.contains('obstacle') ||
+        d.contains('haies') ||
+        d.contains('steeple') ||
+        d.contains('cross')) {
       return '🚧';
     }
     return '🏇';
@@ -1891,8 +1902,17 @@ class ZtReunion {
   // Couleur selon discipline
   int get disciplineColor {
     final d = discipline.toLowerCase();
-    if (d.contains('trot')) return 0xFF7B68EE; // violet
-    if (d.contains('obstacle')) return 0xFFE67E22; // orange
+    if (d.contains('trot') || d.contains('attel') || d.contains('mont')) {
+      return 0xFF7B68EE; // violet
+    }
+    // ★ AUDIT 24/12 — même correctif d'exclusion que `disciplineIcon` :
+    //   « Haies » / « Steeple Chase » / « Cross » étaient colorés en plat.
+    if (d.contains('obstacle') ||
+        d.contains('haies') ||
+        d.contains('steeple') ||
+        d.contains('cross')) {
+      return 0xFFE67E22; // orange
+    }
     return 0xFF2E7D52; // vert plat
   }
 
