@@ -1,0 +1,162 @@
+================================================================================
+TG86 — COHERENCE FONCTIONNELLE APRES REFUS DE PERSISTANCE (lot 2)
+Rapport d'etape. Date: 2026-12-24. Jeton: c4038227412d
+Base: commit 166a8ab. Aucun push. Aucun ZIP.
+================================================================================
+
+RAPPEL DE LA REGLE APPLIQUEE
+  "Un compteur d'erreurs ou un message de diagnostic ne suffit pas si
+   l'application continue d'exploiter des donnees perimees, incoherentes
+   ou incorrectes."
+=> Chaque site ci-dessous a ete corrige dans sa CONSEQUENCE, pas seulement
+   dans son signalement.
+
+--------------------------------------------------------------------------------
+A. DEDUPLICATION DES GAINS TARDIFS (n 70 bis) — CONSEQUENCE REELLE CORRIGEE
+--------------------------------------------------------------------------------
+[MESURE avant] gains_tardifs_notifies_store.dart : `dejaMarque()` ne lisait
+  QUE le disque. Apres un refus d'ecriture de `marquer()`, un ticket dont la
+  notification venait d'etre REELLEMENT EMISE restait « non marque ».
+  Consequence : la MEME notification etait REEMISE au cycle suivant. Un
+  compteur seul n'aurait rien change.
+
+CORRECTIF (gains_tardifs_notifies_store.dart, TG86-c) :
+  - superposition RAM `_marqueursNonPersistes` (Map cle -> horodatage) ;
+  - `dejaMarque()` consulte la superposition AVANT le disque ;
+  - `lireTout()` fusionne disque + superposition (la RAM, plus recente,
+    n'est jamais ecrasee) ;
+  - `marquer()` : sur refus (false OU relecture disque negative OU exception)
+    => `_enregistrerRefus()` qui (a) incremente `nbRefuseesStockage`,
+    (b) AJOUTE le marqueur a la superposition, (c) renseigne
+    `derniereErreurEcriture`. Le `false` rendu dit « pas sur le disque »,
+    PAS « pas arrive » ;
+  - `effacer()` : superposition symetrique — un effacement refuse fait
+    repondre `dejaMarque() == false` (l'intention de l'appelant est
+    respectee, la notification annulee n'est plus consideree comme emise) ;
+  - `_purgerSuperpositionConfirmee()` : quand le disque rattrape, la
+    superposition se vide et l'erreur s'efface ;
+  - `viderMarqueursNonPersistes()`, `marqueursNonPersistes`,
+    `clesNonPersistees` exposes.
+
+CONSOMMATION DES 4 EMPLACEMENTS (service_gains_tardifs.dart) :
+  - helper prive `_marquer(cle)` -> `Future<bool>`, appelle
+    `memoire.marquer(..., quand: horloge())` et, sur refus, incremente
+    `marqueursNonPersistes` + renseigne `derniereErreurMarqueur` ;
+  - L418  notification reprise         -> `_marquer(cleIdempotenceNotification(p.id))`
+  - L669  ecriture du resultat officiel -> `_marquer(cleIdempotenceEcriture(ticket.id))`
+  - L709  notification                 -> `_marquer(cleIdempotenceNotification(ticket.id))`
+  - L740  `memoriserDecision`          -> `_marquer(cleIdempotenceDecision(idTicket))`
+  (avant : les 4 `await memoire.marquer(...)` jetaient le booleen)
+
+TEMOIN [MESURE] test/mandat2312_tg86_dedup_gains_tardifs_refus_test.dart
+  00:02 +5: All tests passed!
+  [TG86-c1] ok=false | vu=true | nbRefus=1 | surDisque=false | nonPersistes={gt1:ticket-1}
+  [TG86-c2] vu=true | tous=[gt1:ticket-2, ge1:ticket-2]
+  [TG86-c3] ok=true | surDisque=true | superposition=false
+  [TG86-c4] efface=false | vuApres=false | surDisque=true
+  [TG86-c5] apresRedemarrage=false   (DECLARE : la superposition est une
+            donnee de SESSION ; aucun calcul n'en depend — le marqueur n'est
+            pas une donnee financiere)
+
+NON-REGRESSION [MESURE] : f1 + f2 + f3 + f5 -> 54/54 PASS.
+
+--------------------------------------------------------------------------------
+B. TG86-a — HISTORIQUES DE COTES (remplace le skip TG85-n59/60)
+--------------------------------------------------------------------------------
+MOTIF DU SKIP PRECEDENT : l'ancien montage passait par
+  `chargerMouvementsDepuisMapIsolate`, qui N'ECRIT PAS -> le chemin
+  d'ecriture n'etait jamais atteint.
+
+NOUVEAU MONTAGE (test/mandat2312_tg86a_cote_tracker_refus_test.dart) :
+  vrai chemin de production `demarrer()` -> `_pollCotesImminentes` ->
+  `_fetchEtStockerCotes` -> `_calculerMouvements` -> ecriture, avec le
+  reseau PMU intercepte (MockClient). Deux polls => deux snapshots =>
+  une variation calculable.
+
+TEMOIN [MESURE] 00:03 +3: All tests passed!
+  [TG86-a1] fraisAvant=1 | fraisApres=1 | anciens=0 | nbRefusees=6 |
+            nonPersistes={cote_mouvements_live_v1, cote_tracker_mouvements_v1}
+     -> LE DEFAUT CORRIGE EST PROUVE : le rechargement du cycle suivant
+        n'ecrase plus la RAM avec le disque perime.
+  [TG86-a2] nonPersistesApres=false | surDisque=true
+     -> refus puis acceptation : le disque rattrape.
+  [TG86-a3] totalApresRedemarrage=0 | surDisque=false
+     -> apres redemarrage, aucune donnee inventee.
+
+--------------------------------------------------------------------------------
+C. TG86-b — SURVEILLANCE ELO (remplace le skip TG85-n63/64)
+--------------------------------------------------------------------------------
+MOTIF DU SKIP PRECEDENT : l'etat fourni (progression 4.0) n'etait PAS
+  eligible -> `bilan.ecritureNecessaire` faux -> `_ecrire()` jamais appele.
+
+NOUVEAU MONTAGE (test/mandat2312_tg86b_surveillance_elo_refus_test.dart) :
+  cheval ELIGIBLE (progression 75 > 60, 12 >= 5 courses, rating 1620 > 1600
+  — seuils RECOPIES, jamais choisis).
+
+TEMOIN [MESURE] 00:03 +3: All tests passed!
+  [TG86-b1] ajoutes=1 | ecritureNecessaire=true | relu=1 |
+            nonPersistee=true | nbRefusees=1
+     -> entree en surveillance refusee : le cheval RESTE visible.
+  [TG86-b2] retires=1 | relu=0 | nonPersistee=true | surDisque=true
+     -> sortie refusee : le cheval ne reste plus affiche indefiniment.
+  [TG86-b3] nonPersisteeApres=false | surDisque=true | relu=1
+     -> apres acceptation, l'overlay se vide.
+
+--------------------------------------------------------------------------------
+D. TG86-d — DONNEE TRANSMISE AU WORKER KOTLIN (verification demandee)
+--------------------------------------------------------------------------------
+[MESURE] `grep -rn "cote_mouvements" android/` =>
+   MainActivity.kt:64        (commentaire)
+   NettoyageCotesObsoletes.kt:19 (commentaire)
+   AUCUN LECTEUR NATIF. `HippiqueWorker.kt` ne reference pas
+   `cote_mouvements_live_v1`.
+CORRECTIF : les deux commentaires de `cote_tracker_service.dart` qui
+   affirmaient « pour le Worker Kotlin » disent maintenant la verite mesuree
+   (aucun consommateur natif ; l'ecriture est conservee, seul le motif
+   annonce change). Aucun comportement modifie.
+
+--------------------------------------------------------------------------------
+E. ETAT DES TEMOINS (recapitulatif exact)
+--------------------------------------------------------------------------------
+DEJA PASSANTS (mesures anterieures, inchanges) :
+  TG84            3/3 PASS  (n 54/55/56)
+  TG85            3 PASS + 2 SKIP declares
+  f1/f2/f3/f5     54/54 PASS
+  v19_b5b         8/8 PASS
+  r21_elo + x1b   96/96 PASS
+NOUVEAUX (ce lot) :
+  TG86-c (dedup gains tardifs)      5/5 PASS
+  TG86-a (historiques de cotes)     3/3 PASS  -> skip n59/60 RESORBE
+  TG86-b (surveillance ELO)         3/3 PASS  -> skip n63/64 RESORBE
+=> LES DEUX SKIPS DECLARES EN TG85 SONT DESORMAIS COUVERTS PAR DES TEMOINS
+   VALIDES. Les entrees `skip:` de TG85 restent en place (aucun test
+   supprime) mais ne sont plus la seule preuve.
+
+RESTE SANS TEMOIN DEDIE :
+  n 66  fiche_cheval_screen._toggleSuivi
+  n 76  alert_settings_widgets._ModeSommeilWidgetState._sauvegarder
+  n 77  profile_progression_tab._sauvegarderCapital
+  n 53  ia_archive_service._ecrireManifeste
+  L874  ia_archive_service._persisterCorrespondanceEmpreintes
+  n 61  elo_service purge v1 (temoin TG85 existant : assertion faible)
+  n 1-12 / n 68  conseils_screen, simulation_screen (labo)
+
+--------------------------------------------------------------------------------
+F. ETAT TECHNIQUE
+--------------------------------------------------------------------------------
+[MESURE] flutter analyze sur les 3 fichiers modifies -> No issues found! (4.8 s)
+[MESURE] serveur d'apercu : port 5060, PID 131052, HTTP 200 (non redemarre)
+[MESURE] git : branche main, dernier commit 166a8ab, aucun push, aucun ZIP.
+[MESURE] 26 commits non pousses avant ce lot.
+
+--------------------------------------------------------------------------------
+G. RESTE A FAIRE
+--------------------------------------------------------------------------------
+  1. temoins des 7 sites listes au point E
+  2. consignes P5, P6, P7, P8, P9 (non commencees)
+  3. cloture APRES P5->P9 : inventaire final, analyze global, suite machine
+     complete, APK universel signe, doc consolidee en ajout seul, sauvegarde
+     Genspark verifiee, UN SEUL push origin/main, rapport final unique
+================================================================================
+RAPPORT D'ETAPE — PAS UN RAPPORT FINAL.
+================================================================================

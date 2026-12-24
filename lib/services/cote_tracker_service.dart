@@ -695,7 +695,14 @@ class CoteTrackerService {
     }
 
     _mouvements[courseKey] = mouvements;
-    // ★ v9.93 : Synchroniser vers SharedPreferences pour le Worker Kotlin
+    // ★ v9.93 : Synchroniser les mouvements vers SharedPreferences.
+    //   ⚠️ TG86-d (audit 23/12) — DONNEE TRANSMISE AU WORKER KOTLIN VERIFIEE :
+    //      `HippiqueWorker.kt` NE LIT PAS `cote_mouvements_live_v1`
+    //      (recherche dans android/ : deux commentaires seulement, aucun
+    //      lecteur). Il n'existe donc AUCUN consommateur natif de cette cle.
+    //      La synchronisation est conservee (comportement inchange, elle sert
+    //      d'instantané lisible et de compatibilite ascendante) mais la
+    //      mention « pour le Worker Kotlin » etait INEXACTE.
     _syncMouvementsVersPrefs().ignore();
     if (kDebugMode && mouvements.isNotEmpty) {
       debugPrint('[CoteTracker] $courseKey — ${mouvements.length} mouvements calculés');
@@ -704,8 +711,14 @@ class CoteTrackerService {
     _sauvegarderMouvements();
   }
 
-  // ★ v9.93 POINT 4 : Synchroniser les mouvements de cotes vers SharedPreferences
-  // pour que le Worker Kotlin puisse les lire (évite le doublon de logique).
+  // ★ v9.93 POINT 4 : Synchroniser les mouvements de cotes vers SharedPreferences.
+  //
+  // ⚠️ TG86-d (audit 23/12) — VERIFICATION MESUREE : cette cle n'est lue par
+  //    AUCUN code natif (`HippiqueWorker.kt` ne la reference pas ; aucun autre
+  //    fichier de android/ ne la lit). Le commentaire d'origine « pour que le
+  //    Worker Kotlin puisse les lire » est donc FAUX et est corrige ici.
+  //    L'ecriture est conservee : elle n'est pas nuisible et reste un instantane
+  //    exploitable (sauvegarde/export) ; seul le motif annonce change.
   // Format JSON : [{'courseKey': '...', 'numero': '...', 'nomCheval': '...',
   //                'coteDebut': 0.0, 'coteCourante': 0.0, 'variationPct': 0.0,
   //                'scoreIA': 0.0, 'categorie': '...'}]

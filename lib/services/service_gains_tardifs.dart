@@ -199,6 +199,31 @@ class ServiceGainsTardifs {
   /// abandonnée ») — la course reste par ailleurs candidate au cycle suivant.
   int raccordementsEchoues = 0;
 
+  /// ── ★ TG86-c — MARQUEURS D'IDEMPOTENCE NON PERSISTÉS ─────────────────────
+  ///
+  /// Un marqueur dont l'écriture a été REFUSÉE par le magasin reste VU en RAM
+  /// (`MemoireGainsTardifsNotifies` : superposition). Ces deux champs ne sont
+  /// qu'un SIGNAL : ils ne conditionnent aucune décision et ne rouvrent aucune
+  /// notification.
+  int marqueursNonPersistes = 0;
+  String? derniereErreurMarqueur;
+
+  /// Pose un marqueur d'idempotence en CONSOMMANT le booleen du magasin.
+  ///
+  /// ⚠️ Le refus n'annule PAS l'effet métier : le marqueur reste vu en RAM,
+  ///    donc aucune notification n'est réémise. Il est seulement SIGNALÉ.
+  Future<bool> _marquer(String cleIdempotence) async {
+    final bool ok = await memoire.marquer(cleIdempotence, quand: horloge());
+    if (!ok) {
+      marqueursNonPersistes++;
+      derniereErreurMarqueur =
+          'marqueur « $cleIdempotence » NON écrit sur le support : '
+          'l\'idempotence repose sur la RAM, le disque est en retard';
+      debugPrint('[GainsTardifs] ⚠️ $derniereErreurMarqueur');
+    }
+    return ok;
+  }
+
   /// Dernier rapport de raccordement obtenu, `null` si aucun n'a encore eu lieu.
   RapportRaccordement? dernierRaccordement;
 
@@ -415,7 +440,8 @@ class ServiceGainsTardifs {
 
       final emise = await _notifier(p, decision);
       if (emise) {
-        await memoire.marquer(cleIdempotenceNotification(p.id), quand: horloge());
+        // ★ TG86-c : le booleen est CONSOMME (avant : jete).
+        await _marquer(cleIdempotenceNotification(p.id));
       }
       out.add(ResultatRattrapageTicket(
         idTicket: p.id,
@@ -666,7 +692,8 @@ class ServiceGainsTardifs {
       }
       // Marqueur d'ÉCRITURE posé dès la confirmation : il dit « le résultat
       // officiel est sur le ticket », PAS « gain trouvé » ni « notifié ».
-      await memoire.marquer(cleIdempotenceEcriture(ticket.id), quand: horloge());
+      // ★ TG86-c : le booleen est CONSOMME (avant : jete).
+      await _marquer(cleIdempotenceEcriture(ticket.id));
     }
 
     // ③ ── LECTURE DES MONTANTS RÉELLEMENT PERSISTÉS ──────────────────────
@@ -706,8 +733,8 @@ class ServiceGainsTardifs {
 
     final notifie = await _notifier(apres, decision);
     if (notifie) {
-      await memoire.marquer(cleIdempotenceNotification(ticket.id),
-          quand: horloge());
+      // ★ TG86-c : le booleen est CONSOMME (avant : jete).
+      await _marquer(cleIdempotenceNotification(ticket.id));
     }
 
     return ResultatRattrapageTicket(
@@ -737,7 +764,7 @@ class ServiceGainsTardifs {
   /// ⚠️ N'EST JAMAIS UNE CONDITION DE CORRECTION : la vérité financière est
   ///    `decisionGainPmu` sur le ticket. Ce marqueur ne fait que tracer.
   Future<bool> memoriserDecision(String idTicket) =>
-      memoire.marquer(cleIdempotenceDecision(idTicket), quand: horloge());
+      _marquer(cleIdempotenceDecision(idTicket));
 
   /// Émet LA notification unique de remontée tardive.
   ///
