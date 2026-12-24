@@ -3,6 +3,7 @@
 // Lecture seule : aucune modification de poids, aucun apprentissage.
 
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/elo_empreinte.dart' show empreinte64Brut;
@@ -173,8 +174,39 @@ class IaAuditCacheService {
     if (auditCriteresVivants != null)  data['auditCriteresVivants']  = auditCriteresVivants;
     if (auditCorrelations != null)     data['auditCorrelations']     = auditCorrelations;
     if (auditParDiscipline != null)    data['auditParDiscipline']    = auditParDiscipline;
-    await prefs.setString(_key, jsonEncode(data));
+    // ★ AUDIT 24/12 — CORRECTION n°(résidu L176) : LE BOOLÉEN D'ÉCRITURE EST LU.
+    //
+    //   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+    //   `await prefs.setString(_key, jsonEncode(data));` jetait le booléen
+    //   rendu par le magasin. Sur un refus (`false`, SANS exception), le champ
+    //   de l'onglet venait d'être calculé (recalcul complet) et aucun signal
+    //   n'était émis : l'écran d'audit affichait un résultat comme mis en
+    //   cache alors que RIEN n'était écrit, et le prochain affichage
+    //   relançait le même recalcul — sans que rien ne le signale.
+    //
+    //   ── LE CORRECTIF ────────────────────────────────────────────────────
+    //   Même mécanisme que l'invalidation (compteur + dernière erreur), aucune
+    //   nouvelle écriture, aucune donnée financière en jeu : le cache d'audit
+    //   n'est qu'une performance. Le refus est COMPTÉ et JOURNALISÉ.
+    final bool ok = await prefs.setString(_key, jsonEncode(data));
+    if (!ok) {
+      _nbRefusEcriture++;
+      _derniereErreurEcriture = StateError(
+          'cache d\'audit NON écrit ($_key) — le résultat affiché ne sera pas '
+          'relu : le prochain affichage recalculera l\'onglet');
+      if (kDebugMode) debugPrint('[AuditCache] ⚠️ $_derniereErreurEcriture');
+      return;
+    }
+    _derniereErreurEcriture = null;
   }
+
+  /// Nombre de refus d'écriture du cache d'audit (diagnostic).
+  int _nbRefusEcriture = 0;
+  int get nbRefusEcriture => _nbRefusEcriture;
+
+  /// Dernière erreur d'écriture du cache d'audit, ou `null`.
+  Object? _derniereErreurEcriture;
+  Object? get derniereErreurEcriture => _derniereErreurEcriture;
 
   // ── Invalidation ─────────────────────────────────────────────────────────
 
