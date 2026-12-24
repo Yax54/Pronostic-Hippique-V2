@@ -253,12 +253,10 @@ class ZoneTurfService {
   /// évite de propager un 5ᵉ argument à travers un appel déjà dense. Il est
   /// réinitialisé à chaque réunion pour ne jamais fuiter d'une course à
   /// l'autre.
-  static String? _hippodromeCourant;
 
   /// Distance (en mètres) de la course en cours de chargement, renseignée par
   /// `chargerProgramme` avant l'appel à `_chargerPartants`. Sert au filtre
   /// ±100 m de la musique par distance.
-  static int? _distanceCourante;
 
   /// ★ L1 — Compteur de reset, incrémenté UNIQUEMENT par
   /// [viderCachePourResetComplet]. Il ne sert qu'à une chose : permettre à un
@@ -635,7 +633,6 @@ class ZoneTurfService {
         //   c'est-à-dire exactement le même libellé que celui publié dans
         //   `coursesCourues[].hippodrome` des historiques détaillés (mesuré :
         //   « PORNICHET » dans les deux sources pour la même réunion).
-        _hippodromeCourant = lieu;
 
         // Déduire la discipline principale
         String discipline = 'Plat';
@@ -936,7 +933,6 @@ class ZoneTurfService {
           }
 
           // Charger les partants via API PMU
-          _distanceCourante = distanceM;
           final List<ZtPartant> partants =
               await _chargerPartants(dateStr, numOfficiel, numOrdre, heureDt,
                   discipline: disc,
@@ -944,7 +940,14 @@ class ZoneTurfService {
                   //   le substitut `DateTime.now()` de `heureDt`.
                   instantDepartReel: ts > 0
                       ? DateTime.fromMillisecondsSinceEpoch(ts).toUtc()
-                      : null);
+                      : null,
+                  // ★ AUDIT 24/12/2026 — CONSTAT A15 : le contexte est
+                  //   transmis EXPLICITEMENT (hippodrome de la réunion en
+                  //   cours, distance de CETTE course), plus par un champ
+                  //   statique partagé que deux chargements concurrents
+                  //   pouvaient s'écraser mutuellement.
+                  hippodromeCourse: lieu,
+                  distanceCourse: distanceM);
 
           courses.add(ZtCourse(
             numCourse: numOrdre,
@@ -1839,7 +1842,29 @@ class ZoneTurfService {
       //   avec `heureDt`, qui vaut `DateTime.now()` dans ce cas : utiliser
       //   `heureDt` comme départ rendrait toute cote de plus de 10 minutes
       //   inadmissible, donc écarterait une cote valide par accident.
-      DateTime? instantDepartReel}) async {
+      DateTime? instantDepartReel,
+      // ★ AUDIT 24/12/2026 — MANDAT RÉSIDUEL, CONSTAT A15.
+      //   LE CONTEXTE DE LA COURSE VOYAGE DÉSORMAIS AVEC L'APPEL.
+      //
+      //   DÉFAUT MESURÉ : ce contexte (hippodrome, distance) était porté par
+      //   deux champs STATIQUES (`_hippodromeCourant`, `_distanceCourante`),
+      //   écrits par `chargerProgramme` puis relus ICI — après un `await`
+      //   (`_chargerPerformancesDetaillees`, l.1854). Deux chargements
+      //   concurrents (deux réunions, deux courses) s'entrelaçaient donc dans
+      //   cette attente et le second écrasait le contexte du premier : la
+      //   course A pouvait recevoir l'hippodrome et la distance de la course B
+      //   dans son critère `hippodrome`, son filtre de musique par distance et
+      //   son record. Reproduit par témoin (A15-T2).
+      //
+      //   SÉPARATION DES DEUX CANAUX :
+      //     · `hippodromeCourse` est REQUIS : c'est un paramètre, plus un
+      //       état partagé. `null` = contexte non déterminé (l'appelant le
+      //       sait), jamais « la dernière valeur écrite par quelqu'un d'autre ».
+      //     · `distanceCourse` est requis lui aussi, pour la même raison.
+      //   Les champs statiques ne sont plus LUS dans cette méthode ; ils
+      //   restent écrits pour les consommateurs historiques hors de ce chemin.
+      required String? hippodromeCourse,
+      required int distanceCourse}) async {
     try {
       // ★ ENRICHISSEMENT — HISTORIQUES DÉTAILLÉS (`performances-detaillees`)
       //
@@ -1866,9 +1891,11 @@ class ZoneTurfService {
       );
 
       // Hippodrome RÉEL de la course analysée, nécessaire au critère
-      // `hippodrome` (comparer le passé sur le MÊME hippodrome). Renseigné par
-      // `chargerProgramme` avant l'appel ; vide = non déterminé.
-      final hippodromeCourse = _hippodromeCourant ?? '';
+      // `hippodrome` (comparer le passé sur le MÊME hippodrome).
+      // ★ AUDIT 24/12/2026 — CONSTAT A15 : il vient du PARAMÈTRE
+      //   `hippodromeCourse`, plus du champ statique partagé. Vide = non
+      //   déterminé, jamais « la dernière course chargée par quelqu'un ».
+      final String hippodromeLocal = hippodromeCourse ?? '';
 
       final url = kIsWeb
           ? '${Uri.base.origin}/api/pmu/programme/$dateStr/R$numR/C$numC/participants'
@@ -2209,9 +2236,11 @@ class ZoneTurfService {
         //     que des courses passées, mais on filtre explicitement sur la date
         //     pour que la garantie ne dépende pas d'une convention.
         if (recordStr.isEmpty) {
+          // ★ AUDIT 24/12/2026 — CONSTAT A15 : distance du PARAMÈTRE, plus du
+          //   champ statique partagé entre courses concurrentes.
           recordStr = _recordDepuisHistorique(
             histos[(pm['numPmu'] ?? pm['numero'] ?? 0).toString()],
-            _distanceCourante ?? 0,
+            distanceCourse,
             heureDt,
           );
         }
@@ -2407,8 +2436,8 @@ class ZoneTurfService {
         if (histoPourDist != null && histoPourDist.courses.isNotEmpty) {
           // La distance de la course du jour est passée par `_chargerPartants`
           // via le champ statique, comme l'hippodrome.
-          musiqueDistSpe = _musiqueDistDepuisHistorique(
-              histoPourDist, _distanceCourante ?? 0);
+          musiqueDistSpe =
+              _musiqueDistDepuisHistorique(histoPourDist, distanceCourse);
         }
 
         // F) STATS JOCKEY — AUCUNE STATISTIQUE INVENTÉE
@@ -2571,7 +2600,7 @@ class ZoneTurfService {
           final histo =
               histos[(pm['numPmu'] ?? pm['numero'] ?? 0).toString()];
           statsHippoCsv =
-              _statsHippoDepuisHistorique(histo, hippodromeCourse);
+              _statsHippoDepuisHistorique(histo, hippodromeLocal);
         }
 
         // H) STATS TERRAIN
@@ -2766,7 +2795,7 @@ class ZoneTurfService {
       //   rôle de chaque personne et hippodrome. Aucune fusion n'est faite :
       //   le niveau d'identité est celui que les données permettent.
       unawaited(_persisterIdentites(
-          partants, discipline, _hippodromeCourant ?? ''));
+          partants, discipline, hippodromeLocal));
 
       unawaited(_persisterAssociationsEntraineur(
         dateStr,
@@ -2808,7 +2837,17 @@ class ZoneTurfService {
             instantDepartReel: course.departEpochMs != null
                 ? DateTime.fromMillisecondsSinceEpoch(course.departEpochMs!)
                     .toUtc()
-                : null);
+                : null,
+            // ★ AUDIT 24/12/2026 — CONSTAT A15 : ce chemin (fiche course
+            //   ouverte tardivement) ne renseignait AUCUN des deux champs
+            //   statiques : il consommait donc l'hippodrome et la distance de
+            //   la DERNIÈRE réunion chargée par `chargerProgramme`, ou `''` et
+            //   `0` si aucune. Le contexte vient désormais de la course et de
+            //   sa réunion, portées par les objets reçus.
+            hippodromeCourse: reunion.lieu,
+            distanceCourse: int.tryParse(
+                    course.distance.replaceAll(RegExp(r'[^0-9]'), '')) ??
+                0);
     // Appliquer les scores IA
     if (partants.isNotEmpty) {
       // ★ CHANTIER 63 — RECONSTRUCTION REMPLACÉE PAR `copyWith`.
@@ -3878,8 +3917,6 @@ class ZoneTurfService {
     // La composition n'est plus un état mémoire : elle est lue depuis SQLite
     // (table permanente `observations`). Rien à invalider ici, donc rien ne
     // peut être perdu par un reset.
-    _hippodromeCourant = null;
-    _distanceCourante = null;
     // ★ L1 : invalide toute capture L0 EN VOL (chargement réseau en cours au
     // moment du reset). Le compteur n'est jamais décrémenté.
     _generationReset++;
