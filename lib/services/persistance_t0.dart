@@ -761,7 +761,11 @@ class PersistanceT0 {
             'contenu=« ${attendu.scoreNormalise} »');
       }
       final rang = r['rang_initial'];
-      if (rang is! num || rang.toInt() != attendu.rangInitial) {
+      // ★★ CONTRÔLE INDÉPENDANT 25/12/2026 — CONSTAT A05, occurrence équivalente.
+      //    `rang.toInt()` AVANT comparaison acceptait un rang DÉCIMAL
+      //    (3.7 → 3) comme égal au rang attendu. La valeur numérique EXACTE
+      //    est comparée au rang attendu, sans conversion préalable.
+      if (rang is! num || !rang.isFinite || rang != attendu.rangInitial) {
         ecarts.add('c56_score_normalise[$numeroLu].rang : colonne=« $rang » ≠ '
             'contenu=« ${attendu.rangInitial} »');
       }

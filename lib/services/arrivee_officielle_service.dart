@@ -1243,7 +1243,14 @@ class ArriveeOfficielleService {
       if (j is! Map) return null;
 
       final version = j['v'];
-      if (version is num && version.toInt() > kArriveePendingVersion) {
+      // ★★ CONTRÔLE INDÉPENDANT 25/12/2026 — CONSTAT A05, occurrence équivalente.
+      //    `version.toInt() > kArriveePendingVersion` laissait passer une
+      //    version DÉCIMALE future (1.9 → 1, donc « pas supérieure ») : le
+      //    file n'était pas protégé comme il doit l'être. Comparaison EXACTE
+      //    (comme la seconde échéance, l.1453) ; une valeur non finie est
+      //    traitée comme non interprétable donc protégée.
+      if (version is num &&
+          (!version.isFinite || version > kArriveePendingVersion)) {
         return null; // version future : conservée intacte, non interprétée
       }
 

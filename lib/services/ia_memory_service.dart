@@ -8165,8 +8165,14 @@ class IaMemoryService extends ChangeNotifier {
       //   Le format écrit porte `'v': 1`. Une version DIFFÉRENTE est un format
       //   inconnu : on refuse de l'interpréter (retour false ⇒ l'appelant
       //   retombe sur l'agrégat hérité) plutôt que de deviner des champs.
+      // ★★ CONTRÔLE INDÉPENDANT 25/12/2026 — CONSTAT A05, seconde passe.
+      //    `version.toInt() != 1` acceptait `1.9` (toInt() → 1) : une version
+      //    DÉCIMALE était validée comme si elle valait 1. On compare la
+      //    valeur NUMÉRIQUE EXACTE avant toute conversion : seule 1 (ou 1.0)
+      //    est ce format. Toute valeur fractionnaire, non finie ou d'un autre
+      //    type est un format inconnu ⇒ refusé.
       final dynamic version = racine['v'];
-      if (version is! num || version.toInt() != 1) return false;
+      if (version is! num || !version.isFinite || version != 1) return false;
       final dynamic src = racine['sources'];
       if (src is! Map<String, dynamic>) return false;
       for (final MapEntry<String, dynamic> entree in src.entries) {
@@ -8187,14 +8193,21 @@ class IaMemoryService extends ChangeNotifier {
           //   seule une valeur réellement égale à 0 est une défaite ; toute
           //   autre valeur (absente, nulle, non numérique, hors 0/1) est
           //   IGNORÉE — on ne fabrique ni réussite ni défaite.
+          // ★★ CONTRÔLE INDÉPENDANT 25/12/2026 — CONSTAT A05, seconde passe.
+          //    `ok.toInt()` était appliqué AVANT la validation : `1.8` → 1
+          //    (réussite FABRIQUÉE), `0.7` → 0 (échec fabriqué), `-0.5` → 0.
+          //    La valeur numérique EXACTE est désormais confrontée à {0, 1}
+          //    avant toute conversion : seules 0 et 1 (y compris leurs
+          //    représentations `0.0` / `1.0`) sont des codes de résultat.
+          //    Toute valeur fractionnaire, négative, non finie, absente, nulle
+          //    ou non numérique est IGNORÉE — aucune réussite ni défaite
+          //    n'est fabriquée.
           final dynamic ok = e['ok'];
-          if (ok is! num) continue;
-          final int okInt = ok.toInt();
-          if (okInt != 0 && okInt != 1) continue;
+          if (ok is! num || !ok.isFinite || (ok != 0 && ok != 1)) continue;
           final dynamic ci = e['ci'];
           contributions.add(_EntreeStatType(
             typePari: tp,
-            isCorrect: okInt == 1,
+            isCorrect: ok == 1,
             gainNet: gn.toDouble(),
             cleIdentite: ci is String ? ci : null,
           ));

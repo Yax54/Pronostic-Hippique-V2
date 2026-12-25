@@ -799,8 +799,14 @@ class ObjetCalibrationDate {
   ///    occasion de reprendre les valeurs d'usine en silence.
   static ObjetCalibrationDate? depuisJson(Object? brut) {
     if (brut is! Map) return null;
+    // ★★ CONTRÔLE INDÉPENDANT 25/12/2026 — CONSTAT A05, occurrence équivalente.
+    //    `v.toInt()` AVANT la validation acceptait une version DÉCIMALE
+    //    (1.9 → 1) comme si elle valait le schéma courant. La valeur numérique
+    //    EXACTE est confrontée au schéma attendu, sans conversion préalable.
     final Object? v = brut['versionSchema'];
-    if (v is! num || v.toInt() != kVersionSchemaCalibration) return null;
+    if (v is! num || !v.isFinite || v != kVersionSchemaCalibration) {
+      return null;
+    }
     final Object? origine = brut['origine'];
     if (origine is! String) return null;
     final DateTime? dateMesure =

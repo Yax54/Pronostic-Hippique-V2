@@ -544,6 +544,54 @@ void main() {
       expect(ObjetCalibrationDate.depuisJson(base), isNotNull);
     });
 
+    // ★★ CONTRÔLE INDÉPENDANT 25/12/2026 — CONSTAT A05, occurrence équivalente.
+    //    `v.toInt() != kVersionSchemaCalibration` acceptait une version
+    //    DÉCIMALE (1.9 → 1). La valeur numérique EXACTE est désormais
+    //    confrontée au schéma : seule 1 (ou 1.0) est le schéma courant.
+    test('A05-occ-1 — version de schéma FRACTIONNAIRE refusée (1.9, 1.5, '
+        '0.5)', () {
+      final Map<String, dynamic> base =
+          objetCalibrationInitial(ponderations: _ponderations()).toJson();
+      for (final Object v in <Object>[1.9, 1.5, 0.5, 2.0001]) {
+        final Map<String, dynamic> m = <String, dynamic>{
+          ...base,
+          'versionSchema': v,
+        };
+        expect(ObjetCalibrationDate.depuisJson(m), isNull,
+            reason: '★ versionSchema $v : schéma inconnu ⇒ refusé (AVANT '
+                'correction, toInt() le ramenait à 1 et cluster acceptait)');
+      }
+    });
+
+    test('A05-occ-2 — version de schéma 1.0 acceptée (compatibilité) et '
+        '1.0 == kVersionSchemaCalibration', () {
+      final Map<String, dynamic> base =
+          objetCalibrationInitial(ponderations: _ponderations()).toJson();
+      final Map<String, dynamic> m = <String, dynamic>{
+        ...base,
+        'versionSchema': 1.0,
+      };
+      expect(ObjetCalibrationDate.depuisJson(m), isNotNull,
+          reason: '★ 1.0 est numériquement égal à 1 : compatibilité préservée');
+    });
+
+    test('A05-occ-3 — version de schéma NON FINIE refusée', () {
+      final Map<String, dynamic> base =
+          objetCalibrationInitial(ponderations: _ponderations()).toJson();
+      for (final Object v in <Object>[
+        double.nan,
+        double.infinity,
+        double.negativeInfinity,
+      ]) {
+        final Map<String, dynamic> m = <String, dynamic>{
+          ...base,
+          'versionSchema': v,
+        };
+        expect(ObjetCalibrationDate.depuisJson(m), isNull,
+            reason: '★ version non finie : jamais un schéma valide');
+      }
+    });
+
     test('R-6.1 — le rythme MENSUEL est proposé, et son échéance se mesure', () {
       // La constante est bien 30 jours — et son commentaire la présente comme
       // PROPOSÉE. On mesure ici qu'elle n'est pas un seuil « optimisé » : il
