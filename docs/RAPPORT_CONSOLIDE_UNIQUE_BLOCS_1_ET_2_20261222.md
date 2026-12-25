@@ -1330,3 +1330,239 @@ directement) — le décodeur de production **n'a pas été modifié**.
 `[MESURÉ]` `git push origin main` → `87c7669..1aefdc5  main -> main` (sans force
 push, sans branche secondaire). Après `git fetch origin` :
 `HEAD = origin/main = 1aefdc537cdf41ddc9a34ab7283dd6403e8ac7fc`.
+
+---
+
+## §20 — RAPPORT DÉFINITIF A01 → A17 : LES DIX-SEPT CONSTATS, QUALIFIÉS (25/12/2026)
+
+`[DÉCLARÉ]` Section **ajoutée en ajout seul** : aucune section antérieure (§1 à §19)
+n'est modifiée. Elle répond à la demande de clôture : rapport individuel des
+17 constats A01–A17, avec les quatre qualifications autorisées. Elle **ne
+remplace** aucune preuve déjà consignée, elle les référence.
+
+### 20.1 Tableau récapitulatif — les 17 constats
+
+| Constat | Objet | Correction / preuve | Commits | Témoins permanents | Qualification définitive |
+|---|---|---|---|---|---|
+| **A01** | Concurrence des écritures inter-zones | Sérialisation FIFO inter-zones + `ventilationAvant` lue dans la section sérialisée (G6-D / G6-E). **Rejoué le 25/12 sans modification.** | `cad8570` | `mandat2312_serialisation_interzones_test.dart` (IZ1, 4) · `mandat2312_g6_contre_epreuves_test.dart` (6) → **+18 réussis, 2 ignorés déclarés** | **Déjà corrigé — preuves existantes suffisantes.** |
+| **A02** | Refus de compensation non contrôlé | Retour arrière C2 vérifié (symétrique de C1) ; puis refus des clés de préservation `ia_poids_fautif_v1` / `ia_seuils_fautif_v1` : booléen jeté → `_ecrireOuLeve`, marquage `_refusEcritureObserve`, resynchronisation du cache **seulement** sur refus observé. | `004633c` (§4.2) · `0595369` | `mandat2312_s42_echec_restauration_test.dart` (4) · `mandat2312_a02_refus_preservation_test.dart` (5) · NR 9 suites / 55 tests | **Défaut résiduel démontré et corrigé.** |
+| **A03** | Statistiques de sauvegarde périmées | `obtenirInfos().nbStatsTypes` lisait l'agrégat disque **en toutes circonstances** (D1 : valeur périmée servie ; **faux zéro** après retrait) ; `_agregatReconciliationEchouee` n'était remis à `false` que par les deux resets (D2). Agrégat périmé jamais servi : `nbStatsTypes` depuis la **ventilation autoritaire** ou `null`. | `2fea54d` · `fcc6b9c` · `5e1731f` · `ac909ed` | `mandat2312_s43_agregat_perime_test.dart` (**8**, T1→T8) · `mandat2312_reconciliation_garanties_test.dart` (7) · `mandat2312_ventilation_persistante_test.dart` (11) | **Déjà corrigé — preuves existantes suffisantes.** |
+| **A04** | Montant inconnu ≠ zéro | `BacktestResult.tauxReussite` / `.roi` / `gainNetAffiche` **null-ables** ; résumé et UI en « N/D » ; cohorte vide ⇒ `null` ; tri des ROI : indéterminé **après** les mesures. | `5d278ed` | `mandat2312_a04_valeurs_indeterminees_test.dart` (**12**) · NR 17 suites / 229 testDone / 0 échec | **Défaut résiduel démontré et corrigé.** |
+| **A05** | Décodage permissif de la ventilation | `(e['ok'] as num?)?.toInt() != 0` rendait **`true`** quand `ok` était absent/nul (`null != 0`). Seule `ok == 1` est une réussite, `ok == 0` une défaite, **toute autre valeur est ignorée** ; contrôle de version du format (`v != 1` ⇒ refusé). | `fd76464` | `mandat2312_a05_decodage_ok_sans_fabrication_test.dart` (**10**), contre-épreuve **6 échecs avant** · NR ventilation 27/27 | **Défaut résiduel démontré et corrigé.** |
+| **A06** | Effacement des contributions | Décaissement de l'héritage **par identité** et non par type. | `cd2f34a` | `mandat2312_a06_perte_contributions_test.dart` (**5**) | **Défaut résiduel démontré et corrigé.** |
+| **A07** | Réussite sportive ≠ réussite du pari | `isCorrect` = « favori IA dans le TOP 3 » (indicateur **sportif**) publié comme réussite de pari. Remplacé par `_estBonConseilParType(p, typePariConseille)` — mécanisme **existant** (ARB-57, règles PMU officielles). Aucun historique recalculé. | `3665cc0` (confirmé, laissé ouvert) → `68284fd` | `mandat2312_a07_isCorrect_sportif_ou_pari_test.dart` (**6** : SG favori 2ᵉ ⇒ 0 gagnant, SG favori 1ᵉʳ ⇒ gagnant, CG ⇒ perdant, indicateurs sportifs intacts, garde structurelle, `scorePerformance` non contaminé) · NR 5 suites / 29 tests | **Défaut résiduel démontré et corrigé.** |
+| **A08** | Libellé « Plus rentable » | Le classement retient le **gain net** ; le libellé évoquait le **rendement (ROI)**. Calcul **inchangé** ; libellé exact : « Gain net le plus élevé ». | `b03da1f` | `mandat2312_classement_plus_rentable_test.dart` (4) — adapté **sans affaiblissement** | **Défaut résiduel démontré et corrigé.** |
+| **A09** | Déduplication par ordre alphabétique | Ordre alphabétique **déterministe** ; identités réellement en concurrence **équivalentes** (`profil:` et `suivi_ia:` produisent la même clé) ; **aucune incidence métier démontrée**. | `4398408` (témoins seuls) | `mandat2312_a09_dedup_ordre_arbitraire_test.dart` (3 : T1 identiques ⇒ l'ordre ne change rien ; T2 divergentes ⇒ l'ordre décide | **Constat non confirmé — justification fournie.** |
+| **A10** | Convergence des estimateurs de recalibration | `converge` est **strictement calculé** (`pasAccepte && it <= iterationsMax && pasMax < tolerance && pasMax < 1e-8 && gradient fini && information finie`) ; le **seul** consommateur de production refuse de publier un résultat non convergent ou non fini. Aucun « dernier résultat » annoncé convergent. | `2bb2df8` (témoins seuls) | `mandat2312_a10_non_convergence_test.dart` (6) | **Constat non confirmé — justification fournie.** |
+| **A11** | Signe de la comparaison appariée IA / IA+PMU | `a` = IA+PMU (T−10), `b` = IA seule (T0) ⇒ `ecartMoyen = IA+PMU − IA`, **cohérent avec le libellé** ; favorable positif. `comparerApparie` **inchangé**. | `14777ae` | `mandat2312_a11_signe_ecart_ia_pmu_test.dart` (**7**) · NR PC11 14/14 | **Défaut résiduel démontré et corrigé.** |
+| **A12** | Cohérence de la correction de Bonferroni | `comparerApparie` accepte un `niveau` (défaut **0,95** = contrat historique) ; le panneau passe et **affiche** le niveau corrigé de la famille ; les intervalles restants sont étiquetés « brut, non corrigé » ; `alpha` (0,01667) et le niveau (98,33 %) publiés **séparément** dans leur unité. | `28e2207` | `mandat2312_a12_coherence_bonferroni_test.dart` (**11**) · NR PC11 26/26 | **Défaut résiduel démontré et corrigé.** |
+| **A13** | Valeurs non finies dans les statistiques | Garde de **finitude** avant tout calcul aux trois points d'entrée (`intervalleConfianceMoyenne`, `intervalleConfianceRapportDeSommes`, `comparerApparie`) ; motif publié `kMotifValeurNonFinie = 'valeur_non_finie'` ; **aucune borne de repli inventée, aucun zéro substitué** : intervalle déclaré **INDISPONIBLE**. | `3f02d25` | `mandat2312_a13_non_finis_statistiques_test.dart` (**9**, T1→T9) | **Défaut résiduel démontré et corrigé.** |
+| **A14** | Cote neutre 50 / provenance R | Voir **§20.2** (chaîne `87c7669` → `0406cca` → `451f7b6`). | `87c7669` · `0406cca` · `451f7b6` | `mandat2312_a14_cote_neutre_50_test.dart` (8) · `mandat2512_a14_neutralisation_provenance_test.dart` (**7**) · `mandat2512_a14_contre_epreuves_temporelles_test.dart` (**9**) | **Défaut résiduel démontré et corrigé.** |
+| **A15** | Contexte de course en champs **statiques** | `_hippodromeCourant` / `_distanceCourante` partagés : deux chargements entrelacés s'écrasaient ; `chargerPartantsCourse` n'en renseignait **aucun**. Remplacés par deux paramètres **requis** ; les 2 statiques supprimés. | `642d3ed` · `ef03582` | `mandat2312_a15_contexte_course_isole_test.dart` (**7**, T1→T7) ; **contre-épreuve : 6 échecs sur 7** sur le code antérieur | **Défaut résiduel démontré et corrigé.** |
+| **A16** | Date de référence des jours de repos | `DateTime.now().difference(x).inDays.abs()` : référence « maintenant », `.abs()` transformant une performance **postérieure** en repos positif. Différence **signée** depuis `heureDt`, `.abs()` supprimé, `jours < 0` **refusé**. Barème inchangé. | `25c8aa6` | `mandat2312_a16_jours_repos_date_reference_test.dart` (**6**) · NR Zone Turf 77/77 | **Défaut résiduel démontré et corrigé.** |
+| **A17** | Admissibilité temporelle des historiques | Voir **§20.3** (`5045b72`). | `5045b72` | `mandat2512_a17_admissibilite_historique_test.dart` (**7**, H1→H7) | **Défaut résiduel démontré et corrigé.** |
+
+`[DÉCLARÉ]` **Aucun constat n'a reçu la qualification « Limite scientifique
+documentée — aucune modification arbitraire ».** Elle n'est pas factice : la
+seule limite scientifique documentée du dossier est la **limite de traçabilité
+du critère H** (§15.2), **hors** du périmètre A01–A17, et elle **ne masque
+aucun défaut technique confirmé non corrigé**. Attribuer cette qualification à
+un constat A01–A17 aurait été artificiel.
+
+`[DÉCLARÉ]` Bilan des qualifications : **13 x « Défaut résiduel démontré et
+corrigé »** (A02, A04, A05, A06, A07, A08, A11, A12, A13, A14, A15, A16, A17),
+**2 x « Déjà corrigé — preuves existantes suffisantes »** (A01, A03),
+**2 x « Constat non confirmé — justification fournie »** (A09, A10).
+
+### 20.2 A14 — le constat le plus profond du lot (détail définitif)
+
+`[DÉMONTRÉ]` Trois défauts distincts, mesurés successivement :
+
+1. **Origine du critère R non déclarée** (`87c7669`). `scoreMouvementCote =
+   score ?? 50.0` coalesçait **trois** situations dans la même valeur 50,0 :
+   observation **stable réelle**, **substitut** hors fenêtre, **donnée absente**.
+   `labelMouvementCote` traitait 50,0 comme « hors fenêtre » : un mouvement
+   authentiquement mesuré et stable était présenté comme **absent**. Ajout
+   **additif** : `enum DisponibiliteMouvementR` (5 états : `observee`,
+   `neutreCalculee`, `substitutNeutre`, `absente`, `temporellementInadmissible`),
+   `lib/services/disponibilite_mouvement_r.dart`, champ
+   `ZtPartant.disponibiliteMouvementR` transporté par `copyWith`, origine
+   déclarée aux **deux** sites d'alimentation via `_origineMouvementR`
+   (réutilise `limiteVerrouillageT10`, ARB-51).
+2. **Contrat temporel à deux bornes** (`0406cca`, arbitrage §2 du 25/12).
+   `dernierSnap <= instantReference` **ET** `dernierSnap <= limiteVerrouillageT10` ;
+   **borne effective = la plus restrictive** :
+   `borneEffective = instantReference.isBefore(limite) ? instantReference : limite` ;
+   **égalité admise aux deux bornes** (`!isAfter`) ; preuve `horsInstantReference`
+   distinguant l'exclusion **par la référence** de l'exclusion **par le verrou**.
+   `ZtCourse.heureDateTime` **tronque à la minute** (piège mesuré).
+3. **Neutralisation effective jusqu'au composite et à D4** (`0406cca`).
+   Défaut **résiduel** découvert par mes propres témoins : neutraliser la seule
+   contribution du composite **ne suffisait pas**. `scoresBrutsV6` (chaîne D4)
+   **relit les 19 notes** (`Σ w·note`) ; la note publiée
+   `ScoresCriteres.mouvCote` portait encore la **valeur brute**.
+   Getter `scoreMouvementCoteUtilise` (50,0 si `temporellementInadmissible`) ;
+   la note publiée porte désormais la **valeur effectivement utilisée**.
+   C'est la **dépendance indirecte de D4 au critère R** (boucle générique des
+   19 critères, `score_brut_v6.dart:181`) — le nom `mouvCote` n'apparaît pas
+   dans `lib/services/recherche/*.dart`. **Aucune nouvelle condition D4.**
+
+`[MESURÉ]` Preuves permanentes : **N1–N7** (`mandat2512_a14_neutralisation_provenance_test.dart`,
++7, dont N3 qui asserte `mouvCote == 50.0` **et** une contre-épreuve admissible
+à 90,0) ; **P1–P6** (`mandat2512_a14_contre_epreuves_temporelles_test.dart`, +9 :
+exclusion **sans influence indue** — `brutT`, `scoreNormalise`, rang et confiance
+**identiques** à une course sans preuve ; égalités aux deux bornes **et** à 1 ms ;
+conservation `poidsEffectif × 40` ;
+`mouvCoteAdmissibilite == null` ; borne = minimum). Trois montages de test
+temporellement incohérents adaptés (`l2_e5_arb54_conservation_evolution`,
+`l2_e5_l2513_verrou_b`, `l2_e5_arb51` témoin C1). Sonde temporaire supprimée.
+
+`[MESURÉ]` **Régression révélée par la validation globale** : `B1-A22-5`
+(attendu `75.0`, obtenu `50.0`). Cause = le **montage** (`depart = now + 10 min`
+⇒ limite T−10 == maintenant ⇒ observation **postérieure** à la borne effective),
+**non** la production. Corrigé en `now + 25 min` (`451f7b6`) ; objectif,
+`kScoreAttendu = 75.0` et toutes les assertions quantitatives **conservés**.
+
+`[MESURÉ]` **Ce qui n'a pas bougé** : barème `MouvementCote.scoreIA`, poids
+`mouvCote`, formule composite des 19 critères, `scoreCritereR`, fenêtre 30 min,
+les **sept seuils D4**, valeurs numériques (50,0 reste 50,0).
+
+### 20.3 A17 — admissibilité temporelle des historiques (détail définitif)
+
+`[DÉMONTRÉ]` **Défaut** : cinq statistiques sont construites depuis
+`histo.courses` (`coursesCourues` de `/performances-detaillees`). **Une seule**
+(`_recordDepuisHistorique`) filtrait l'antériorité. Les **quatre autres** —
+`_statsJockeyDepuisHistorique`, `_statsTerrainDepuisHistorique`,
+`_statsHippoDepuisHistorique`, `_musiqueDistDepuisHistorique` — parcouraient
+`histo.courses` **sans aucun contrôle de date** : la garantie reposait sur une
+convention de l'API, alors que le commentaire de production lui-même déclarait
+ne pas faire reposer l'absence de fuite temporelle sur une convention.
+**Sixième défaut corrélé** : `dateDerniereCourse` prenait le **maximum** des
+dates sans borne ; une entrée postérieure au départ donnait `jours < 0`, que la
+garde A16 convertissait en `null` — le partant **perdait** son antécédent
+légitime à cause de la donnée inadmissible.
+
+`[DÉMONTRÉ]` **Correctif** (`5045b72`) : antériorité **stricte** exigée dans les
+quatre consommateurs dépourvus (`c.dateLocale.isBefore(departCourse)`), même
+prédicat que le témoin déjà validé ; variante bornée
+`dateDerniereCourseAvant(departCourse)` pour les jours de repos ;
+`_joursReposDepuisHistorique` réordonné (`ref = dateReference ?? DateTime.now()`).
+Quatre sites d'appel transmettent `heureDt` (le départ de **la** course analysée).
+**Aucune formule, aucun barème, aucun seuil, aucun poids touché ;
+`_kMinCoursesJockey = 3` intact ; le décodeur de production n'a pas été modifié.**
+
+`[MESURÉ]` **Témoins permanents H1→H7** (`mandat2512_a17_admissibilite_historique_test.dart`, +7) :
+H1 antérieure ⇒ alimente les cinq ; H2 postérieure ⇒ n'entre dans aucune ;
+H3 du **jour du départ** ⇒ exclue ; H4 date illisible ⇒ jamais supposée
+antérieure ; H5 historique **mixte** ; H6 données identiques **avec et sans**
+information future ⇒ résultat **identique** ; H7 gardes structurelles.
+Fixture : `"driver": "JOCKEY_A17"` (format réellement consommé :
+`pm['driver'] ?? pm['jockey']`, puis `['nom']` si `Map`, ou la `String`).
+
+`[DÉMONTRÉ]` **Attendus recalculés manuellement** (hors exécution du code) sur H5 :
+4 courses antérieures (places 1, 3, 2, 1) et 3 postérieures (1, 1, 1) ⇒
+victoires antérieures **2** ⇒ taux **50** ⇒ `JOCKEY_A17|50|100` ; top-3
+antérieurs **4/4** ⇒ **100** ; hippodrome **`4|2|4`** ; terrain normalisé en
+**minuscules** ⇒ **`bon|4|2|4`** ; repos **20** ; musique par distance : **4**
+entrées. La valeur `4|2|4` est **confirmée par calcul**, non retenue parce
+qu'elle correspondrait à la sortie du code.
+
+`[MESURÉ]` **Raccordement vérifié sur le code d'exécution** (5 sites, lignes
+2241 / 2440 / 2526 / 2603 / 2673) ; prédicat d'antériorité présent **cinq fois**
+(l. 4331, 4664, 4714, 4745, 4901) et dans `dateDerniereCourseAvant` (l. 5157,
+filtre l. 5160). **Non-régressions** : +33 (5 suites) puis +24 (4 suites en
+re-vérification du 25/12). `flutter analyze` ciblé : **No issues found!**
+
+### 20.4 A01 — concurrence des écritures inter-zones (détail définitif)
+
+`[DÉMONTRÉ]` **Soldé sans modification** le 25/12/2026. La correction date du
+mandat du 23/12 (§4.1 : `cad8570` — sérialisation **FIFO** inter-zones,
+`ventilationAvant` lue dans la **section sérialisée**, indicateur de divergence
+courante G6-D, resynchronisation du cache prefs avant relecture G6-E).
+
+`[MESURÉ]` Preuves **rejouées** sur le code définitif, toutes vertes :
+`mandat2312_g6_contre_epreuves_test.dart`,
+`mandat2312_serialisation_interzones_test.dart` (IZ1),
+`mandat2312_tg85_refus_huit_sites_test.dart`,
+`mandat2312_tg86_dedup_gains_tardifs_refus_test.dart` → **+18 réussis,
+2 ignorés**. Les **2 ignorés** sont déclarés dans `tg85` (l. 175 et l. 258,
+« MONTAGE INCOMPLET ») et **antérieurs au mandat**. Famille A01 complète
+(6 fichiers, `g6_contre_epreuves`, `serialisation_interzones`, `tg67`, `tg68`,
+`tg69`, `b1_a01_a05`) : **+17, 0 ignoré**.
+
+`[DÉMONTRÉ]` Les corrections A02/A04/A06/A14/A17 **n'ont pas invalidé** ces
+preuves : **aucun défaut résiduel démontré**, aucune modification inutile
+n'a été introduite.
+
+### 20.5 Validation globale définitive — rappel des grandeurs
+
+`[MESURÉ]` Code validé : **`451f7b6b2e3d27cd63505c28337220d97cb4b333`**
+(`lib/` et `test/` **strictement identiques** dans `1aefdc5`, `39ae1e4` :
+`git diff --name-only 451f7b6..HEAD -- lib test` → sortie vide).
+
+| Grandeur | Valeur mesurée |
+|---|---|
+| Fichiers de tests | **626** (`find test -name "*_test.dart"`) |
+| Suites exécutées | **626** (`allSuites.count = 626`) |
+| Tests | **8 927** `testDone` = **8 079 visibles** + **845 internes** + **3 ignorés** |
+| Réussites | **8 924** (8 079 visibles + 845 internes), **0 échec**, **0 erreur**, **0 timeout** |
+| Ignorés | **3** (voir ci-dessous) |
+| Code de sortie | **`EXIT = 0`** |
+| Événement final | **`done.success = true`** · durée **848 708 ms** |
+| Inventaire `verifier_lot.py` | attendus **626**, retrouvés **626**, hors périmètre `[]`, échecs **0**, fin positive `True`, lignes hors JSON 817 |
+| Analyse statique | **89 `info`** · **0 `warning`** · **0 `error`** · **0 item dans `lib/`** |
+| Journal | `docs/preuves_validation_20261225/suite_complete.jsonl` — 12 027 657 o — SHA-256 `237d8f91cc026d8bfea1f0530162298ac9db757255f4276fbc0f64db6238065e` |
+
+`[DÉCLARÉ]` **Les 3 ignorés** : (1) `a26_coexistence_bareme_test.dart`
+« A26-COEX-2.1 — PREUVE HISTORIQUE » (constatait la divergence **avant**
+convergence, devenue fausse par construction ; contrat actuel vérifié par
+`test/a26_convergence_test.dart`) ; (2) et (3) `mandat2312_tg85_refus_huit_sites_test.dart`
+l. 175 et l. 258, « MONTAGE INCOMPLET », déclarés **avant** ce mandat.
+Aucun ignoré n'a été ajouté durant ce mandat.
+
+`[MESURÉ]` Analyse statique détaillée (`docs/preuves_validation_20261225/analyze_globale_complet.txt`,
+93 lignes, EXIT=1 — code du à la seule présence d'`info` préexistantes) :
+56 `avoid_print` (outils `tool/`, scripts), 9 `unnecessary_string_interpolations`,
+8 `unnecessary_brace_in_string_interps`, 5
+`unnecessary_nullable_for_final_variable_declarations`, 2 `unnecessary_import`,
+2 `unintended_html_in_doc_comment`, 2 `constant_identifier_names`,
+1 `unused_import`, 1 `unused_element`, 1 `unnecessary_string_escapes`,
+1 `prefer_interpolation_to_compose_strings`, 1 `file_names`.
+
+`[MESURÉ]` **Preuves archivées** (`docs/preuves_validation_20261225/`) :
+`suite_complete.jsonl` (12 027 657 o), `suite_complete.sha256`,
+`analyze_globale.txt`, `analyze_globale_complet.txt`, `sha_fige.txt`
+(`451f7b6b2e3d27cd63505c28337220d97cb4b333`), `exit_code.txt` (`0`),
+`inventaire_lot.txt`.
+
+### 20.6 APK, préversion, sauvegarde, GitHub — état définitif
+
+- `[MESURÉ]` **APK universelle signée** : `76 243 397 o` · SHA-256
+  `ff24caf6526e87c374816f91b344f78b769f3c5f6df6e96f8cafef17cf19c5ef` ·
+  `com.racepredictor.predict` · versionName `9.94.0` / versionCode `184` ·
+  architectures `arm64-v8a`, `armeabi-v7a`, `x86_64` · `apksigner verify` :
+  **Verifies** (v2 = `true`, 1 signataire) · compilée depuis `451f7b6`.
+  Copie de livraison : `/home/user/livrables/Pronostic_Hippique_2_451f7b6_app-release.apk`
+  (SHA-256 identique, vérifié le 25/12).
+- `[MESURÉ]` **Préversion** : `preview_server.py` — port **5060**, PID
+  **415387**, HTTP **200**, `main.dart.js` **6 372 290 o** réellement servi,
+  `<title>Pronostic Hippique</title>`, `flutter_bootstrap.js` 9 517 o HTTP 200,
+  en-têtes `Cache-Control: no-cache, no-store, must-revalidate` /
+  `Pragma: no-cache` / `Expires: 0`. **Application servie, non un listing.**
+  Service **non redémarré** (déjà actif et sain).
+- `[MESURÉ]` **Sauvegarde** : `https://www.genspark.ai/api/files/s/QhA7H3Rs`
+  (`141 670 345 o`). `[MESURÉ]` Téléchargement depuis le sandbox :
+  **HTTP 403** (`{"detail":"Access denied","reason":"Backend denied access"}`,
+  59 octets) — **le SHA-256 de l'archive n'a PAS pu être calculé** et sa
+  restauration intégrale **n'a PAS pu être contrôlée**. Vérification
+  **substituée** sur copie isolée : HEAD
+  `1aefdc537cdf41ddc9a34ab7283dd6403e8ac7fc`, TREE
+  `1b3a8fb9696579de170e7c4dfbb68d854068058f`, `git fsck` propre, arbre de
+  travail propre, **2 123 fichiers suivis**, **639 fichiers de test**.
+  `[DÉCLARÉ]` **Cette vérification n'est pas la restauration de l'archive.**
+  **Réserve ouverte** jusqu'au contrôle indépendant du fichier.
+- `[MESURÉ]` **GitHub** : branche `main` · `HEAD = origin/main =
+  39ae1e45d78ddbf1d6edf3d0845cba5a1c888f87` · arbre de travail **propre** ·
+  commits `0406cca`, `5045b72`, `451f7b6`, `1aefdc5`, `39ae1e4` **tous présents**
+  dans `origin/main` · **aucune divergence**, **aucun force push**,
+  **aucune branche secondaire**.

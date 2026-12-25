@@ -5893,3 +5893,31 @@ APK universelle **76 243 397 o**, SHA-256
 `ff24caf6526e87c374816f91b344f78b769f3c5f6df6e96f8cafef17cf19c5ef`, v2 vérifiée ;
 préversion reconstruite et servant l'application ;
 preuves dans `docs/preuves_validation_20261225/`.
+
+---
+
+### 13.8 Rapport définitif A01 → A17 — qualifications (25/12/2026)
+
+`[DÉCLARÉ]` Le rapport individuel des **17 constats A01–A17**, avec les quatre
+qualifications autorisées, est au **§20** de
+`docs/RAPPORT_CONSOLIDE_UNIQUE_BLOCS_1_ET_2_20261222.md` (section ajoutée en
+ajout seul). Synthèse :
+
+| Qualification | Constats | Nombre |
+|---|---|---|
+| Défaut résiduel démontré et corrigé | A02, A04, A05, A06, A07, A08, A11, A12, A13, A14, A15, A16, A17 | **13** |
+| Déjà corrigé — preuves existantes suffisantes | A01, A03 | **2** |
+| Constat non confirmé — justification fournie | A09, A10 | **2** |
+| Limite scientifique documentée | *(aucun constat A01–A17)* | **0** |
+
+`[DÉCLARÉ]` La qualification « Limite scientifique documentée » n'a **pas** été
+attribuée artificiellement : la seule limite scientifique du dossier est la
+limite de **traçabilité** du critère H (§15.2), **hors** périmètre A01–A17, et
+elle ne masque aucun défaut technique confirmé non corrigé.
+
+`[MESURÉ]` Aucun fichier `lib/` ni `test/` n'a été modifié depuis le code
+validé `451f7b6b2e3d27cd63505c28337220d97cb4b333`
+(`git diff --name-only 451f7b6..HEAD -- lib test` → sortie vide). Cette section
+et le §20 sont **documentaires** (ajout seul). Preuves complémentaires
+archivées : `docs/preuves_validation_20261225/analyze_globale_complet.txt`
+(analyse détaillée : 89 `info`, 0 `warning`, 0 `error`, 0 item dans `lib/`).
