@@ -5921,3 +5921,29 @@ validé `451f7b6b2e3d27cd63505c28337220d97cb4b333`
 et le §20 sont **documentaires** (ajout seul). Preuves complémentaires
 archivées : `docs/preuves_validation_20261225/analyze_globale_complet.txt`
 (analyse détaillée : 89 `info`, 0 `warning`, 0 `error`, 0 item dans `lib/`).
+
+### 13.9 Passe complémentaire A05 / A14 / A17 — 25/12/2026 (ajout seul)
+
+`[DÉCLARÉ]` Section **documentaire, en ajout seul** ; le détail complet est au
+**§21** de `docs/RAPPORT_CONSOLIDE_UNIQUE_BLOCS_1_ET_2_20261222.md`.
+
+| Point | Résultat |
+|---|---|
+| **A05** | `[MESURÉ]` **34** témoins (24 + 7 + 3), et non 31. T24 référence `_relance` ⇒ warning `unused_element` résorbé |
+| **A14** | `[DÉMONTRÉ]` fiche et moteur lisent **le même getter** `scoreMouvementCoteUtilise` — **aucun recalcul** |
+| **A17** | `[DÉMONTRÉ]` fiabilité de l'heure **fondée sur le CONTRAT** (`_sourcePublieUneHeureDeCourse`), jamais déduite de la valeur ; jour civil nu ⇒ **antériorité stricte** ; **aucun horodatage inventé** |
+| **Différentiel** | `[MESURÉ]` 11 fichiers (6 prod / 5 test), 0 suppression, 0 skip ajouté, 0 test supprimé, périmètres interdits intacts |
+| **Validation** | `[MESURÉ]` `076759e`, **628** fichiers, **8 966** réussites, **0** échec, **3** skips, **0 warning / 0 error**, EXIT 0 |
+| **APK** | `[MESURÉ]` 76 243 397 o, SHA-256 `4869664d…ccf7c37d`, apksigner **Verifies** v2, 1 signataire, arm64-v8a + armeabi-v7a, v9.94.0 / 184 |
+| **Préversion** | `[MESURÉ]` port 5060, HTTP 200, `main.dart.js` 6 374 079 o, no-cache, `--pwa-strategy=none` |
+
+`[MESURÉ]` **Réconciliation de l'écart** : 8 924 → 8 966 = **+42**, expliqué
+fichier par fichier (+14 T24, +7 A05-occ, +5 H8–H12, +3 recalibration,
++9 sous-tests `widget_tester` A14, +1 caché A05-occ, +3 cachés `nourl`).
+
+`[MESURÉ]` **Incident** : premier `assembleRelease` → `No space left on device`.
+Libération de **3,0 Go** de caches **régénérables** uniquement ; **aucun
+journal, aucune preuve, aucune sauvegarde supprimés**. Second build : succès.
+
+Preuves : `docs/preuves_tests_cibles_20261225/` et
+`docs/preuves_validation_20261225c/`.

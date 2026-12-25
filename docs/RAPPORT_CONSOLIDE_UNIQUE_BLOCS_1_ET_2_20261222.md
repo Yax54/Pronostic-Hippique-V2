@@ -1566,3 +1566,136 @@ Aucun ignoré n'a été ajouté durant ce mandat.
   commits `0406cca`, `5045b72`, `451f7b6`, `1aefdc5`, `39ae1e4` **tous présents**
   dans `origin/main` · **aucune divergence**, **aucun force push**,
   **aucune branche secondaire**.
+
+---
+
+## §21 — Passe complémentaire A05 / A14 / A17 (25/12/2026) — ajout seul
+
+`[DÉCLARÉ]` Cette section est **documentaire, en ajout seul**. Aucune ligne
+antérieure n'a été modifiée. Elle clôt les cinq points de la consigne reçue
+après `865c408`.
+
+### §21.1 A05 — réconciliation des témoins
+
+`[MESURÉ]` **34 témoins** (et non 31) :
+
+| Suite | Témoins |
+|---|---|
+| `test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart` | **24** (T1–T23 + T24 « après 3 relances, la ventilation valide est inchangée ») |
+| `test/mandat2312_a05_occurrences_equivalentes_test.dart` | **7** (P1–P3, F1–F4) |
+| `test/services/recalibration_dynamique_test.dart` | **3** (A05-occ-1/2/3) |
+| **Total** | **34** |
+
+`[DÉMONTRÉ]` T24 référence le helper `_relance` qui, auparavant, n'était
+référencé nulle part : le warning `unused_element` de
+`docs/preuves_validation_20261225/analyze_globale_complet.txt:43` a disparu.
+
+### §21.2 A14 — cohérence stricte de la note affichée
+
+`[DÉMONTRÉ]` **Sans aucun recalcul indépendant** : la fiche
+(`lib/screens/fiche_cheval_screen.dart`) et le moteur
+(`lib/services/ia_pronostic_engine.dart`) lisent **le même getter**
+`ZtPartant.scoreMouvementCoteUtilise`. Chaîne vérifiée :
+
+`ZtPartant.scoreMouvementCoteUtilise` (50.0 si `temporellementInadmissible`)
+→ `final scoreMouvCoteUtilise = p.scoreMouvementCoteUtilise;` (moteur l.1797)
+→ `ScoresCriteres(mouvCote: scoreMouvCoteUtilise)` (l.1924)
+→ `scoresBrutsV6` relit les 19 notes (`score_brut_v6.dart:181`).
+
+La valeur affichée est donc **la note effectivement employée** ; la mesure
+brute n'est plus présentée comme la note du critère.
+
+### §21.3 A17 — fiabilité fondée sur le CONTRAT de la source
+
+`[MESURÉ]` Balayage exhaustif de `test/fixtures_corpus/*_perfdet.json` :
+**1 938 / 1 938** dates historiques à `00:00:00` heure locale, **0** avec une
+heure. Le contrat `coursesCourues[]` du PMU ne contient **aucun champ
+horaire** (`date`, `timezoneOffset`, `hippodrome`, `nomPrix`, `discipline`,
+`allocation`, `distance`, `nbParticipants`, `tempsDuPremier`, `participants`).
+
+`[DÉMONTRÉ]` Conséquence : **une heure différente de minuit ne constitue pas
+à elle seule une preuve de fiabilité**. La première implémentation
+(`dateLocale.hour != 0`) déduisait la précision de la **représentation** ;
+elle est remplacée par une lecture du **contrat** :
+
+```dart
+final bool heureFiable = _sourcePublieUneHeureDeCourse(cr);
+```
+
+`_sourcePublieUneHeureDeCourse` reconnaît nommément `heureDepart`, `heure`,
+`startTime`, `postTime`. **Aucun horodatage n'est inventé.**
+
+Contrat en 5 cas, porté par la propriété `_CoursePassee.estAdmissibleAvant` :
+
+1. jour civil strictement antérieur ⇒ **admis** ;
+2. jour civil postérieur ⇒ **inadmissible** ;
+3. jour même + champ horaire publié ⇒ comparaison stricte d'instants ;
+4. jour même sans preuve d'heure ⇒ **exclu** ;
+5. performance de la course analysée ⇒ **exclue**.
+
+Les **6 sites filtrants** (jockey, terrain, hippodrome, musique/distance, etc.)
+appellent tous `c.estAdmissibleAvant(departCourse)` ; plus aucun
+`c.dateLocale.isBefore(departCourse)` ne subsiste (0 occurrence).
+
+Témoins : **H7** réécrit sur le contrat, **H8–H12** ajoutés —
+H8 jour même exclu · H9 antérieur admis · H10 postérieur refusé ·
+H11 champ horaire explicite ⇒ retour à la comparaison d'instants ·
+H12 heure ≠ minuit **sans** champ horaire ⇒ jour même toujours exclu.
+
+### §21.4 Contrôle différentiel
+
+`[MESURÉ]` `git diff --name-status d754740..HEAD` : **11 fichiers**
+(6 production, 5 test), **0 suppression**.
+Aucune modification de `pubspec.yaml`, `pubspec.lock`, `android/`, `ios/`,
+`web/`, `analysis_options.yaml`, `lib/screens/paris_detail_screen.dart`,
+`lib/services/ia_pronostic_engine.dart`.
+Aucune ligne touchée dans `analyseJourneeComplete()`, `scoreIA`, les poids IA,
+le composite des 19 critères, les 7 seuils D4, TOP3/ELO/gains,
+`kPurgeE1CActivee`, `_maxPronostics`, `_maxPronosticsAge`.
+Tests supprimés : **0** · `skip:` ajoutés : **0** · assertions retirées : **1**,
+remplacée par une assertion **plus stricte** (`>= 5` → `>= 6`).
+Détail : `docs/preuves_tests_cibles_20261225/CONTROLE_DIFFERENTIEL.md`.
+
+### §21.5 Validation globale
+
+`[MESURÉ]` SHA figé `076759e11b173c5a72d34b899168eb4c022b2852`,
+`flutter test --machine --concurrency=2`, **EXIT 0**, preuves dans
+`docs/preuves_validation_20261225c/`.
+
+| | Référence (`d754740`) | Finale (`076759e`) |
+|---|---|---|
+| Fichiers de test | 626 | **628** |
+| Réussites | 8 924 | **8 966** |
+| Échecs | 0 | **0** |
+| Skips | 3 | **3** (les mêmes, justifiés) |
+| `error` / `warning` / `info` | 0 / 2 / 87 | **0 / 0 / 87** |
+
+`[MESURÉ]` Écart **+42** intégralement réconcilié par fichier : +14 (A05 T24)
++7 (A05-occ) +5 (A17 H8–H12) +3 (recalibration) +9 (sous-tests `widget_tester`
+de la suite A14) +1 (cas caché A05-occ) +3 (cas cachés `nourl`) = **42**.
+
+`[MESURÉ]` Le dernier warning (`unused_import shared_preferences`,
+`test/mandat2312_a02_refus_preservation_test.dart:42`) a été résorbé par le
+commit `076759e` — import jamais référencé, retrait sans effet sémantique.
+Les 87 `info` restants sont **tous** `avoid_print` dans `tool/`, préexistants.
+
+### §21.6 Livrables
+
+`[MESURÉ]` **APK universelle signée** :
+`build/app/outputs/flutter-apk/app-release.apk`, **76 243 397 o**,
+SHA-256 `4869664db0b10dfd1c924d919bd1c1be6cde7f40a93fc80044e08918ccf7c37d`,
+`apksigner verify` ⇒ **Verifies**, schéma **v2**, **1 signataire**
+(`CN=Flutter App`, RSA 2048), ABIs `arm64-v8a` + `armeabi-v7a`,
+`package com.racepredictor.predict`, `versionName 9.94.0`, `versionCode 184`.
+
+`[MESURÉ]` **Préversion** : `preview_server.py --port 5060`,
+`build/web/main.dart.js` **6 374 079 o** (SHA-256
+`456dc6b1faa33fafac013ad85ad44b2e094915f0867894aef7889f72e648f47b`),
+HTTP **200**, en-têtes `Cache-Control: no-cache, no-store, must-revalidate` /
+`Pragma: no-cache` / `Expires: 0`, build `--pwa-strategy=none`.
+
+`[MESURÉ]` **Incident de build résolu** : premier `assembleRelease` en échec
+`java.io.IOException: No space left on device` (disque à 100 %). Libération
+de **3,0 Go** de caches **régénérables** uniquement (`build/app`,
+`build/test_cache`, `~/.gradle/caches/8.12/transforms`) — **aucun journal,
+aucune preuve, aucune sauvegarde supprimés**. Second build : **succès**.
