@@ -125,6 +125,19 @@ class MouvementAdmissibleR {
   /// Motif lisible. Jamais vide.
   final String motif;
 
+  /// ★ ARBITRAGE A14 — BORNE EFFECTIVE appliquée à la sélection : la plus
+  /// restrictive des deux (`instantReference` et `limiteVerrouillageT10`).
+  ///
+  /// `null` quand aucune borne n'a pu être calculée (départ indéterminé,
+  /// fenêtre de R fermée, preuve absente ou non recevable) : on n'invente alors
+  /// aucune borne.
+  final DateTime? borneEffective;
+
+  /// ★ ARBITRAGE A14 — vrai quand l'exclusion est due à l'INSTANT DE RÉFÉRENCE
+  /// (et non au verrou T−10) : la preuve existait avant T−10 mais n'était pas
+  /// encore disponible à l'instant de l'analyse.
+  final bool horsInstantReference;
+
   const MouvementAdmissibleR({
     required this.numero,
     required this.admissibilite,
@@ -132,6 +145,8 @@ class MouvementAdmissibleR {
     required this.dernierSnap,
     required this.variationPct,
     required this.motif,
+    this.borneEffective,
+    this.horsInstantReference = false,
   });
 
   bool get estAdmissible => admissibilite == AdmissibiliteMouvementR.admissible;
@@ -277,30 +292,81 @@ MouvementAdmissibleR selectionnerMouvementAdmissibleR({
     );
   }
 
-  // ── 5. Le DERNIER mouvement acquis AVANT OU À la limite. Égalité admise.
+  // ── 4 bis. ★ ARBITRAGE A14 (25/12/2026) — LES DEUX BORNES, SIMULTANÉMENT.
+  //
+  //   DÉFAUT MESURÉ (sonde `zz_a14_residuel_probe_test.dart`, T−12 vs ref
+  //   T−20) : seule la borne T−10 ABSOLUE était appliquée. Une preuve acquise
+  //   à T−12 — donc avant le verrou, mais APRÈS l'instant de référence —
+  //   était déclarée `admissible` avec son différentiel PLEIN
+  //   (`poidsEffectif × 40`) dans une analyse référencée à T−20, alors que
+  //   l'en-tête de ce fichier promet qu'« aucune information acquise après
+  //   cet instant n'intervient ». Elle intervenait.
+  //
+  //   L'arbitrage rendu le 25/12/2026 est explicite :
+  //     • une information acquise après l'instant de référence d'une analyse
+  //       ne doit jamais influencer cette analyse ;
+  //     • pour tout chemin soumis au verrou T−10, les DEUX bornes s'appliquent
+  //       simultanément : `dernierSnap <= instantReference` ET
+  //       `dernierSnap <= limiteVerrouillageT10` ;
+  //     • la BORNE EFFECTIVE est donc la plus restrictive des deux.
+  //
+  //   ⚠️ L'instant de référence est bien l'instant de DISPONIBILITÉ des
+  //      informations pour le chemin concerné : c'est le temps du marché auquel
+  //      l'analyse prétend être produite (PersistanceActualisationT0 §2 :
+  //      « le temps du marché auquel on prétend produire l'état B » ;
+  //      `raccordement_cycle_t0.dart` ARB-52 : « instant de l'analyse »). Ce
+  //      n'est ni une horloge technique, ni l'instant de persistance.
+  //
+  //   ⚠️ ÉGALITÉ ADMISE AUX DEUX BORNES : `!isAfter(borne)` — la preuve
+  //      acquise EXACTEMENT à l'instant de référence est disponible à cet
+  //      instant, et celle acquise exactement à T−10 est admise (PMU-7).
+  //
+  //   ⚠️ AUCUNE FORMULE N'EST TOUCHÉE : ni le barème `MouvementCote.scoreIA`,
+  //      ni le poids de R, ni la fenêtre de 30 min, ni la formule composite.
+  //      Seule la SÉLECTION d'une preuve est bornée par ce qu'elle prétend
+  //      décrire.
+  final DateTime borneEffective =
+      instantReference.isBefore(limite) ? instantReference : limite;
+
+  // ── 5. Le DERNIER mouvement acquis AVANT OU À la borne effective.
+  //    Égalité admise. `recevables` est déjà trié du plus récent au plus ancien.
   recevables.sort((a, b) => b.dernierSnap.compareTo(a.dernierSnap));
   MouvementCote? retenu;
   for (final m in recevables) {
-    if (!m.dernierSnap.isAfter(limite)) {
+    if (!m.dernierSnap.isAfter(borneEffective)) {
       retenu = m;
       break;
     }
   }
 
   // ── 6. Aucun mouvement admissible : la ou les preuves disponibles sont
-  //    POSTÉRIEURES au verrou. Elles sont EXCLUES, et le motif le dit —
-  //    on ne les remplace pas silencieusement par la valeur neutre.
+  //    POSTÉRIEURES à la borne effective. Elles sont EXCLUES, et le motif le
+  //    dit — on ne les remplace pas silencieusement par la valeur neutre.
   if (retenu == null) {
     final plusRecent = recevables.first;
+    final bool horsReference =
+        instantReference.isBefore(limite) &&
+        plusRecent.dernierSnap.isAfter(instantReference);
     return MouvementAdmissibleR(
       numero: numero,
       admissibilite: AdmissibiliteMouvementR.exclu,
       score: null,
       dernierSnap: plusRecent.dernierSnap,
       variationPct: plusRecent.variationPct,
-      motif: 'preuve acquise après la limite T−10 '
-          '(${plusRecent.dernierSnap.toIso8601String()} > '
-          '${limite.toIso8601String()}) : exclue du calcul verrouillé',
+      motif: horsReference
+          ? 'preuve acquise après l\'instant de référence '
+              '(${plusRecent.dernierSnap.toIso8601String()} > '
+              '${instantReference.toIso8601String()}) : elle n\'était pas '
+              'disponible pour une analyse référencée à cet instant, elle est '
+              'donc exclue du calcul (borne effective = la plus restrictive '
+              'des deux : instant de référence et limite T−10 '
+              '${limite.toIso8601String()})'
+          : 'preuve acquise après la limite T−10 '
+              '(${plusRecent.dernierSnap.toIso8601String()} > '
+              '${limite.toIso8601String()}) : exclue du calcul verrouillé',
+      // La borne effectivement appliquée, exposée pour être vérifiable.
+      borneEffective: borneEffective,
+      horsInstantReference: horsReference,
     );
   }
 
@@ -321,8 +387,12 @@ MouvementAdmissibleR selectionnerMouvementAdmissibleR({
     dernierSnap: retenu.dernierSnap,
     variationPct: retenu.variationPct,
     motif: 'preuve acquise à ${retenu.dernierSnap.toIso8601String()}, '
-        'au plus tard à la limite T−10 '
-        '(${limite.toIso8601String()})$suffixe',
+        'au plus tard à la borne effective '
+        '(${borneEffective.toIso8601String()}'
+        '${borneEffective == limite ? ' = limite T−10' : ' = instant de '
+            'référence, plus restrictive que la limite T−10 '
+            '${limite.toIso8601String()}'})$suffixe',
+    borneEffective: borneEffective,
   );
 }
 

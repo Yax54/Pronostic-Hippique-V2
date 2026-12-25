@@ -290,12 +290,23 @@ void main() {
       final ZtCourse course = _course(depart: depart);
       await capturerA(course);
 
-      // Mouvement admissible acquis 20 min avant le départ, donc AVANT T−10.
+      // ★★ ARBITRAGE A14 (25/12/2026) — INSTANT D'ACQUISITION CORRIGÉ.
+      //    L'instant de référence de ce témoin est [kInstantDeReference] et le
+      //    départ est à `ref + 25 min` ([kDelaiAvantDepart]) : la borne
+      //    effective est donc `ref`, la plus restrictive des deux (l'instant de
+      //    référence et la limite T−10, qui tombe à `ref + 15 min`). Un
+      //    mouvement acquis à T−20 portait un `dernierSnap` à `ref + 5 min`,
+      //    soit APRÈS l'instant de l'analyse : il est désormais `exclu`, l'état
+      //    B redevenait identique à A et le service rendait `sansEvolution`.
+      //    L'acquisition est donc placée EXACTEMENT à `ref` (T−25), où
+      //    l'égalité est admise, la fenêtre d'activation de R reste ouverte
+      //    (25 min ∈ [0, 30]) et le verrou T−10 est respecté avec 15 minutes de
+      //    marge. Variation (−30 %), objectif et assertions : INCHANGÉS.
       _injecterMouvement(
         depart: depart,
         numeros: <String>['1', '2', '3'],
         variationPct: -30.0,
-        minutesAvantDepart: 20.0,
+        minutesAvantDepart: 25.0,
       );
 
       final ResultatActualisation r = await PersistanceActualisationT0(depot)
@@ -318,11 +329,13 @@ void main() {
       final ZtCourse course = _course(depart: depart);
       await capturerA(course);
 
+      // ★★ ARBITRAGE A14 — acquisition placée à `ref` (T−25) : la borne
+      //    effective est `ref` (justification complète au cas B).
       _injecterMouvement(
         depart: depart,
         numeros: <String>['1', '2', '3'],
         variationPct: -30.0,
-        minutesAvantDepart: 20.0,
+        minutesAvantDepart: 25.0,
       );
 
       final PersistanceActualisationT0 service =
@@ -363,11 +376,13 @@ void main() {
       final DateTime ref = kInstantDeReference;
 
       // 1) B évolue : mouvement admissible.
+      // ★★ ARBITRAGE A14 — acquisition placée à `ref` (T−25) : la borne
+      //    effective est `ref` (justification complète au cas B).
       _injecterMouvement(
         depart: depart,
         numeros: <String>['1', '2', '3'],
         variationPct: -30.0,
-        minutesAvantDepart: 20.0,
+        minutesAvantDepart: 25.0,
       );
       final ResultatActualisation b1 = await service.enregistrer(
         cleIdentite: cleIdentite,
@@ -383,13 +398,23 @@ void main() {
       //    remplace, exactement comme le fait l'acquisition réelle.
       //
       // ⚠️ La sélection ARB-51 prend le mouvement le PLUS RÉCENT dont
-      //    `dernierSnap ≤ limite`. Le second (acquis 18 min avant le départ)
-      //    est plus récent que le premier (20 min) : c'est lui qui est retenu.
+      //    `dernierSnap ≤ borne`. Le second est plus récent que le premier
+      //    (acquis, lui, à `ref`) : c'est lui qui est retenu.
+      // ★★ ARBITRAGE A14 — ce second mouvement était acquis à T−18, soit
+      //    `ref + 7 min`, donc APRÈS l'instant de référence `ref + 1 min` de
+      //    l'appel ci-dessous : il était `exclu` et l'état restait celui du
+      //    premier B (`sansEvolution` au lieu de `ecrite`). Il est placé à
+      //    T−24, soit `ref + 1 min` = EXACTEMENT la borne effective de cet
+      //    appel (`min(ref + 1 min, ref + 15 min)`), où l'égalité est admise.
+      //    Il demeure STRICTEMENT plus récent que le premier (T−25) : la
+      //    démonstration « la plus récente des preuves admissibles est
+      //    retenue » et la valeur de barème attendue (−15 % ⇒ 62) sont
+      //    intégralement conservées.
       _injecterMouvement(
         depart: depart,
         numeros: <String>['1', '2', '3'],
         variationPct: -15.0,
-        minutesAvantDepart: 18.0,
+        minutesAvantDepart: 24.0,
       );
 
       final ResultatActualisation b2 = await service.enregistrer(
@@ -443,11 +468,13 @@ void main() {
 
       // Une variation FAIBLE (−15 % → scoreIA 62) sur un partant de rang bas
       // modifie son score normalisé sans bouleverser l'ordre du classement.
+      // ★★ ARBITRAGE A14 — acquisition placée à `ref` (T−25) : la borne
+      //    effective est `ref` (justification complète au cas B).
       _injecterMouvement(
         depart: depart,
         numeros: <String>['8'],
         variationPct: -15.0,
-        minutesAvantDepart: 20.0,
+        minutesAvantDepart: 25.0,
       );
       final ResultatActualisation b1 = await service.enregistrer(
         cleIdentite: cleIdentite,
@@ -502,11 +529,13 @@ void main() {
           PersistanceActualisationT0(depot);
       final DateTime ref = kInstantDeReference;
 
+      // ★★ ARBITRAGE A14 — acquisition placée à `ref` (T−25) : la borne
+      //    effective est `ref` (justification complète au cas B).
       _injecterMouvement(
         depart: depart,
         numeros: <String>['1', '2'],
         variationPct: -30.0,
-        minutesAvantDepart: 20.0,
+        minutesAvantDepart: 25.0,
       );
       final ResultatActualisation b1 = await service.enregistrer(
         cleIdentite: cleIdentite,
@@ -522,11 +551,18 @@ void main() {
       final int avant =
           CoteTrackerService.instance.mouvementsPourCourse(_courseKey(depart))
               .length;
+      // ★★ ARBITRAGE A14 — cette preuve supplémentaire était acquise à T−19,
+      //    soit `ref + 6 min`, donc APRÈS l'instant de référence `ref + 1 min`
+      //    de l'appel ci-dessous : elle était `exclue`. Elle est placée à
+      //    T−24, soit `ref + 1 min` = exactement la borne effective de cet
+      //    appel. Elle reste une preuve NOUVELLE et CONSERVÉE (assertion
+      //    `apres > avant`), de variation −3 % ⇒ scoreIA neutre 50 : l'état ne
+      //    change donc pas, ce que le témoin exige (`sansEvolution`).
       _injecterMouvement(
         depart: depart,
         numeros: <String>['4', '5'],
         variationPct: -3.0,
-        minutesAvantDepart: 19.0,
+        minutesAvantDepart: 24.0,
       );
       final int apres =
           CoteTrackerService.instance.mouvementsPourCourse(_courseKey(depart))
@@ -557,11 +593,13 @@ void main() {
           PersistanceActualisationT0(depot);
       final DateTime ref = kInstantDeReference;
 
+      // ★★ ARBITRAGE A14 — acquisition placée à `ref` (T−25) : la borne
+      //    effective est `ref` (justification complète au cas B).
       _injecterMouvement(
         depart: depart,
         numeros: <String>['1', '2'],
         variationPct: -30.0,
-        minutesAvantDepart: 20.0,
+        minutesAvantDepart: 25.0,
       );
       final ResultatActualisation b1 = await service.enregistrer(
         cleIdentite: cleIdentite,
@@ -583,11 +621,18 @@ void main() {
 
       // Un mouvement QUI CHANGERAIT les scores arrive, avec un instant de
       // référence encore admissible : seul le VERROU peut le refuser.
+      // ★★ ARBITRAGE A14 — ce mouvement était acquis à T−22, soit
+      //    `ref + 3 min`, donc APRÈS l'instant de référence `ref + 30 s` de
+      //    l'appel ci-dessous. Pour que la démonstration reste EXACTEMENT
+      //    « seul le VERROU refuse — le mouvement serait sinon admissible », il
+      //    est placé à T−24,5, soit `ref + 30 s` = exactement la borne
+      //    effective de cet appel (égalité admise). Le refus attendu reste
+      //    `apresVerrou` : la borne temporelle n'y intervient pas.
       _injecterMouvement(
         depart: depart,
         numeros: <String>['5', '6', '7'],
         variationPct: 35.0,
-        minutesAvantDepart: 22.0,
+        minutesAvantDepart: 24.5,
       );
       final ResultatActualisation b2 = await service.enregistrer(
         cleIdentite: cleIdentite,
@@ -613,11 +658,17 @@ void main() {
       final DateTime depart = kDepartCourse;
       final ZtCourse course = _course(depart: depart);
       await capturerA(course);
+      // ★★ ARBITRAGE A14 — acquisition placée à T−25 (`ref`), la borne
+      //    effective de tous les appels de ce groupe étant au plus tard
+      //    `cible = depart − 10 min` (`ref + 15 min`). Un mouvement à T−20
+      //    était postérieur à `instantReference` pour le cas « T−10 MOINS
+      //    1 seconde » et n'était donc pas admis. Les trois cas de bord
+      //    (T−10 −1 s, T−10 exact, T−10 +1 s) gardent exactement leur objet.
       _injecterMouvement(
         depart: depart,
         numeros: <String>['1', '2', '3'],
         variationPct: -30.0,
-        minutesAvantDepart: 20.0,
+        minutesAvantDepart: 25.0,
       );
       return (course: course, cible: course.heureDateTime.subtract(
         kFenetreVerrouillageT10,
@@ -677,11 +728,15 @@ void main() {
       final ZtCourse course = _course(depart: depart);
       await capturerA(course);
 
+      // ★★ ARBITRAGE A14 — acquisition placée à T−25 (`ref`) : la clôture est
+      //    appliquée à `cible = depart − 10 min`, donc la borne effective de la
+      //    tentative d'actualisation est `ref` lui-même. Un mouvement à T−20
+      //    était postérieur à `ref` et n'entrait pas dans l'état figé.
       _injecterMouvement(
         depart: depart,
         numeros: <String>['1', '2', '3'],
         variationPct: -30.0,
-        minutesAvantDepart: 20.0,
+        minutesAvantDepart: 25.0,
       );
 
       final DateTime cible = course.heureDateTime.subtract(
@@ -727,11 +782,15 @@ void main() {
       final ZtCourse course = _course(depart: depart);
       await capturerA(course);
 
+      // ★★ ARBITRAGE A14 — acquisition placée à T−25 (`ref`) : la clôture est
+      //    appliquée à `cible = depart − 10 min`, donc la borne effective de la
+      //    tentative d'actualisation est `ref` lui-même. Un mouvement à T−20
+      //    était postérieur à `ref` et n'entrait pas dans l'état figé.
       _injecterMouvement(
         depart: depart,
         numeros: <String>['1', '2', '3'],
         variationPct: -30.0,
-        minutesAvantDepart: 20.0,
+        minutesAvantDepart: 25.0,
       );
       final DateTime cible =
           course.heureDateTime.subtract(kFenetreVerrouillageT10);

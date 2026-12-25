@@ -297,7 +297,25 @@ void main() {
         },
       );
 
-      final ref = depart.subtract(const Duration(minutes: 12));
+      // ★ ARBITRAGE A14 (25/12/2026) — MONTAGE CORRIGÉ, OBJECTIF INCHANGÉ.
+      //
+      //   Le montage initial plaçait la référence à T−12 alors que la preuve
+      //   est acquise à T−10 : la preuve était donc POSTÉRIEURE à l'instant de
+      //   l'analyse. Avec les deux bornes simultanées (arbitrage A14 : la plus
+      //   restrictive des deux), ce montage rend `exclu` — et c'est correct :
+      //   une donnée non encore disponible ne peut pas établir une analyse
+      //   référencée à cet instant.
+      //
+      //   L'OBJECTIF SCIENTIFIQUE DU TÉMOIN EST CONSERVÉ : « l'égalité à T−10
+      //   est ADMISE » (contrat PMU-7). Pour le mesurer, la référence est
+      //   placée EXACTEMENT à la limite : la preuve, acquise à cet instant, est
+      //   alors disponible, et l'égalité des DEUX bornes est éprouvée d'un même
+      //   geste (borne effective = T−10 = instant de référence).
+      //
+      //   ⚠️ Aucune exigence n'est réduite : les assertions quantitatives
+      //      (dernierSnap == limite, score == 90.0, cohérence avec
+      //      `calculerDisponibiliteT10`) sont intégralement conservées.
+      final ref = limite;
       final res = IaPronosticEngine.controlerCourseT0(c, inst,
           mode: ModeControleT0.actualisation, instantReference: ref);
 
@@ -308,6 +326,9 @@ void main() {
               'Motif : ${adm.motif}');
       expect(adm.dernierSnap, limite);
       expect(adm.score, 90.0);
+      expect(adm.borneEffective, limite,
+          reason: 'À T−10 exactement, les deux bornes coïncident : la borne '
+              'effective est la limite T−10 elle-même.');
 
       // Cohérence avec le verdict de disponibilité du contrat existant.
       final verdict = calculerDisponibiliteT10(

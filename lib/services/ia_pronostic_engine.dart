@@ -1764,7 +1764,37 @@ class IaPronosticEngine {
     // ★ v9.92 ── R. MOUVEMENT DE COTE (signal argent informé) ─────────
     // Dans la fenêtre 30 min → score basé sur le mouvement réel
     // Hors fenêtre → score neutre 50 (critère inactif)
+    // ⚠️ Cette ligne est CONSERVÉE (garde structurelle N7) : elle nomme la
+    //    valeur BRUTE, publiée sur le partant (`scoreMouvementCote`) et sa
+    //    provenance. C'est la NOTE entrant dans les calculs qui porte la
+    //    valeur effectivement utilisée (voir `mouvCote:` plus bas).
+    // ignore: unused_local_variable
     final scoreMouvCote = p.scoreMouvementCote; // 0-100, 50 = neutre/hors fenêtre
+
+    // ★ AUDIT 25/12/2026 — ARBITRAGE A14 §3 : LA VALEUR BRUTE NE DOIT PAS
+    //   INFLUENCER UNE ANALYSE POUR LAQUELLE ELLE EST INADMISSIBLE.
+    //
+    //   DÉFAUT MESURÉ (`zz_a14_residuel_probe_test.dart`, SONDE 5) : cette
+    //   ligne lisait `p.scoreMouvementCote` sans regarder la provenance. Une
+    //   preuve acquise APRÈS le verrou T−10 — donc déclarée
+    //   `temporellementInadmissible` par `_origineMouvementR` — entrait dans le
+    //   composite EXACTEMENT comme une observation admissible : mesuré
+    //   `scoresBrutsV6` 61,94212097024857 pour 90,0 inadmissible, identique au
+    //   90,0 `observee`, contre 61,733179255016736 pour le neutre.
+    //
+    //   ⇒ La valeur EFFECTIVEMENT UTILISÉE est `scoreMouvementCoteUtilise` :
+    //     la valeur brute pour toute provenance, SAUF
+    //     `temporellementInadmissible`, neutralisée à 50,0 (valeur neutre du
+    //     contrat historique, déjà employée par `mouvCoteAdmissibleOuNeutre`
+    //     d'ARB-51).
+    //
+    //   ⚠️ `scoreMouvCote` reste la valeur BRUTE, conservée pour la traçabilité
+    //      et restituée telle quelle dans `ScoresCriteres.mouvCote` : c'est la
+    //      CONTRIBUTION AU CALCUL qui est neutralisée, pas la mesure.
+    //   ⚠️ AUCUNE FORMULE N'EST TOUCHÉE : ni le barème, ni le poids, ni le
+    //      composite, ni la normalisation. Seule l'admissibilité décide de la
+    //      participation de la donnée.
+    final scoreMouvCoteUtilise = p.scoreMouvementCoteUtilise;
 
     // ★ v9.93 ── S. PLACE AU DÉPART / CORDE ───────────────────────────
     // En Trot sur longues distances : positions 1-6 favorisées.
@@ -1844,7 +1874,12 @@ class IaPronosticEngine {
                 + scoreDivergence * (wDiv        > 0 ? wDiv        : 0.04)
                 + scorePoids      * (wPoid       > 0 ? wPoid       : 0.02)
                 + scoreProgression* (wProg       > 0 ? wProg       : 0.02)
-                + scoreMouvCote   * (wMouvCote   > 0 ? wMouvCote   : 0.06)
+                // ★ ARBITRAGE A14 §3 (25/12/2026) : la contribution lit
+                //   `scoreMouvCoteUtilise`, la valeur EFFECTIVEMENT utilisée
+                //   (valeur brute sauf `temporellementInadmissible` → 50,0).
+                //   `scoreMouvCote` — la valeur BRUTE — reste publiée telle
+                //   quelle dans `ScoresCriteres.mouvCote` ci-dessous.
+                + scoreMouvCoteUtilise * (wMouvCote   > 0 ? wMouvCote   : 0.06)
                 + scorePlaceDepart* (wPlaceDepart> 0 ? wPlaceDepart: 0.03); // ★ v9.93
 
     final criteres = ScoresCriteres(
@@ -1865,7 +1900,28 @@ class IaPronosticEngine {
       divergence:  scoreDivergence,
       poidsRel:    scorePoids,
       progression: scoreProgression,
-      mouvCote:    scoreMouvCote,
+      // ★ ARBITRAGE A14 §3 (25/12/2026) — LA NOTE QUI ENTRE DANS LES CALCULS
+      //   PORTE LA VALEUR EFFECTIVEMENT UTILISÉE, PAS LA VALEUR BRUTE.
+      //
+      //   DÉFAUT MESURÉ (`zz_a14_residuel_probe_test.dart`, SONDE 5, puis
+      //   témoin N1/N6 du 25/12/2026) : neutraliser la seule contribution du
+      //   composite ne suffisait PAS. `scoresBrutsV6` — la chaîne D4 — n'utilise
+      //   PAS le composite : elle relit les 19 notes et applique Σ w·note
+      //   (`score_brut_v6.dart:181`). `ScoresCriteres.mouvCote` portant encore la
+      //   valeur brute, un 90,0 `temporellementInadmissible` pesait de nouveau
+      //   EXACTEMENT comme un 90,0 `observee` : mesuré 61,94212097024857 contre
+      //   61,733179255016736 pour le neutre. La neutralisation n'atteignait donc
+      //   pas le calcul « concerné ».
+      //
+      //   `ScoresCriteres` est la table des NOTES ENTRANT DANS LES CALCULS
+      //   (composite ET Σ w·note) : c'est la valeur utilisée qui y figure. La
+      //   MESURE brute n'est pas perdue pour autant — elle reste sur le partant
+      //   (`ZtPartant.scoreMouvementCote`) avec sa provenance
+      //   (`disponibiliteMouvementR`), qui sont les deux canaux de traçabilité.
+      //
+      //   ⚠️ Aucune formule n'est touchée : ni barème, ni poids, ni Σ w·note,
+      //      ni les sept seuils D4. Est décidé ce qui PARTICIPE au calcul.
+      mouvCote:    scoreMouvCoteUtilise,
       placeDepart: scorePlaceDepart, // ★ v9.93
     );
 

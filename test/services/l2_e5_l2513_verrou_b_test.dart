@@ -402,13 +402,40 @@ void main() {
       //  ÉTAPE 2 — UN MOUVEMENT DE COTE ADMISSIBLE AVANT T−10
       // ══════════════════════════════════════════════════════════════════
       //
-      // Acquis 15 min avant le départ : soit 5 min APRÈS maintenant, donc
-      // avant T−10 (à 10 min du départ), et dans la fenêtre de 30 min de R.
+      // ★★ ARBITRAGE A14 (25/12/2026) — MONTAGE CORRIGÉ, OBJECTIF SCIENTIFIQUE
+      //    INCHANGÉ : « un mouvement réellement admissible produit un effet
+      //    mesurable sur les scores normalisés ».
+      //
+      //    POURQUOI LE MONTAGE INITIAL (T−15) A ÉTÉ CORRIGÉ — ET CE N'EST PAS
+      //    UN ASSOUPLISSEMENT :
+      //      • l'instant de RÉFÉRENCE de cette contre-épreuve est
+      //        [kInstantDeReference] (`instantReference` de l'étape 2, de
+      //        `sansPreuve`/`avecPreuve` à l'étape 3, et de
+      //        `service.enregistrer` aux étapes 4 et 9) ;
+      //      • le départ est à `kInstantDeReference + 20 min` ([kDelaiAvantDepart]),
+      //        donc un mouvement acquis à T−15 avait un `dernierSnap` situé
+      //        5 minutes APRÈS l'instant de l'analyse ;
+      //      • l'arbitrage du 25/12/2026 rend contractuel : `dernierSnap <=
+      //        instantReference` ET `dernierSnap <= limiteVerrouillageT10`,
+      //        la borne effective étant la plus restrictive des deux ;
+      //      • la preuve à T−15 n'était donc PAS disponible à l'instant de
+      //        l'analyse : elle est désormais déclarée `exclu`. Le montage
+      //        initial mesurait en réalité l'effet d'une information FUTURE,
+      //        ce que le contrat interdit.
+      //
+      //    Le montage corrigé place l'acquisition EXACTEMENT à l'instant de
+      //    référence (T−20 par rapport au départ) : c'est la borne la plus
+      //    restrictive, l'égalité y est admise (`!isAfter`), la fenêtre
+      //    d'activation de R est ouverte (20 min ∈ [0, 30]) et le verrou T−10
+      //    (à 10 min du départ) est respecté avec 10 minutes de marge.
+      //    Toutes les assertions quantitatives du témoin sont conservées.
+      //    La contre-épreuve du montage initial est ajoutée plus bas
+      //    (« MONTAGE INITIAL »), et le cas de la sonde avec elle.
       _injecterMouvement(
         depart: depart,
         numeros: <String>['1', '2', '3'],
         variationPct: -30.0,
-        minutesAvantDepart: 15.0,
+        minutesAvantDepart: 20.0,
       );
 
       // Preuve que la preuve existe : on la lit par la fonction du contrat.
@@ -452,11 +479,13 @@ void main() {
       );
 
       // On remet la preuve et on recalcule.
+      // ★ ARBITRAGE A14 — même instant que l'étape 2 (T−20 = instant de
+      //   référence exactement). Voir la justification complète à l'étape 2.
       _injecterMouvement(
         depart: depart,
         numeros: <String>['1', '2', '3'],
         variationPct: -30.0,
-        minutesAvantDepart: 15.0,
+        minutesAvantDepart: 20.0,
       );
       final ResultatControleT0 avecPreuve =
           IaPronosticEngine.controlerCourseT0(
@@ -850,12 +879,22 @@ void main() {
       //   cas le service refuse désormais d'écrire (`sansEvolution`), parce
       //   qu'une ligne identique à A serait une actualisation FABRIQUÉE.
       //   Pour éprouver le rejeu, il faut donc une évolution RÉELLE : un
-      //   mouvement de cote admissible, acquis 15 min avant le départ.
+      //   mouvement de cote admissible.
+      //
+      // ★★ ARBITRAGE A14 (25/12/2026) — INSTANT D'ACQUISITION CORRIGÉ.
+      //    L'instant de référence de ce témoin est `ref = kInstantDeReference`
+      //    et le départ est à `ref + 20 min`. Un mouvement acquis à T−15 avait
+      //    donc un `dernierSnap` POSTÉRIEUR à l'instant de référence : il est
+      //    désormais `exclu` (borne effective = la plus restrictive des deux :
+      //    instant de référence et limite T−10). L'acquisition est donc placée
+      //    EXACTEMENT à `ref` (T−20), où l'égalité est admise, la fenêtre de R
+      //    reste ouverte (20 min ∈ [0, 30]) et le verrou T−10 est respecté.
+      //    Aucune assertion n'est modifiée.
       _injecterMouvement(
         depart: depart,
         numeros: <String>['1', '2', '3'],
         variationPct: -30.0,
-        minutesAvantDepart: 15.0,
+        minutesAvantDepart: 20.0,
       );
 
       final ResultatActualisation r1 = await service.enregistrer(

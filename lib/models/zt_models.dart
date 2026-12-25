@@ -1130,6 +1130,52 @@ class ZtPartant {
   /// antérieur.
   DisponibiliteMouvementR? disponibiliteMouvementR;
 
+  /// ★ AUDIT 25/12/2026 — ARBITRAGE A14 §3 : LA VALEUR EFFECTIVEMENT UTILISÉE
+  /// DANS LE CALCUL, distincte de la valeur BRUTE observée.
+  ///
+  /// ── LES QUATRE NOTIONS QUE CE CHAMP SÉPARE ────────────────────────────────
+  ///   1. la VALEUR BRUTE observée ............ `scoreMouvementCote` (conservée
+  ///      pour la traçabilité, inchangée : un barème mesuré reste un barème
+  ///      mesuré) ;
+  ///   2. sa PROVENANCE ....................... `disponibiliteMouvementR` ;
+  ///   3. son ADMISSIBILITÉ TEMPORELLE ........ portée par la provenance
+  ///      (`temporellementInadmissible` = preuve acquise après le verrou T−10) ;
+  ///   4. la VALEUR EFFECTIVEMENT UTILISÉE .... CE getter, seul lu par le
+  ///      calcul composite.
+  ///
+  /// ── DÉFAUT MESURÉ QUE CETTE DISTINCTION CORRIGE ───────────────────────────
+  ///   `_calculerScoreBrutEtCriteres` lisait `p.scoreMouvementCote` sans
+  ///   regarder la provenance. Une preuve datée après T−10 — donc déclarée
+  ///   `temporellementInadmissible` — pesait donc dans le score composite
+  ///   EXACTEMENT comme une observation admissible. Mesuré le 25/12/2026 :
+  ///   `scoresBrutsV6` rendait 61,94212097024857 pour un critère R
+  ///   `temporellementInadmissible` à 90,0 — identique à un 90,0 `observee`, et
+  ///   différent du neutre 61,733179255016736.
+  ///
+  /// ── CE QUI EST NEUTRALISÉ, ET À QUELLE VALEUR ─────────────────────────────
+  ///   Seul `temporellementInadmissible` est neutralisé, à 50,0 — la valeur
+  ///   neutre du contrat historique (`cote_tracker_service.dart`, `return 50.0;
+  ///   // Stable`) et la politique déjà déclarée par la production
+  ///   (`mouvCoteAdmissibleOuNeutre`, ARB-51). Aucune autre provenance n'est
+  ///   touchée : une observation réellement admissible, une observation stable
+  ///   calculée, un substitut neutre ou une absence gardent exactement la
+  ///   valeur qu'elles portaient.
+  ///
+  /// ── CE QUI N'EST PAS TOUCHÉ ───────────────────────────────────────────────
+  ///   · le barème `MouvementCote.scoreIA` ;
+  ///   · le poids du critère R (table brute 0,06 / poids effectifs) ;
+  ///   · la formule composite des 19 critères ;
+  ///   · la normalisation, les classements, les seuils D4 ;
+  ///   · `scoreMouvementCote` elle-même, qui reste la valeur brute affichée.
+  ///
+  ///   ⇒ C'est une décision d'ADMISSIBILITÉ (quelle donnée participe au calcul),
+  ///     pas une modification de formule.
+  double get scoreMouvementCoteUtilise =>
+      disponibiliteMouvementR ==
+              DisponibiliteMouvementR.temporellementInadmissible
+          ? 50.0
+          : scoreMouvementCote;
+
   /// Label d'affichage pour l'UI
   ///
   /// ★ A14 — la neutralité 50,0 n'est PLUS interprétée comme « pas de
