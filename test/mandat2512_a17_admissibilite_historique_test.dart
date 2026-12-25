@@ -107,7 +107,17 @@ String _participantsAvec(List<Map<String, Object?>> courses) {
     if (!premier) buf.write(',');
     premier = false;
     final int jours = c['jours'] as int;
-    buf.write('{"date": ${_ms(jours)}, "timezoneOffset": 0,');
+    // `heureMs` permet de simuler une source qui publierait une HEURE réelle
+    // (cas 3 du contrat). Par défaut : 0 ⇒ la date est à minuit local, comme
+    // les 1 938 dates historiques mesurées sur les fixtures réelles.
+    final int heureMs = (c['heureMs'] as int?) ?? 0;
+    buf.write('{"date": ${_ms(jours) + heureMs}, "timezoneOffset": 0,');
+    // `champHoraire` simule un contrat de source qui publierait EXPLICITEMENT
+    // une heure de départ. Absent par défaut : le contrat PMU mesuré n'en a pas.
+    final Object? champHoraire = c['champHoraire'];
+    if (champHoraire != null) {
+      buf.write(' "heureDepart": "$champHoraire",');
+    }
     buf.write(' "hippodrome": "${c['hippodrome'] ?? 'VINCENNES'}",');
     buf.write(' "discipline": "${c['discipline'] ?? 'ATTELE'}",');
     buf.write(' "distance": ${c['distance'] ?? 2100},');
@@ -426,8 +436,36 @@ void main() {
         isTrue,
         reason: '★ cas 3 : horodatage réellement publié ⇒ comparaison stricte '
             'd\'instants conservée');
-    expect(src.contains('final bool heureFiable = dateLocale.hour != 0'), isTrue,
-        reason: '★ la précision est MESURÉE sur la donnée reçue, pas supposée');
+    // ★ 25/12/2026 — TROISIÈME PASSE A17. La fiabilité de l'heure n'est plus
+    //   DÉDUITE de la représentation (`dateLocale.hour != 0` : une heure
+    //   différente de minuit ne prouve rien), elle est fondée sur le CONTRAT
+    //   réel de la source : le PMU ne publie pas d'heure de course (mesuré :
+    //   1 938 / 1 938 dates historiques à 00:00:00, aucun champ horaire dans
+    //   `coursesCourues[]`). Le drapeau est donc lu sur les CHAMPS publiés.
+    expect(src.contains('final bool heureFiable = _sourcePublieUneHeureDeCourse(cr)'),
+        isTrue,
+        reason: '★ la fiabilité de l\'heure vient du CONTRAT de la source, '
+            'jamais d\'une déduction sur la valeur reçue');
+    expect(
+        src.contains('static bool _sourcePublieUneHeureDeCourse(Object? coursePassee)'),
+        isTrue,
+        reason: '★ le contrat est explicite : la source publie-t-elle un champ '
+            'horaire (heureDepart / heure / startTime / postTime) ?');
+    for (final String champ in <String>[
+      "'heureDepart'",
+      "'heure'",
+      "'startTime'",
+      "'postTime'",
+    ]) {
+      expect(src.contains(champ), isTrue,
+          reason: '★ contrat nommé : champ horaire reconnu $champ');
+    }
+    expect(src.contains('dateLocale.hour != 0'), isFalse,
+        reason: '★ AUCUNE déduction d\'heure à partir de la représentation : '
+            'une heure différente de minuit ne constitue pas une preuve de '
+            'fiabilité');
+    expect(src.contains('max(0'), isFalse,
+        reason: '★ aucun horodatage inventé / recalé artificiellement');
 
     expect(src.contains('DateTime? dateDerniereCourseAvant(DateTime departCourse)'),
         isTrue,
@@ -436,5 +474,131 @@ void main() {
 
     // Aucun seuil, aucune formule touchés.
     expect(src.contains('static const int _kMinCoursesJockey = 3;'), isTrue);
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  H8 — CONSTAT A17, SECONDE PASSE : DATE CIVILE NUE, JOUR MÊME EXCLU
+  // ═══════════════════════════════════════════════════════════════════════
+  test('H8 — performance du JOUR MÊME encodée à minuit local (date civile '
+      'nue) : EXCLUE des cinq statistiques', () async {
+    // Une seule course, datée « aujourd'hui à 00:00 » : c'est ce que le PMU
+    // publie réellement (mesuré : 1 938 / 1 938 dates à 00:00:00).
+    // Le départ analysé est 5 heures APRÈS maintenant : la comparaison
+    // d'instants déclarait cette course « antérieure » — fuite temporelle.
+    final ZtPartant p = await _charger(_participantsAvec(<Map<String, Object?>>[
+      {'jours': 0, 'place': 1},
+    ]));
+    final _Vu v = _vu(p);
+
+    expect(v.jockey, isEmpty,
+        reason: '★ une date civile nue du jour même n\'est PAS un antécédent. '
+            'AVANT le correctif, 00:00 < départ (15 h) la déclarait antérieure '
+            'et produisait une statistique. Vu : $v');
+    expect(v.hippodrome, isEmpty, reason: '★ idem hippodrome. Vu : $v');
+    expect(v.terrain, isEmpty, reason: '★ idem terrain. Vu : $v');
+    expect(v.musiqueDistance, isEmpty, reason: '★ idem musique. Vu : $v');
+    expect(v.record, isEmpty, reason: '★ idem record. Vu : $v');
+    expect(v.joursRepos, 0, reason: '★ aucun antécédent. Vu : $v');
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  H9 — JOUR CIVIL STRICTEMENT ANTÉRIEUR : ADMIS (même sans heure)
+  // ═══════════════════════════════════════════════════════════════════════
+  test('H9 — jour civil strictement antérieur, sans heure publiée : ADMIS',
+      () async {
+    final ZtPartant p = await _charger(_participantsAvec(<Map<String, Object?>>[
+      {'jours': -1, 'place': 1},
+      {'jours': -2, 'place': 3},
+      {'jours': -3, 'place': 2},
+      {'jours': -4, 'place': 1},
+    ]));
+    final _Vu v = _vu(p);
+
+    expect(v.hippodrome, '4|2|4',
+        reason: '★ le jour civil antérieur suffit : l\'antériorité est '
+            'démontrée par la date seule. Vu : $v');
+    expect(v.joursRepos, greaterThan(0),
+        reason: '★ un antécédent existe ⇒ jours de repos établis. Vu : $v');
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  H10 — JOUR CIVIL POSTÉRIEUR : INADMISSIBLE
+  // ═══════════════════════════════════════════════════════════════════════
+  test('H10 — jour civil postérieur : INADMISSIBLE', () async {
+    final ZtPartant p = await _charger(_participantsAvec(<Map<String, Object?>>[
+      {'jours': 1, 'place': 1},
+      {'jours': 2, 'place': 1},
+      {'jours': 3, 'place': 1},
+    ]));
+    final _Vu v = _vu(p);
+    expect(v.hippodrome, isEmpty, reason: '★ postérieur ⇒ rien. Vu : $v');
+    expect(v.joursRepos, 0, reason: '★ aucun antécédent. Vu : $v');
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  H11 — SOURCE PUBLIANT UNE HEURE EXPLICITE : COMPARAISON D'INSTANTS
+  // ═══════════════════════════════════════════════════════════════════════
+  test('H11 — source qui PUBLIE une heure de départ (champ explicite) : '
+      'la comparaison stricte d\'instants reprend pour le jour même',
+      () async {
+    // Contrat ÉTENDU (champ `heureDepart` présent) : la source s'engage sur
+    // l'heure ⇒ une performance du jour même 2 h AVANT le départ est admise.
+    final ZtPartant avant = await _charger(
+        _participantsAvec(<Map<String, Object?>>[
+      {
+        'jours': 0,
+        'place': 1,
+        'heureMs': -2 * 3600 * 1000,
+        'champHoraire': '12:15',
+      },
+      {'jours': -10, 'place': 1, 'champHoraire': '12:15'},
+      {'jours': -20, 'place': 1, 'champHoraire': '12:15'},
+      {'jours': -30, 'place': 1, 'champHoraire': '12:15'},
+    ]));
+    final _Vu vAvant = _vu(avant);
+    expect(vAvant.hippodrome, '4|4|4',
+        reason: '★ cas 3 : quand la source publie une heure EXPLICITE, la '
+            'performance du jour même 2 h avant le départ est un antécédent '
+            'démontré. Vu : $vAvant');
+
+    // Le même jour mais 2 h APRÈS le départ : exclue.
+    ZoneTurfService.viderCachePourResetComplet();
+    final ZtPartant apres = await _charger(
+        _participantsAvec(<Map<String, Object?>>[
+      {
+        'jours': 0,
+        'place': 1,
+        'heureMs': 2 * 3600 * 1000,
+        'champHoraire': '12:15',
+      },
+      {'jours': -10, 'place': 1, 'champHoraire': '12:15'},
+      {'jours': -20, 'place': 1, 'champHoraire': '12:15'},
+      {'jours': -30, 'place': 1, 'champHoraire': '12:15'},
+    ]));
+    final _Vu vApres = _vu(apres);
+    expect(vApres.hippodrome, '3|3|3',
+        reason: '★ cas 3 : 2 h après le départ ⇒ exclue. Vu : $vApres');
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  H12 — UNE HEURE ≠ MINUIT NE FAIT PAS LA FIABILITÉ
+  // ═══════════════════════════════════════════════════════════════════════
+  test('H12 — heure ≠ minuit SANS champ horaire dans le contrat : ce n\'est '
+      'PAS une preuve de fiabilité ⇒ jour même toujours exclu', () async {
+    // La date porte 18 h 00, mais le contrat ne publie AUCUN champ d'heure :
+    // la source ne s'engage donc pas. Une déduction « 18 h n'est pas minuit,
+    // donc c'est une vraie heure » serait une supposition. La règle doit
+    // rester : date civile nue ⇒ antériorité stricte du JOUR.
+    final ZtPartant p = await _charger(_participantsAvec(<Map<String, Object?>>[
+      {'jours': 0, 'place': 1, 'heureMs': 18 * 3600 * 1000},
+      {'jours': 0, 'place': 2, 'heureMs': 19 * 3600 * 1000},
+      {'jours': 0, 'place': 3, 'heureMs': 20 * 3600 * 1000},
+    ]));
+    final _Vu v = _vu(p);
+    expect(v.hippodrome, isEmpty,
+        reason: '★ le contrat ne publie pas d\'heure ⇒ la composante horaire '
+            'n\'est pas probante, quelle que soit sa valeur. Les 3 courses '
+            'du jour même sont exclues. Vu : $v');
+    expect(v.joursRepos, 0, reason: '★ aucun antécédent. Vu : $v');
   });
 }
