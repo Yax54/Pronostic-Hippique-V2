@@ -46,6 +46,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
+import 'package:pronostic_hippique/services/ia_pronostic_engine.dart';
 
 final DateTime _jour = DateTime(2026, 12, 22);
 
@@ -61,6 +62,21 @@ int get _departMs => _depart.millisecondsSinceEpoch;
 /// Millisecondes à [jours] jours du départ. Négatif = passé.
 int _ms(int jours) =>
     _departMs + Duration(days: jours).inMilliseconds;
+
+/// Époque (ms) dont la LECTURE UTC tombe sur le jour civil
+/// `_depart + jours` à l'heure [heure] (0..23) et [minute].
+///
+/// C'est exactement l'espace dans lequel le décodeur de production lit la date :
+/// `DateTime.fromMillisecondsSinceEpoch(date + timezoneOffset, isUtc: true)`.
+/// Ce helper rend donc les tests indépendants de l'heure d'exécution.
+int _civilMs(int jours, int heure, {int minute = 0}) {
+  final DateTime cible = DateTime(_depart.year, _depart.month, _depart.day)
+      .add(Duration(days: jours))
+      .add(Duration(hours: heure, minutes: minute));
+  return DateTime.utc(cible.year, cible.month, cible.day, cible.hour,
+          cible.minute)
+      .millisecondsSinceEpoch;
+}
 
 String _programme({required String lieu, required int distance}) =>
     jsonEncode({
@@ -132,6 +148,53 @@ String _participantsAvec(List<Map<String, Object?>> courses) {
   buf.write(']}');
   return buf.toString();
 }
+
+/// Construit `coursesCourues` à partir d'entrées BRUTES arbitraires.
+///
+/// Chaque entrée de [courses] est UNE entrée JSON complète de `coursesCourues[]`.
+/// Ce helper sert aux cas limites qui ne peuvent pas s'exprimer en « jours »
+/// relatifs : fuseau horaire non nul, champs horaires nuls / vides / invalides /
+/// contradictoires, entrée dépourvue de date lisible.
+String _participantsBrut(List<Map<String, Object?>> courses) {
+  final buf = StringBuffer('{"participants": [');
+  buf.write('{"numPmu": 1, "nom": "CHEVAL_A17", "statut": "PARTANT", '
+      '"age": 6, "sexe": "H", "driver": "JOCKEY_A17", '
+      '"coursesCourues": [');
+  var premier = true;
+  for (final Map<String, Object?> c in courses) {
+    if (!premier) buf.write(',');
+    premier = false;
+    buf.write(jsonEncode(c));
+  }
+  buf.write(']}');
+  buf.write(']}');
+  return buf.toString();
+}
+
+/// Entrée `coursesCourues` complète et valide, à laquelle on ajoute
+/// éventuellement des champs bruts.
+Map<String, Object?> _entree(
+  int dateMs, {
+  int? timezoneOffset,
+  String hippodrome = 'VINCENNES',
+  int place = 1,
+}) =>
+    <String, Object?>{
+      'date': dateMs,
+      if (timezoneOffset != null) 'timezoneOffset': timezoneOffset,
+      'hippodrome': hippodrome,
+      'discipline': 'ATTELE',
+      'distance': 2100,
+      'etatTerrain': 'Bon',
+      'participants': <Map<String, Object?>>[
+        <String, Object?>{
+          'itsHim': true,
+          'place': <String, Object?>{'place': place},
+          'reductionKilometrique': 73000,
+          'nomJockey': 'JOCKEY_A17',
+        },
+      ],
+    };
 
 Future<T> _avecPmu<T>(
   Future<T> Function() action, {
@@ -576,5 +639,322 @@ void main() {
             'n\'est pas probante, quelle que soit sa valeur. Les 3 courses '
             'du jour même sont exclues. Vu : $v');
     expect(v.joursRepos, 0, reason: '★ aucun antécédent. Vu : $v');
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  H13 — CHAMP HORAIRE : ABSENT / NUL / VIDE / INVALIDE / CONTRADICTOIRE
+  //  (consigne §2 : « Supprimer la possibilité de déclarer une heure fiable
+  //   sur la seule présence d'un champ ou d'une valeur ≠ minuit »)
+  // ═══════════════════════════════════════════════════════════════════════
+  test('H13 — champ horaire absent, nul, vide, invalide ou contradictoire : '
+      'AUCUN ne rend la performance du jour même admissible', () async {
+    // Cinq variantes du MÊME jeu de données (3 antécédents + 1 performance du
+    // jour même). Seul le champ `heureDepart` change.
+    final Map<String, Map<String, Object?>> variantes =
+        <String, Map<String, Object?>>{
+      'absent': <String, Object?>{},
+      'nul': <String, Object?>{'heureDepart': null},
+      'vide': <String, Object?>{'heureDepart': ''},
+      'invalide': <String, Object?>{'heureDepart': 'pas une heure'},
+      'contradictoire': <String, Object?>{'heureDepart': '00:01'},
+    };
+
+    for (final MapEntry<String, Map<String, Object?>> e in variantes.entries) {
+      ZoneTurfService.viderCachePourResetComplet();
+      final String corps = _participantsBrut(<Map<String, Object?>>[
+        <String, Object?>{..._entree(_civilMs(-10, 0)), ...e.value},
+        <String, Object?>{..._entree(_civilMs(-20, 0)), ...e.value},
+        <String, Object?>{..._entree(_civilMs(-30, 0)), ...e.value},
+        // Performance du JOUR MÊME, à minuit civil.
+        <String, Object?>{..._entree(_civilMs(0, 0)), ...e.value},
+      ]);
+      final ZtPartant p = await _charger(corps);
+      final _Vu v = _vu(p);
+
+      expect(v.hippodrome, '3|3|3',
+          reason: '★ variante « ${e.key} » : la performance du jour même doit '
+              'rester EXCLUE — un champ horaire, quelle que soit sa nature, '
+              'n\'établit aucune antériorité. Vu : $v');
+      expect(v.joursRepos, 10,
+          reason: '★ variante « ${e.key} » : le plus récent antécédent est '
+              'J−10. Vu : $v');
+      expect(v.jockey, 'JOCKEY_A17|100|100',
+          reason: '★ variante « ${e.key} » : 3 victoires / 3 courses '
+              'antérieures. Vu : $v');
+      expect(v.terrain, contains('3|3|3'),
+          reason: '★ variante « ${e.key} » : terrain sur 3 courses. Vu : $v');
+    }
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  H14 — CHAMP PRÉSENT MAIS NON UTILISÉ DANS LA DATE DÉCODÉE
+  // ═══════════════════════════════════════════════════════════════════════
+  test('H14 — un champ horaire préservé dans le JSON n\'est PAS utilisé : '
+      'sortie identique avec et sans le champ', () async {
+    List<Map<String, Object?>> jeu({required bool avecChamp}) =>
+        <Map<String, Object?>>[
+          for (final int j in <int>[-10, -20, -30])
+            <String, Object?>{
+              ..._entree(_civilMs(j, 0)),
+              if (avecChamp) 'heureDepart': '12:15',
+            },
+          <String, Object?>{
+            ..._entree(_civilMs(0, 0)),
+            if (avecChamp) 'heureDepart': '12:15',
+          },
+        ];
+
+    final ZtPartant sans = await _charger(_participantsBrut(jeu(avecChamp: false)));
+    ZoneTurfService.viderCachePourResetComplet();
+    final ZtPartant avec = await _charger(_participantsBrut(jeu(avecChamp: true)));
+
+    final _Vu a = _vu(sans);
+    final _Vu b = _vu(avec);
+    expect(b.toString(), a.toString(),
+        reason: '★ le champ `heureDepart` ne participe PAS au décodage : '
+            'la sortie est identique au caractère près. senza="$a" avec="$b"');
+    // Et la ligne de contrôle : le champ n'a aucun effet sur l'exclusion.
+    expect(b.hippodrome, '3|3|3',
+        reason: '★ toujours 3 antécédents : le jour même reste exclu. Vu : $b');
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  H15 — DATE CIVILE À MINUIT vs À UNE AUTRE HEURE
+  // ═══════════════════════════════════════════════════════════════════════
+  test('H15 — même quand la date décodée porte une heure ≠ minuit, la règle '
+      'reste le JOUR CIVIL : jour même exclu dans tous les cas', () async {
+    // La composante horaire du jour même est balayée : 00 h, 06 h, 12 h, 18 h,
+    // 23 h. Le départ étant 5 h après maintenant, certaines de ces heures sont
+    // STRICTEMENT antérieures à l'instant de départ — une comparaison
+    // d'instants les aurait déclarées admissibles.
+    for (final int h in <int>[0, 6, 12, 18, 23]) {
+      ZoneTurfService.viderCachePourResetComplet();
+      final String corps = _participantsBrut(<Map<String, Object?>>[
+        _entree(_civilMs(0, h)),
+      ]);
+      final ZtPartant p = await _charger(corps);
+      final _Vu v = _vu(p);
+      expect(v.hippodrome, isEmpty,
+          reason: '★ jour même à ${h}h : EXCLU (seule la date civile compte). '
+              'Vue : $v');
+      expect(v.joursRepos, 0, reason: '★ aucun antécédent. Vu : $v');
+    }
+
+    // Témoin symétrique : la VEILLE à 23 h reste admise (jour civil antérieur).
+    ZoneTurfService.viderCachePourResetComplet();
+    final ZtPartant veille =
+        await _charger(_participantsBrut(<Map<String, Object?>>[
+      _entree(_civilMs(-1, 23)),
+    ]));
+    expect(_vu(veille).hippodrome, '1|1|1',
+        reason: '★ la veille à 23 h est un jour civil strictement antérieur ⇒ '
+            'ADMISE. Vue : ${_vu(veille)}');
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  H16 — JOUR PRÉCÉDENT / JOUR MÊME / LENDEMAIN
+  // ═══════════════════════════════════════════════════════════════════════
+  test('H16 — jour précédent ADMIS, jour même EXCLU, lendemain EXCLU', () async {
+    final ZtPartant p =
+        await _charger(_participantsBrut(<Map<String, Object?>>[
+      _entree(_civilMs(-1, 0)), // veille
+      _entree(_civilMs(0, 0)), // jour même
+      _entree(_civilMs(1, 0)), // lendemain
+    ]));
+    final _Vu v = _vu(p);
+
+    expect(v.hippodrome, '1|1|1',
+        reason: '★ UNE seule course admise : la veille. Ni le jour même, ni le '
+            'lendemain. Vu : $v');
+    expect(v.joursRepos, 1,
+        reason: '★ le repos se mesure sur la veille (1 jour). Vu : $v');
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  H17 — ÉGALITÉ AVEC LA BORNE TEMPORELLE
+  // ═══════════════════════════════════════════════════════════════════════
+  test('H17 — une performance datée EXACTEMENT à l\'instant de départ est '
+      'exclue (égalité avec la borne)', () async {
+    final ZtPartant p =
+        await _charger(_participantsBrut(<Map<String, Object?>>[
+      _entree(_departMs), // égalité exacte avec le départ
+    ]));
+    final _Vu v = _vu(p);
+
+    expect(v.hippodrome, isEmpty,
+        reason: '★ l\'égalité avec la borne n\'est pas une antériorité '
+            '(`isBefore` est strict). Vu : $v');
+    expect(v.joursRepos, 0, reason: '★ aucun antécédent. Vu : $v');
+
+    // Et une performance 1 seconde AVANT le départ mais le MÊME jour civil
+    // reste exclue : c'est le jour civil, pas l'instant, qui décide.
+    ZoneTurfService.viderCachePourResetComplet();
+    final ZtPartant p2 =
+        await _charger(_participantsBrut(<Map<String, Object?>>[
+      _entree(_departMs - 1000),
+    ]));
+    expect(_vu(p2).hippodrome, isEmpty,
+        reason: '★ 1 seconde avant le départ, mais le jour civil est celui du '
+            'départ ⇒ EXCLU. Vue : ${_vu(p2)}');
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  H18 — PERFORMANCE APPARTENANT À LA COURSE ANALYSÉE
+  // ═══════════════════════════════════════════════════════════════════════
+  test('H18 — la performance de la course ANALYSÉE (même hippodrome, même '
+      'jour) n\'entre pas dans les statistiques', () async {
+    final ZtPartant p =
+        await _charger(_participantsBrut(<Map<String, Object?>>[
+      _entree(_civilMs(-5, 0)),
+      _entree(_civilMs(-6, 0)),
+      _entree(_civilMs(-7, 0)),
+      // La course analysée elle-même : VINCENNES, jour du départ.
+      _entree(_civilMs(0, 0), hippodrome: 'VINCENNES'),
+    ]));
+    final _Vu v = _vu(p);
+
+    expect(v.hippodrome, '3|3|3',
+        reason: '★ la course analysée ne se compte pas elle-même. Vu : $v');
+    expect(v.joursRepos, 5, reason: '★ repos = 5 jours. Vu : $v');
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  H19 — CHANGEMENT DE FUSEAU HORAIRE ⇒ CHANGEMENT DE JOUR CIVIL
+  // ═══════════════════════════════════════════════════════════════════════
+  test('H19 — le fuseau horaire (timezoneOffset) décale le JOUR CIVIL : '
+      'il est réellement appliqué au décodage', () async {
+    // (a) `date` = jour J à 00:00 UTC, offset = −1 h ⇒ lecture 23:00 du jour
+    //     J−1 ⇒ jour civil ANTÉRIEUR ⇒ ADMIS.
+    final ZtPartant recule =
+        await _charger(_participantsBrut(<Map<String, Object?>>[
+      _entree(_civilMs(0, 0), timezoneOffset: -3600000),
+    ]));
+    expect(_vu(recule).hippodrome, '1|1|1',
+        reason: '★ −1 h de décalage fait passer la date au jour civil '
+            'précédent ⇒ admise. Vue : ${_vu(recule)}');
+
+    // (b) `date` = jour J−1 à 23:00 UTC, offset = +1 h ⇒ lecture 00:00 du jour
+    //     J ⇒ jour civil du DÉPART ⇒ EXCLU.
+    ZoneTurfService.viderCachePourResetComplet();
+    final ZtPartant avance =
+        await _charger(_participantsBrut(<Map<String, Object?>>[
+      _entree(_civilMs(-1, 23), timezoneOffset: 3600000),
+    ]));
+    expect(_vu(avance).hippodrome, isEmpty,
+        reason: '★ +1 h de décalage fait passer la date au jour civil du '
+            'départ ⇒ exclue. Vue : ${_vu(avance)}');
+
+    // (c) Même `date` sans offset ⇒ jour civil J−1 ⇒ ADMIS. La différence
+    //     entre (b) et (c) démontre que c'est bien l'offset qui décide.
+    ZoneTurfService.viderCachePourResetComplet();
+    final ZtPartant sansOffset =
+        await _charger(_participantsBrut(<Map<String, Object?>>[
+      _entree(_civilMs(-1, 23), timezoneOffset: 0),
+    ]));
+    expect(_vu(sansOffset).hippodrome, '1|1|1',
+        reason: '★ sans décalage, la même valeur est le jour civil précédent ⇒ '
+            'admise. Vue : ${_vu(sansOffset)}');
+
+    // (d) `timezoneOffset` absent ⇒ traité comme 0 (aucune invention).
+    ZoneTurfService.viderCachePourResetComplet();
+    final ZtPartant absent =
+        await _charger(_participantsBrut(<Map<String, Object?>>[
+      _entree(_civilMs(-1, 23)),
+    ]));
+    expect(_vu(absent).hippodrome, '1|1|1',
+        reason: '★ offset absent ⇒ 0 ⇒ jour civil précédent ⇒ admise. '
+            'Vue : ${_vu(absent)}');
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  H20 — AUCUN DES SIX CONSOMMATEURS N'EST INFLUENCÉ
+  // ═══════════════════════════════════════════════════════════════════════
+  test('H20 — une performance INADMISSIBLE n\'influence AUCUN des six '
+      'consommateurs (jockey, hippodrome, terrain, musique, record, repos)',
+      () async {
+    final List<Map<String, Object?>> legitimes = <Map<String, Object?>>[
+      _entree(_civilMs(-12, 0), place: 1),
+      _entree(_civilMs(-24, 0), place: 3),
+      _entree(_civilMs(-36, 0), place: 2),
+      _entree(_civilMs(-48, 0), place: 1),
+    ];
+
+    final ZtPartant base = await _charger(_participantsBrut(legitimes));
+    ZoneTurfService.viderCachePourResetComplet();
+
+    // On ajoute des performances INADMISSIBLES de TOUTES les natures, avec des
+    // valeurs très différentes de celles des antécédents (place 1, jockey
+    // « AUTRE », distance 2100, place 1 → victoires en plus).
+    final ZtPartant contamine =
+        await _charger(_participantsBrut(<Map<String, Object?>>[
+      ...legitimes,
+      _entree(_civilMs(0, 0), place: 1), // jour même
+      _entree(_civilMs(0, 18), place: 1), // jour même, autre heure
+      _entree(_civilMs(1, 0), place: 1), // lendemain
+      _entree(_civilMs(30, 0), place: 1), // futur lointain
+      _entree(_departMs, place: 1), // égalité avec la borne
+      _entree(_civilMs(2, 0), place: 1, hippodrome: 'DEAUVILLE'),
+    ]));
+
+    final _Vu a = _vu(base);
+    final _Vu b = _vu(contamine);
+    expect(b.jockey, a.jockey, reason: '★ consommateur 1 (jockey) inchangé');
+    expect(b.hippodrome, a.hippodrome,
+        reason: '★ consommateur 2 (hippodrome) inchangé');
+    expect(b.terrain, a.terrain,
+        reason: '★ consommateur 3 (terrain) inchangé');
+    expect(b.musiqueDistance, a.musiqueDistance,
+        reason: '★ consommateur 4 (musique par distance) inchangé');
+    expect(b.record, a.record, reason: '★ consommateur 5 (record) inchangé');
+    expect(b.joursRepos, a.joursRepos,
+        reason: '★ consommateur 6 (jours de repos) inchangé — la course '
+            'postérieure ne doit PAS écraser l\'antécédent légitime');
+    expect(b.toString(), a.toString(),
+        reason: '★ les SIX sont inchangés au caractère près. base="$a" '
+            'contamine="$b"');
+
+    // ── ET LES SCORES / CLASSEMENTS QUI EN DÉPENDENT ──────────────────────
+    // Les six statistiques alimentent les critères (jockey, hippodrome,
+    // terrain, musique par distance, record, repos) ; on vérifie que le
+    // classement final est identique, partant par partant, critère par
+    // critère — les courses inadmissibles ne peuvent ni améliorer ni dégrader
+    // le pronostic.
+    ZoneTurfService.viderCachePourResetComplet();
+    final List<ZtReunion> rBase = await _avecPmu(
+      () => ZoneTurfService.chargerProgramme(date: _jour, forceRefresh: true),
+      participants: _participantsBrut(legitimes),
+    );
+    ZoneTurfService.viderCachePourResetComplet();
+    final List<ZtReunion> rContamine = await _avecPmu(
+      () => ZoneTurfService.chargerProgramme(date: _jour, forceRefresh: true),
+      participants: _participantsBrut(<Map<String, Object?>>[
+        ...legitimes,
+        _entree(_civilMs(0, 0), place: 1),
+        _entree(_civilMs(0, 18), place: 1),
+        _entree(_civilMs(1, 0), place: 1),
+        _entree(_civilMs(30, 0), place: 1),
+        _entree(_departMs, place: 1),
+        _entree(_civilMs(2, 0), place: 1, hippodrome: 'DEAUVILLE'),
+      ]),
+    );
+
+    final ZtCourse cBase = rBase.first.courses.first;
+    final ZtCourse cContamine = rContamine.first.courses.first;
+
+    final List<ZtPartant> pBase = IaPronosticEngine.analyserCourse(cBase);
+    final List<ZtPartant> pContamine =
+        IaPronosticEngine.analyserCourse(cContamine);
+
+    expect(pContamine.length, pBase.length,
+        reason: '★ même nombre de partants analysés');
+    // Classement identique : même ordre, mêmes scores.
+    for (int i = 0; i < pBase.length; i++) {
+      expect(pContamine[i].numero, pBase[i].numero,
+          reason: '★ rang ${i + 1} : même partant (classement inchangé)');
+      expect(pContamine[i].scoreIA, pBase[i].scoreIA,
+          reason: '★ rang ${i + 1} : score IA inchangé pour le partant '
+              '${pBase[i].numero} — une performance inadmissible ne peut pas '
+              'modifier le classement');
+    }
   });
 }
