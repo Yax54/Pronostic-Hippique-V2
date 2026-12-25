@@ -18,6 +18,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/zt_models.dart';
+import '../services/disponibilite_mouvement_r.dart';
 import '../services/elo_service.dart';
 import '../widgets/ia/ia_speech_widget.dart'; // ★ v9.85
 
@@ -584,8 +585,36 @@ class _FormeTab extends StatelessWidget {
 
   // ★ v9.94 Amél. 4 : Détail des 19 critères IA (top 3 forts / 2 faibles)
   Widget _buildDetailCriteres(ZtPartant p) {
-    // Construire la map nom→score depuis les getters disponibles dans ZtPartant
-    // (scoreJockey n'est pas un getter direct — calculé dans ia_pronostic_engine)
+    // ★★ AUDIT 25/12/2026 — CONSTAT A14, SECONDE PASSE : LA NOTE AFFICHÉE
+    //    EST LA NOTE EFFECTIVEMENT UTILISÉE, PAS LA MESURE BRUTE.
+    //
+    //   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+    //   Cette liste de « points forts / points faibles » lisait
+    //   `p.scoreMouvementCote` — la MESURE BRUTE — puis la présentait comme
+    //   la contribution du critère R au score IA. Depuis l'arbitrage A14 §3,
+    //   la note qui entre réellement dans les calculs (composite ET
+    //   Σ w·note de `scoresBrutsV6`) est `p.scoreMouvementCoteUtilise` :
+    //   une preuve déclarée `temporellementInadmissible` y est neutralisée à
+    //   50,0. Le moteur était donc neutralisé, mais son EXPLICATION disait
+    //   encore « point fort : Mouv. cote 90 » pour une donnée qui ne pesait
+    //   que 50.
+    //
+    //   ── CE QUI EST LU ICI ────────────────────────────────────────────────
+    //   `scoreMouvementCoteUtilise` est la SEULE source de la note effective
+    //   (elle décide de la neutralisation). L'écran ne recalcule RIEN, ne
+    //   déduit RIEN de la valeur brute et n'introduit aucun second moteur.
+    //
+    //   ── LES QUATRE NOTIONS RESTENT DISTINCTES ───────────────────────────
+    //   1. valeur BRUTE observée .......... `p.scoreMouvementCote`
+    //   2. provence ....................... `p.disponibiliteMouvementR`
+    //   3. admissibilité temporelle ....... portée par la provenance
+    //   4. valeur EFFECTIVEMENT utilisée .. `p.scoreMouvementCoteUtilise`
+    //   La mesure brute n'est pas perdue : elle est exposée à part, sous
+    //   l'étiquette « traçabilité », et le libellé de provenance dit
+    //   pourquoi la note retenue diffère — ou pourquoi elle est absente.
+    //
+    //   ⚠️ Aucune formule, aucun poids, aucun seuil, aucun barème n'est
+    //      touché : seul ce qui est AFFICHÉ comme contribution est corrigé.
     final criteres = <String, double>{
       'Forme':        p.scoreFormeLong,
       'ELO':          p.scoreElo,
@@ -595,7 +624,7 @@ class _FormeTab extends StatelessWidget {
       'Terrain':      p.scoreTerrain(''),
       'Progression':  p.scoreProgression,
       'Divergence':   p.scoreDivergenceFormeCote,
-      'Mouv. cote':   p.scoreMouvementCote,
+      'Mouv. cote':   p.scoreMouvementCoteUtilise,
     };
 
     // Trier : top 3 forts (score > 55), 2 plus faibles (score < 50)
@@ -604,7 +633,11 @@ class _FormeTab extends StatelessWidget {
     final top3   = sorted.where((e) => e.value > 55).take(3).toList();
     final faibles = sorted.reversed.where((e) => e.value < 50).take(2).toList();
 
-    if (top3.isEmpty && faibles.isEmpty) return const SizedBox.shrink();
+    final traceMouvement = _buildTraceMouvementCote(p);
+
+    if (top3.isEmpty && faibles.isEmpty && traceMouvement == null) {
+      return const SizedBox.shrink();
+    }
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -630,8 +663,105 @@ class _FormeTab extends StatelessWidget {
           const SizedBox(height: 6),
           ...faibles.map((e) => _critereLigne(e.key, e.value, const Color(0xFFEF5350))),
         ],
+        if (traceMouvement != null) ...[
+          const SizedBox(height: 8),
+          traceMouvement,
+        ],
       ]),
     );
+  }
+
+  /// Traçabilité HONNÊTE du critère R (mouvement de cote) — constat A14.
+  ///
+  /// ── CE QUE CE BLOC MONTRE, ET CE QU'IL REFUSE DE MONTRER ──────────────
+  /// Il rend VISIBLES, comme quatre faits distincts, ce que le résumé du
+  /// dessus agrégeait en un seul nombre :
+  ///   · la valeur EFFECTIVEMENT utilisée (celle qui a pesé dans le calcul) ;
+  ///   · sa PROVENANCE (observation, observation stable, hors fenêtre,
+  ///     données insuffisantes, hors délai T−10) ;
+  ///   · la valeur BRUTE observée, quand elle diffère — « neutralisée » et
+  ///     non « point fort » ;
+  ///   · l'INDISPONIBILITÉ, quand la provenance est inconnue (données
+  ///     anciennes sans provenance) : on n'invente alors aucune note
+  ///     effective rétroactive.
+  ///
+  /// Retourne `null` quand il n'y a rien à dire (provenance `observee` ou
+  /// `neutreCalculee` : aucune neutralisation, aucun écart à signaler).
+  Widget? _buildTraceMouvementCote(ZtPartant p) {
+    final dispo = p.disponibiliteMouvementR;
+    final brut = p.scoreMouvementCote;
+    final utilise = p.scoreMouvementCoteUtilise;
+
+    // Cas sans écart : la valeur affichée EST la mesure. Aucune ligne
+    // supplémentaire — elle est déjà dans le résumé.
+    if (dispo == DisponibiliteMouvementR.observee) return null;
+
+    // ── OBSERVATION STABLE RÉELLEMENT MESURÉE (50,0) ────────────────────
+    //   Ce n'est PAS une absence ni un substitut : la mesure existe et vaut
+    //   50,0 (« Stable »). Elle n'apparaît ni en point fort (>55) ni en point
+    //   faible (<50) ; sans cette ligne, un 50 mesuré serait indiscernable
+    //   d'une absence de données. On le DIT donc explicitement.
+    if (dispo == DisponibiliteMouvementR.neutreCalculee && brut == utilise) {
+      const Color muted = Color(0xFF8A9BAE);
+      return Row(children: [
+        const SizedBox(width: 4),
+        const Icon(Icons.info_outline, size: 12, color: muted),
+        const SizedBox(width: 5),
+        Expanded(
+          child: Text(
+            'Critère R (mouv. cote) : observation (stable) — mouvement '
+            'réellement mesuré et stable, note utilisée ${utilise.round()} ',
+            style: const TextStyle(color: muted, fontSize: 11),
+          ),
+        ),
+      ]);
+    }
+
+    const Color muted = Color(0xFF8A9BAE);
+
+    // ── Provenance INCONNUE : ancienne donnée — on ne prétend rien ────────
+    if (dispo == null) {
+      return Row(children: [
+        const SizedBox(width: 2),
+        const Icon(Icons.help_outline, size: 12, color: muted),
+        const SizedBox(width: 5),
+        Expanded(
+          child: Text(
+            'Critère R (mouv. cote) : provenance indisponible (donnée '
+            'ancienne) — note effective non établie, valeur brute affichée : '
+            '${brut.round()}',
+            style: const TextStyle(color: muted, fontSize: 11),
+          ),
+        ),
+      ]);
+    }
+
+    final libelle = libelleDisponibiliteMouvementR(dispo);
+    final neutralise = brut != utilise;
+
+    return Row(children: [
+      const SizedBox(width: 2),
+      Icon(
+        neutralise ? Icons.block : Icons.info_outline,
+        size: 12,
+        color: neutralise ? const Color(0xFFEF5350) : muted,
+      ),
+      const SizedBox(width: 5),
+      Expanded(
+        child: Text(
+          neutralise
+              ? 'Critère R (mouv. cote) : $libelle — mesure brute '
+                  '${brut.round()} NEUTRALISÉE à ${utilise.round()} '
+                  '(valeur utilisée dans le calcul)'
+              : 'Critère R (mouv. cote) : $libelle — valeur utilisée '
+                  '${utilise.round()} (aucune observation brute distincte)',
+          style: TextStyle(
+            color: neutralise ? const Color(0xFFEF5350) : muted,
+            fontSize: 11,
+          ),
+        ),
+      ),
+    ]);
   }
 
   Widget _critereLigne(String nom, double score, Color color) {
