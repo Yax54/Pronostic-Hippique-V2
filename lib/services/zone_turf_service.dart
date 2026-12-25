@@ -2437,7 +2437,7 @@ class ZoneTurfService {
           // La distance de la course du jour est passée par `_chargerPartants`
           // via le champ statique, comme l'hippodrome.
           musiqueDistSpe =
-              _musiqueDistDepuisHistorique(histoPourDist, distanceCourse);
+              _musiqueDistDepuisHistorique(histoPourDist, distanceCourse, heureDt);
         }
 
         // F) STATS JOCKEY — AUCUNE STATISTIQUE INVENTÉE
@@ -2523,7 +2523,7 @@ class ZoneTurfService {
         if (statsJockeyCsv.isEmpty) {
           final histo =
               histos[(pm['numPmu'] ?? pm['numero'] ?? 0).toString()];
-          statsJockeyCsv = _statsJockeyDepuisHistorique(histo, driverNom);
+          statsJockeyCsv = _statsJockeyDepuisHistorique(histo, driverNom, heureDt);
         }
 
         // ★ CHANTIER ALIMENTATION — STATS ENTRAÎNEUR DEPUIS LES ASSOCIATIONS
@@ -2600,7 +2600,7 @@ class ZoneTurfService {
           final histo =
               histos[(pm['numPmu'] ?? pm['numero'] ?? 0).toString()];
           statsHippoCsv =
-              _statsHippoDepuisHistorique(histo, hippodromeLocal);
+              _statsHippoDepuisHistorique(histo, hippodromeLocal, heureDt);
         }
 
         // H) STATS TERRAIN
@@ -2670,7 +2670,7 @@ class ZoneTurfService {
         if (statsTerrainCsv.isEmpty) {
           final histo =
               histos[(pm['numPmu'] ?? pm['numero'] ?? 0).toString()];
-          statsTerrainCsv = _statsTerrainDepuisHistorique(histo);
+          statsTerrainCsv = _statsTerrainDepuisHistorique(histo, heureDt);
         }
 
         // ★ v9.0 — I) GAINS DERNIER AN — extraire depuis l'API PMU
@@ -4312,9 +4312,14 @@ class ZoneTurfService {
   /// ⚠️ Si l'hippodrome cible est inconnu, on renvoie la chaîne VIDE :
   ///    `scoreHippodrome` rend alors 50.0 (neutre explicite), et non une
   ///    statistique sur un hippodrome quelconque.
+  /// ★ AUDIT 25/12/2026 — CONSTAT A17 : cette statistique comparait les
+  /// performances passées sur le même hippodrome SANS vérifier qu'elles sont
+  /// antérieures. Défaut mesuré : une course datée après le départ entrait dans
+  /// `statsHippodromeCsv`.
   static String _statsHippoDepuisHistorique(
     _HistoCheval? histo,
     String hippodromeCible,
+    DateTime departCourse,
   ) {
     if (histo == null || histo.courses.isEmpty) return '';
     final cible = _cleHippodrome(hippodromeCible);
@@ -4322,6 +4327,8 @@ class ZoneTurfService {
 
     int nbC = 0, nbV = 0, nbT3 = 0;
     for (final c in histo.courses) {
+      // ★ A17 : antériorité stricte exigée.
+      if (!c.dateLocale.isBefore(departCourse)) continue;
       // ⚠️ PAS d'égalité stricte : voir `_memeHippodrome` (défaut mesuré,
       //    4,3 % seulement de correspondances en égalité stricte).
       if (!_memeHippodrome(c.hippodrome, hippodromeCible)) continue;
@@ -4675,9 +4682,24 @@ class ZoneTurfService {
     return "$minutes'$sec\"$dixiemes";
   }
 
+  /// ★ AUDIT 25/12/2026 — CONSTAT A17 : ADMISSIBILITÉ TEMPORELLE DE L'HISTORIQUE.
+  ///
+  /// DÉFAUT MESURÉ : cette fonction parcourait `histo.courses` SANS aucun
+  /// contrôle de date. `_recordDepuisHistorique` filtrait (`isBefore`), elle
+  /// non — et `coursesCourues` n'est PAS garanti ne contenir que des courses
+  /// passées : la garantie reposait sur une CONVENTION de l'API, pas sur une
+  /// vérification. Une performance datée APRÈS le départ de la course analysée
+  /// entrait donc dans le taux de victoire du jockey.
+  ///
+  /// CORRECTIF : le même prédicat que le témoin déjà validé — antériorité
+  /// STRICTE au départ (`c.dateLocale.isBefore(departCourse)`). Une course
+  /// datée le jour du départ est donc exclue : elle n'est pas un antécédent
+  /// établi au moment où le pronostic est produit.
+  /// ⚠️ Aucune formule, aucun seuil (ni `_kMinCoursesJockey`) n'est touché.
   static String _statsJockeyDepuisHistorique(
     _HistoCheval? histo,
     String nomJockey,
+    DateTime departCourse,
   ) {
     if (histo == null || histo.courses.isEmpty) return '';
     final jk = nomJockey.trim().toUpperCase();
@@ -4687,6 +4709,9 @@ class ZoneTurfService {
     int nbVict = 0;
     int nbTop3 = 0;
     for (final c in histo.courses) {
+      // ★ A17 : une observation postérieure (ou contemporaine) au départ de
+      //   la course analysée n'est pas un antécédent : elle est exclue.
+      if (!c.dateLocale.isBefore(departCourse)) continue;
       final j = c.nomJockey.trim().toUpperCase();
       if (j.isEmpty) continue;
       // Comparaison sur le nom COMPLET, sans fusion d'homonymes : deux
@@ -4704,11 +4729,20 @@ class ZoneTurfService {
     return '${nomJockey.trim()}|$pctVic|$pctPlc';
   }
 
-  static String _statsTerrainDepuisHistorique(_HistoCheval? histo) {
+  /// ★ AUDIT 25/12/2026 — CONSTAT A17 : la statistique de terrain est agrégée
+  /// sur des courses ANTÉRIEURES à la course analysée, et sur elles seules.
+  /// Défaut mesuré : aucun contrôle de date n'était appliqué ici ; une course
+  /// datée après le départ entrait dans `statsTerrainCsv`.
+  static String _statsTerrainDepuisHistorique(
+    _HistoCheval? histo,
+    DateTime departCourse,
+  ) {
     if (histo == null || histo.courses.isEmpty) return '';
 
     final parTerrain = <String, List<int>>{}; // clé → [nbC, nbV, nbT3]
     for (final c in histo.courses) {
+      // ★ A17 : antériorité stricte exigée.
+      if (!c.dateLocale.isBefore(departCourse)) continue;
       if (c.etatTerrain.trim().isEmpty) continue;
       final norm = _normaliserTerrainPourStockage(c.etatTerrain);
       if (norm.isEmpty) continue;
@@ -4849,15 +4883,22 @@ class ZoneTurfService {
   ///    pas la musique de chaque course, seulement la place. Le token produit
   ///    est `{place}{lettre de discipline}` — c'est la forme exacte d'une
   ///    musique PMU (`1a`, `3p`, `0m`…). Une place non classée produit `0`.
+  /// ★ AUDIT 25/12/2026 — CONSTAT A17 : la musique filtrée par distance est
+  /// construite sur des courses ANTÉRIEURES. Défaut mesuré : aucun contrôle de
+  /// date — une performance postérieure au départ produisait un token de
+  /// musique, c'est-à-dire une information future présentée comme un antécédent.
   static String _musiqueDistDepuisHistorique(
     _HistoCheval? histo,
     int distanceCourse,
+    DateTime departCourse,
   ) {
     if (histo == null || histo.courses.isEmpty || distanceCourse <= 0) {
       return '';
     }
     final buf = StringBuffer();
     for (final c in histo.courses) {
+      // ★ A17 : antériorité stricte exigée.
+      if (!c.dateLocale.isBefore(departCourse)) continue;
       if (c.distance <= 0) continue;
       if ((c.distance - distanceCourse).abs() > 100) continue;
       final lettre = _lettreDisciplineMusique(c.discipline);
@@ -4899,7 +4940,13 @@ class ZoneTurfService {
     _HistoCheval? histo, {
     DateTime? dateReference,
   }) {
-    final d = histo?.dateDerniereCourse;
+    // ★ AUDIT 25/12/2026 — CONSTAT A17 : la date retenue est la plus récente
+    //   des courses ANTÉRIEURES au départ (voir `dateDerniereCourseAvant`).
+    //   L'ancien `dateDerniereCourse` prenait le maximum SANS borne : une
+    //   entrée postérieure au départ rendait `jours < 0`, donc `null`, et
+    //   effaçait l'antécédent légitime.
+    final ref = dateReference ?? DateTime.now();
+    final d = histo?.dateDerniereCourseAvant(ref);
     if (d == null) return null;
     // ★ AUDIT 24/12/2026 — CONSTAT A16 : la référence est la DATE DE LA COURSE
     //   analysée (`dateReference`), et non `DateTime.now()`. Sans date de
@@ -4908,7 +4955,6 @@ class ZoneTurfService {
     //   pas. Différence SIGNÉE : une course passée datée APRÈS la référence
     //   donne `jours < 0` et est REFUSÉE (`null`), jamais convertie en repos
     //   positif par `.abs()`.
-    final ref = dateReference ?? DateTime.now();
     final jours = ref.difference(d).inDays;
     if (jours < 0 || jours > 2000) return null;
     return jours;
@@ -5084,6 +5130,34 @@ class _HistoCheval {
   DateTime? get dateDerniereCourse {
     DateTime? d;
     for (final c in courses) {
+      if (d == null || c.dateLocale.isAfter(d)) d = c.dateLocale;
+    }
+    return d;
+  }
+
+  /// ★ AUDIT 25/12/2026 — CONSTAT A17 : DERNIÈRE COURSE STRICTEMENT ANTÉRIEURE
+  /// À [departCourse].
+  ///
+  /// POURQUOI CETTE VARIANTE EXISTE. `dateDerniereCourse` prend le MAXIMUM des
+  /// dates SANS borne : si l'historique contient une entrée postérieure au
+  /// départ analysé, ce maximum tombe après le départ, `_joursReposDepuisHistorique`
+  /// calcule alors un nombre de jours NÉGATIF, et — par la garde A16
+  /// (`jours < 0 ⇒ null`) — rend `null`. Le partant se retrouve alors sans
+  /// jours de repos ALORS QU'UN ANTÉCÉDENT LÉGITIME EXISTE.
+  ///
+  /// ⇒ Le défaut n'est pas seulement la fuite : c'est aussi la PERTE de la
+  ///   donnée admissible, causée par la donnée inadmissible. Borner la
+  ///   recherche à l'antériorité stricte rend la réponse correcte dans les deux
+  ///   sens : la course future n'entre jamais, et l'antécédent légitime n'est
+  ///   jamais effacé par elle.
+  ///
+  /// ⚠️ Aucun calcul n'est inventé : si aucune course n'est antérieure, `null`
+  ///    est rendu, et l'appelant conserve 0 (que `scoreRepos` traite en neutre
+  ///    50.0) — comportement historique inchangé.
+  DateTime? dateDerniereCourseAvant(DateTime departCourse) {
+    DateTime? d;
+    for (final c in courses) {
+      if (!c.dateLocale.isBefore(departCourse)) continue;
       if (d == null || c.dateLocale.isAfter(d)) d = c.dateLocale;
     }
     return d;
