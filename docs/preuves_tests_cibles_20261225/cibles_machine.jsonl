@@ -1,0 +1,445 @@
+{"protocolVersion":"0.1.1","runnerVersion":null,"pid":425575,"type":"start","time":0}
+{"suite":{"id":0,"platform":"vm","path":"/home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"suite","time":0}
+{"test":{"id":1,"name":"loading /home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart","suiteID":0,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":1}
+{"suite":{"id":2,"platform":"vm","path":"/home/user/flutter_app/test/mandat2312_a05_occurrences_equivalentes_test.dart"},"type":"suite","time":7}
+{"test":{"id":3,"name":"loading /home/user/flutter_app/test/mandat2312_a05_occurrences_equivalentes_test.dart","suiteID":2,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":7}
+{"count":9,"time":8,"type":"allSuites"}
+
+[{"event":"test.startedProcess","params":{"vmServiceUri":null}}]
+
+[{"event":"test.startedProcess","params":{"vmServiceUri":null}}]
+{"testID":1,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":3279}
+{"group":{"id":4,"suiteID":0,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":24,"line":null,"column":null,"url":null},"type":"group","time":3282}
+{"group":{"id":5,"suiteID":0,"parentID":4,"name":"A05 — décodage de la ventilation : aucune réussite fabriquée","metadata":{"skip":false,"skipReason":null},"testCount":4,"line":58,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"group","time":3283}
+{"test":{"id":6,"name":"A05 — décodage de la ventilation : aucune réussite fabriquée A05-T1 — `ok` ABSENT : l'entrée est IGNORÉE (ni réussite ni défaite)","suiteID":0,"groupIDs":[4,5],"metadata":{"skip":false,"skipReason":null},"line":59,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3288}
+{"testID":6,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3328}
+{"test":{"id":7,"name":"A05 — décodage de la ventilation : aucune réussite fabriquée A05-T2 — `ok` NUL : l'entrée est IGNORÉE","suiteID":0,"groupIDs":[4,5],"metadata":{"skip":false,"skipReason":null},"line":72,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3329}
+{"testID":7,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3335}
+{"test":{"id":8,"name":"A05 — décodage de la ventilation : aucune réussite fabriquée A05-T3 — `ok` NON NUMÉRIQUE (chaîne) : l'entrée est IGNORÉE","suiteID":0,"groupIDs":[4,5],"metadata":{"skip":false,"skipReason":null},"line":81,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3335}
+{"testID":8,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3342}
+{"test":{"id":9,"name":"A05 — décodage de la ventilation : aucune réussite fabriquée A05-T4 — `ok` HORS {0,1} (ex. 2) : l'entrée est IGNORÉE","suiteID":0,"groupIDs":[4,5],"metadata":{"skip":false,"skipReason":null},"line":91,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3342}
+{"testID":9,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3348}
+{"group":{"id":10,"suiteID":0,"parentID":4,"name":"A05 — les valeurs VALIDES restent correctement interprétées","metadata":{"skip":false,"skipReason":null},"testCount":2,"line":102,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"group","time":3348}
+{"test":{"id":11,"name":"A05 — les valeurs VALIDES restent correctement interprétées A05-T5 — `ok` = 1 est une réussite, `ok` = 0 est une défaite","suiteID":0,"groupIDs":[4,10],"metadata":{"skip":false,"skipReason":null},"line":103,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3348}
+{"testID":11,"messageType":"print","message":"[IaMemory] 🔧 agrégat divergent au chargement — réparation depuis la ventilation (1 type(s))","type":"print","time":3357}
+{"testID":11,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3363}
+{"test":{"id":12,"name":"A05 — les valeurs VALIDES restent correctement interprétées A05-T6 — un mélange valide + invalide ne fabrique rien de plus","suiteID":0,"groupIDs":[4,10],"metadata":{"skip":false,"skipReason":null},"line":118,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3364}
+{"testID":12,"messageType":"print","message":"[IaMemory] 🔧 agrégat divergent au chargement — réparation depuis la ventilation (1 type(s))","type":"print","time":3375}
+{"testID":12,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3379}
+{"group":{"id":13,"suiteID":0,"parentID":4,"name":"A05 — contrôle de VERSION du format","metadata":{"skip":false,"skipReason":null},"testCount":2,"line":135,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"group","time":3379}
+{"test":{"id":14,"name":"A05 — contrôle de VERSION du format A05-T7 — version `v` absente : format refusé","suiteID":0,"groupIDs":[4,13],"metadata":{"skip":false,"skipReason":null},"line":136,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3380}
+{"testID":14,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3390}
+{"test":{"id":15,"name":"A05 — contrôle de VERSION du format A05-T8 — version `v` différente de 1 : format refusé","suiteID":0,"groupIDs":[4,13],"metadata":{"skip":false,"skipReason":null},"line":145,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3391}
+{"testID":15,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3395}
+{"group":{"id":16,"suiteID":0,"parentID":4,"name":"A05 — le chemin public ne fabrique pas de résultat","metadata":{"skip":false,"skipReason":null},"testCount":2,"line":155,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"group","time":3396}
+{"test":{"id":17,"name":"A05 — le chemin public ne fabrique pas de résultat A05-T9 — une prédiction sans `isCorrect` ne compte nulle part","suiteID":0,"groupIDs":[4,16],"metadata":{"skip":false,"skipReason":null},"line":156,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3396}
+{"testID":17,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3413}
+{"test":{"id":18,"name":"A05 — le chemin public ne fabrique pas de résultat A05-T10 — les réussites et défaites explicites comptent juste","suiteID":0,"groupIDs":[4,16],"metadata":{"skip":false,"skipReason":null},"line":172,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3414}
+{"testID":18,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3419}
+{"group":{"id":19,"suiteID":0,"parentID":4,"name":"A05 (2e passe) — `ok` FRACTIONNAIRE ne fabrique rien","metadata":{"skip":false,"skipReason":null},"testCount":8,"line":216,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"group","time":3420}
+{"test":{"id":20,"name":"A05 (2e passe) — `ok` FRACTIONNAIRE ne fabrique rien A05-T11 — `ok: 1.8` : aucune réussite fabriquée","suiteID":0,"groupIDs":[4,19],"metadata":{"skip":false,"skipReason":null},"line":229,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3420}
+{"testID":20,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3424}
+{"test":{"id":21,"name":"A05 (2e passe) — `ok` FRACTIONNAIRE ne fabrique rien A05-T12 — `ok: 0.7` : aucun échec fabriqué","suiteID":0,"groupIDs":[4,19],"metadata":{"skip":false,"skipReason":null},"line":233,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3424}
+{"testID":21,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3427}
+{"test":{"id":22,"name":"A05 (2e passe) — `ok` FRACTIONNAIRE ne fabrique rien A05-T13 — `ok: 1.99` : aucune réussite fabriquée","suiteID":0,"groupIDs":[4,19],"metadata":{"skip":false,"skipReason":null},"line":237,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3428}
+{"testID":22,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3431}
+{"test":{"id":23,"name":"A05 (2e passe) — `ok` FRACTIONNAIRE ne fabrique rien A05-T14 — `ok: 0.1`, `0.99`, `1.1` : aucun code de résultat","suiteID":0,"groupIDs":[4,19],"metadata":{"skip":false,"skipReason":null},"line":241,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3431}
+{"testID":23,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3439}
+{"test":{"id":24,"name":"A05 (2e passe) — `ok` FRACTIONNAIRE ne fabrique rien A05-T15 — `ok` NÉGATIF (`-0.1`, `-0.5`, `-1`) : aucun code","suiteID":0,"groupIDs":[4,19],"metadata":{"skip":false,"skipReason":null},"line":248,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3439}
+{"testID":24,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3447}
+{"test":{"id":25,"name":"A05 (2e passe) — `ok` FRACTIONNAIRE ne fabrique rien A05-T16 — `ok` SUPÉRIEUR à 1 (`3`, `1.0001`) : aucun code","suiteID":0,"groupIDs":[4,19],"metadata":{"skip":false,"skipReason":null},"line":255,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3448}
+{"testID":25,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3452}
+{"test":{"id":26,"name":"A05 (2e passe) — `ok` FRACTIONNAIRE ne fabrique rien A05-T17 — `ok` en CHAÎNE `\"0\"` / `\"1\"` : aucun code (numérique seul)","suiteID":0,"groupIDs":[4,19],"metadata":{"skip":false,"skipReason":null},"line":261,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3453}
+{"testID":26,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3458}
+{"test":{"id":27,"name":"A05 (2e passe) — `ok` FRACTIONNAIRE ne fabrique rien A05-T18 — `ok` booléen (`true`/`false`) : aucun code","suiteID":0,"groupIDs":[4,19],"metadata":{"skip":false,"skipReason":null},"line":267,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3458}
+{"testID":27,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3463}
+{"group":{"id":28,"suiteID":0,"parentID":4,"name":"A05 (2e passe) — les valeurs NUMÉRIQUEMENT ÉGALES à 0 ou 1 restent valides","metadata":{"skip":false,"skipReason":null},"testCount":2,"line":273,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"group","time":3463}
+{"test":{"id":29,"name":"A05 (2e passe) — les valeurs NUMÉRIQUEMENT ÉGALES à 0 ou 1 restent valides A05-T19 — `0.0` est une défaite, `1.0` est une réussite","suiteID":0,"groupIDs":[4,28],"metadata":{"skip":false,"skipReason":null},"line":275,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3464}
+{"testID":29,"messageType":"print","message":"[IaMemory] 🔧 agrégat divergent au chargement — réparation depuis la ventilation (1 type(s))","type":"print","time":3469}
+{"testID":29,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3470}
+{"test":{"id":30,"name":"A05 (2e passe) — les valeurs NUMÉRIQUEMENT ÉGALES à 0 ou 1 restent valides A05-T20 — mélange valide + invalide : seules les valides comptent","suiteID":0,"groupIDs":[4,28],"metadata":{"skip":false,"skipReason":null},"line":292,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3471}
+{"testID":30,"messageType":"print","message":"[IaMemory] 🔧 agrégat divergent au chargement — réparation depuis la ventilation (1 type(s))","type":"print","time":3473}
+{"testID":30,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3475}
+{"group":{"id":31,"suiteID":0,"parentID":4,"name":"A05 (2e passe) — contrôle de VERSION EXACT","metadata":{"skip":false,"skipReason":null},"testCount":3,"line":313,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"group","time":3475}
+{"test":{"id":32,"name":"A05 (2e passe) — contrôle de VERSION EXACT A05-T21 — version `v: 1.9` : format REFUSÉ (avant : accepté)","suiteID":0,"groupIDs":[4,31],"metadata":{"skip":false,"skipReason":null},"line":314,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3475}
+{"testID":32,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3480}
+{"test":{"id":33,"name":"A05 (2e passe) — contrôle de VERSION EXACT A05-T22 — versions fractionnaires `0.9`, `1.5`, `2.1` : refusées","suiteID":0,"groupIDs":[4,31],"metadata":{"skip":false,"skipReason":null},"line":325,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3480}
+{"testID":33,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3487}
+{"test":{"id":34,"name":"A05 (2e passe) — contrôle de VERSION EXACT A05-T23 — version `1.0` : format ACCEPTÉ (compatibilité)","suiteID":0,"groupIDs":[4,31],"metadata":{"skip":false,"skipReason":null},"line":336,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3487}
+{"testID":34,"messageType":"print","message":"[IaMemory] 🔧 agrégat divergent au chargement — réparation depuis la ventilation (1 type(s))","type":"print","time":3490}
+{"testID":34,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3491}
+{"group":{"id":35,"suiteID":0,"parentID":4,"name":"A05 (2e passe) — stabilité à la relance","metadata":{"skip":false,"skipReason":null},"testCount":1,"line":356,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"group","time":3491}
+{"test":{"id":36,"name":"A05 (2e passe) — stabilité à la relance A05-T24 — après 3 relances, la ventilation valide est inchangée et les entrées invalides restent ignorées","suiteID":0,"groupIDs":[4,35],"metadata":{"skip":false,"skipReason":null},"line":357,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_decodage_ok_sans_fabrication_test.dart"},"type":"testStart","time":3492}
+{"testID":36,"messageType":"print","message":"[IaMemory] 🔧 agrégat divergent au chargement — réparation depuis la ventilation (1 type(s))","type":"print","time":3494}
+{"testID":36,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":3505}
+{"suite":{"id":37,"platform":"vm","path":"/home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"suite","time":3536}
+{"test":{"id":38,"name":"loading /home/user/flutter_app/test/services/recalibration_dynamique_test.dart","suiteID":37,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":3536}
+
+[{"event":"test.startedProcess","params":{"vmServiceUri":null}}]
+{"testID":3,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":3836}
+{"group":{"id":39,"suiteID":2,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":7,"line":null,"column":null,"url":null},"type":"group","time":3837}
+{"group":{"id":40,"suiteID":2,"parentID":39,"name":"A05-occ-persistance — rang_initial stoché décimal","metadata":{"skip":false,"skipReason":null},"testCount":3,"line":199,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a05_occurrences_equivalentes_test.dart"},"type":"group","time":3837}
+{"test":{"id":41,"name":"A05-occ-persistance — rang_initial stoché décimal (setUpAll)","suiteID":2,"groupIDs":[39,40],"metadata":{"skip":false,"skipReason":null},"line":204,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_occurrences_equivalentes_test.dart"},"type":"testStart","time":3837}
+{"testID":41,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":3854}
+{"test":{"id":42,"name":"A05-occ-persistance — rang_initial stoché décimal A05-occ-P1 — rang_initial stocké à 3.7 alors que le contenu dit 3 : REFUSÉ (avant : toInt() → 3, l'instantané était déclaré cohérent)","suiteID":2,"groupIDs":[39,40],"metadata":{"skip":false,"skipReason":null},"line":221,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_occurrences_equivalentes_test.dart"},"type":"testStart","time":3855}
+{"testID":42,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4096}
+{"test":{"id":43,"name":"A05-occ-persistance — rang_initial stoché décimal A05-occ-P2 — CONTRE-ÉPREUVE : rang_initial entier exact ⇒ relu OK","suiteID":2,"groupIDs":[39,40],"metadata":{"skip":false,"skipReason":null},"line":248,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_occurrences_equivalentes_test.dart"},"type":"testStart","time":4096}
+{"testID":43,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4157}
+{"test":{"id":44,"name":"A05-occ-persistance — rang_initial stoché décimal A05-occ-P3 — CONTRE-ÉPREUVE : rang_initial 1.0 (représentation numérique EXACTE de 1) reste accepté","suiteID":2,"groupIDs":[39,40],"metadata":{"skip":false,"skipReason":null},"line":260,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_occurrences_equivalentes_test.dart"},"type":"testStart","time":4158}
+{"testID":44,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4202}
+{"test":{"id":45,"name":"A05-occ-persistance — rang_initial stoché décimal (tearDownAll)","suiteID":2,"groupIDs":[39,40],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":4203}
+{"testID":45,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":4209}
+{"group":{"id":46,"suiteID":2,"parentID":39,"name":"A05-occ-arrivee — version décimale de la file d'attente","metadata":{"skip":false,"skipReason":null},"testCount":4,"line":284,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a05_occurrences_equivalentes_test.dart"},"type":"group","time":4209}
+{"test":{"id":47,"name":"A05-occ-arrivee — version décimale de la file d'attente A05-occ-F1 — file v:1.9 (version DÉCIMALE future) : CONSERVÉE INTACTE, aucun contenue interprété","suiteID":2,"groupIDs":[39,46],"metadata":{"skip":false,"skipReason":null},"line":294,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_occurrences_equivalentes_test.dart"},"type":"testStart","time":4209}
+{"testID":47,"messageType":"print","message":"[ArriveeOfficielle] ⚠️ File d'attente illisible, conservée intacte sur le disque (arrivee_officielle_pending_v1)","type":"print","time":4275}
+{"testID":47,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4281}
+{"test":{"id":48,"name":"A05-occ-arrivee — version décimale de la file d'attente A05-occ-F2 — CONTRE-ÉPREUVE : file v:1 (version exacte) ⇒ reprise","suiteID":2,"groupIDs":[39,46],"metadata":{"skip":false,"skipReason":null},"line":322,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_occurrences_equivalentes_test.dart"},"type":"testStart","time":4282}
+{"testID":48,"messageType":"print","message":"[ArriveeOfficielle] ♻️ 1 entrée(s) en attente reprise(s) après redémarrage","type":"print","time":4295}
+{"testID":48,"messageType":"print","message":"[ArriveeOfficielle] ♻️ Rejeu : 1 entrée(s) écrite(s) dans leur shard mensuel","type":"print","time":4302}
+{"testID":48,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4305}
+{"test":{"id":49,"name":"A05-occ-arrivee — version décimale de la file d'attente A05-occ-F3 — CONTRE-ÉPREUVE : file v:1.0 (représentation numérique exacte de 1) ⇒ reprise compatible","suiteID":2,"groupIDs":[39,46],"metadata":{"skip":false,"skipReason":null},"line":346,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_occurrences_equivalentes_test.dart"},"type":"testStart","time":4305}
+{"testID":49,"messageType":"print","message":"[ArriveeOfficielle] ♻️ 1 entrée(s) en attente reprise(s) après redémarrage","type":"print","time":4308}
+{"testID":49,"messageType":"print","message":"[ArriveeOfficielle] ♻️ Rejeu : 1 entrée(s) écrite(s) dans leur shard mensuel","type":"print","time":4310}
+{"testID":49,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4311}
+{"test":{"id":50,"name":"A05-occ-arrivee — version décimale de la file d'attente A05-occ-F4 — file v:2 (version future entière) : protégée","suiteID":2,"groupIDs":[39,46],"metadata":{"skip":false,"skipReason":null},"line":371,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a05_occurrences_equivalentes_test.dart"},"type":"testStart","time":4311}
+{"testID":50,"messageType":"print","message":"[ArriveeOfficielle] ⚠️ File d'attente illisible, conservée intacte sur le disque (arrivee_officielle_pending_v1)","type":"print","time":4314}
+{"testID":50,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4314}
+{"suite":{"id":51,"platform":"vm","path":"/home/user/flutter_app/test/mandat2512_a14_fiche_affichage_note_effective_test.dart"},"type":"suite","time":4337}
+{"test":{"id":52,"name":"loading /home/user/flutter_app/test/mandat2512_a14_fiche_affichage_note_effective_test.dart","suiteID":51,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":4337}
+{"testID":38,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":4591}
+{"group":{"id":53,"suiteID":37,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":43,"line":null,"column":null,"url":null},"type":"group","time":4592}
+{"group":{"id":54,"suiteID":37,"parentID":53,"name":"R-5 — déclencheur : écart prévu/observé du premier > 2 erreurs-types","metadata":{"skip":false,"skipReason":null},"testCount":5,"line":220,"column":3,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"group","time":4592}
+{"test":{"id":55,"name":"R-5 — déclencheur : écart prévu/observé du premier > 2 erreurs-types R-5.1 — le seuil entier est exactement 0,9/√n (D2)","suiteID":37,"groupIDs":[53,54],"metadata":{"skip":false,"skipReason":null},"line":221,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4592}
+{"testID":55,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4626}
+{"test":{"id":56,"name":"R-5 — déclencheur : écart prévu/observé du premier > 2 erreurs-types R-5.2 — la comparaison est STRICTE : écart == 2 ET n'arme PAS","suiteID":37,"groupIDs":[53,54],"metadata":{"skip":false,"skipReason":null},"line":251,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4626}
+{"testID":56,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4630}
+{"test":{"id":57,"name":"R-5 — déclencheur : écart prévu/observé du premier > 2 erreurs-types R-5.3 — juste au-dessus du seuil, le déclencheur est ARMÉ","suiteID":37,"groupIDs":[53,54],"metadata":{"skip":false,"skipReason":null},"line":274,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4631}
+{"testID":57,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4636}
+{"test":{"id":58,"name":"R-5 — déclencheur : écart prévu/observé du premier > 2 erreurs-types R-5.4 — SENS de l'écart : prévu − observé, positif = surestimation","suiteID":37,"groupIDs":[53,54],"metadata":{"skip":false,"skipReason":null},"line":295,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4636}
+{"testID":58,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4639}
+{"test":{"id":59,"name":"R-5 — déclencheur : écart prévu/observé du premier > 2 erreurs-types R-5.5 — aucune observation : null, jamais 0 (pas de calibration « parfaite » par vacance)","suiteID":37,"groupIDs":[53,54],"metadata":{"skip":false,"skipReason":null},"line":312,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4640}
+{"testID":59,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4642}
+{"group":{"id":60,"suiteID":37,"parentID":53,"name":"R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations","metadata":{"skip":false,"skipReason":null},"testCount":11,"line":323,"column":3,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"group","time":4642}
+{"test":{"id":61,"name":"R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations R-1.1 — l'objet INITIAL est daté, cohérent, d'origine fable","suiteID":37,"groupIDs":[53,60],"metadata":{"skip":false,"skipReason":null},"line":324,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4642}
+{"testID":61,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4656}
+{"test":{"id":62,"name":"R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations R-11.1 — les paramètres INITIAUX sont EXACTEMENT ceux de Fable","suiteID":37,"groupIDs":[53,60],"metadata":{"skip":false,"skipReason":null},"line":337,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4657}
+{"testID":62,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4664}
+{"test":{"id":63,"name":"R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations R-1.2 — cohérence INTERNE : un β nul ou négatif est refusé","suiteID":37,"groupIDs":[53,60],"metadata":{"skip":false,"skipReason":null},"line":392,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4665}
+{"testID":63,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4670}
+{"test":{"id":64,"name":"R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations R-2.1 — la LIAISON : l'empreinte change dès qu'UN poids change","suiteID":37,"groupIDs":[53,60],"metadata":{"skip":false,"skipReason":null},"line":440,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4670}
+{"testID":64,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4674}
+{"test":{"id":65,"name":"R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations R-2.2 — une calibration dont les poids ont changé est PÉRIMÉE","suiteID":37,"groupIDs":[53,60],"metadata":{"skip":false,"skipReason":null},"line":465,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4675}
+{"testID":65,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4679}
+{"test":{"id":66,"name":"R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations R-1.3 — l'objet SURVIT à un aller-retour JSON à l'identique","suiteID":37,"groupIDs":[53,60],"metadata":{"skip":false,"skipReason":null},"line":479,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4679}
+{"testID":66,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4694}
+{"test":{"id":67,"name":"R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations R-1.4 — un schéma INCONNU ou un contenu incohérent est REFUSÉ","suiteID":37,"groupIDs":[53,60],"metadata":{"skip":false,"skipReason":null},"line":501,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4695}
+{"testID":67,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4713}
+
+[{"event":"test.startedProcess","params":{"vmServiceUri":null}}]
+{"test":{"id":68,"name":"R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations A05-occ-1 — version de schéma FRACTIONNAIRE refusée (1.9, 1.5, 0.5)","suiteID":37,"groupIDs":[53,60],"metadata":{"skip":false,"skipReason":null},"line":551,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4715}
+{"testID":68,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4723}
+{"test":{"id":69,"name":"R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations A05-occ-2 — version de schéma 1.0 acceptée (compatibilité) et 1.0 == kVersionSchemaCalibration","suiteID":37,"groupIDs":[53,60],"metadata":{"skip":false,"skipReason":null},"line":566,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4723}
+{"testID":69,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4732}
+{"test":{"id":70,"name":"R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations A05-occ-3 — version de schéma NON FINIE refusée","suiteID":37,"groupIDs":[53,60],"metadata":{"skip":false,"skipReason":null},"line":578,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4733}
+{"testID":70,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4739}
+{"test":{"id":71,"name":"R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations R-6.1 — le rythme MENSUEL est proposé, et son échéance se mesure","suiteID":37,"groupIDs":[53,60],"metadata":{"skip":false,"skipReason":null},"line":595,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4740}
+{"testID":71,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4745}
+{"group":{"id":72,"suiteID":37,"parentID":53,"name":"R-3 — échantillon minimal de 2 000 courses admissibles","metadata":{"skip":false,"skipReason":null},"testCount":3,"line":621,"column":3,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"group","time":4745}
+{"test":{"id":73,"name":"R-3 — échantillon minimal de 2 000 courses admissibles R-3.1 — la constante vaut 2 000 et gouverne le refus","suiteID":37,"groupIDs":[53,72],"metadata":{"skip":false,"skipReason":null},"line":622,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4745}
+{"testID":73,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4835}
+{"test":{"id":74,"name":"R-3 — échantillon minimal de 2 000 courses admissibles R-3.2 — les courses NON admissibles ne comptent pas","suiteID":37,"groupIDs":[53,72],"metadata":{"skip":false,"skipReason":null},"line":643,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4835}
+{"testID":74,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4885}
+{"test":{"id":75,"name":"R-3 — échantillon minimal de 2 000 courses admissibles R-3.3 — une seule course par partant : non admissible","suiteID":37,"groupIDs":[53,72],"metadata":{"skip":false,"skipReason":null},"line":668,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4886}
+{"testID":75,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":4889}
+{"group":{"id":76,"suiteID":37,"parentID":53,"name":"R-7 — séparation chronologique ajustement / évaluation","metadata":{"skip":false,"skipReason":null},"testCount":4,"line":689,"column":3,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"group","time":4890}
+{"test":{"id":77,"name":"R-7 — séparation chronologique ajustement / évaluation R-7.1 — une recalibration réussie sépare STRICTEMENT les périodes","suiteID":37,"groupIDs":[53,76],"metadata":{"skip":false,"skipReason":null},"line":690,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":4890}
+{"testID":77,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5087}
+{"test":{"id":78,"name":"R-7 — séparation chronologique ajustement / évaluation R-7.2 — l'ajustement ne VOIT PAS les courses postérieures","suiteID":37,"groupIDs":[53,76],"metadata":{"skip":false,"skipReason":null},"line":728,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5087}
+{"testID":78,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5214}
+{"test":{"id":79,"name":"R-7 — séparation chronologique ajustement / évaluation R-7.3 — une seule journée : le découpage refuse, donc la recalibration aussi","suiteID":37,"groupIDs":[53,76],"metadata":{"skip":false,"skipReason":null},"line":780,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5215}
+{"testID":79,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5237}
+{"test":{"id":80,"name":"R-7 — séparation chronologique ajustement / évaluation R-7.4 — le découpage RÉUTILISE le module prouvé (aucune réécriture)","suiteID":37,"groupIDs":[53,76],"metadata":{"skip":false,"skipReason":null},"line":793,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5237}
+{"testID":80,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5314}
+{"group":{"id":81,"suiteID":37,"parentID":53,"name":"R-4 — réestimation de β, de γ et des recalages Platt","metadata":{"skip":false,"skipReason":null},"testCount":8,"line":831,"column":3,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"group","time":5315}
+{"test":{"id":82,"name":"R-4 — réestimation de β, de γ et des recalages Platt R-4.1 — ajusterBetaSoftmax retrouve un β connu par construction","suiteID":37,"groupIDs":[53,81],"metadata":{"skip":false,"skipReason":null},"line":832,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5315}
+{"testID":82,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5365}
+{"test":{"id":83,"name":"R-4 — réestimation de β, de γ et des recalages Platt R-4.2 — β non identifiable : score CONSTANT ⇒ REFUS (null)","suiteID":37,"groupIDs":[53,81],"metadata":{"skip":false,"skipReason":null},"line":880,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5365}
+{"testID":83,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5370}
+{"test":{"id":84,"name":"R-4 — réestimation de β, de γ et des recalages Platt R-4.3 — corpus vide ou trop petit : REFUS (null), jamais 0","suiteID":37,"groupIDs":[53,81],"metadata":{"skip":false,"skipReason":null},"line":891,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5370}
+{"testID":84,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5381}
+{"test":{"id":85,"name":"R-4 — réestimation de β, de γ et des recalages Platt R-4.4 — ajusterPlatt retrouve une droite connue par construction","suiteID":37,"groupIDs":[53,81],"metadata":{"skip":false,"skipReason":null},"line":906,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5382}
+{"testID":85,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5403}
+{"test":{"id":86,"name":"R-4 — réestimation de β, de γ et des recalages Platt R-4.5 — ajusterGammaPmu retrouve un γ connu, et refuse les cotes inadmissibles","suiteID":37,"groupIDs":[53,81],"metadata":{"skip":false,"skipReason":null},"line":929,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5403}
+{"testID":52,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":5425}
+{"group":{"id":87,"suiteID":51,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":9,"line":null,"column":null,"url":null},"type":"group","time":5426}
+{"test":{"id":88,"name":"W1 — observation ADMISSIBLE à 90 : la ligne « Mouv. cote » porte 90","suiteID":51,"groupIDs":[87],"metadata":{"skip":false,"skipReason":null},"line":174,"column":5,"url":"package:flutter_test/src/widget_tester.dart","root_line":91,"root_column":3,"root_url":"file:///home/user/flutter_app/test/mandat2512_a14_fiche_affichage_note_effective_test.dart"},"type":"testStart","time":5426}
+{"testID":86,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5435}
+{"test":{"id":89,"name":"R-4 — réestimation de β, de γ et des recalages Platt R-4.6 — γ reste la valeur LIVRÉE tant que les cotes ne sont pas fournies (jamais présenté comme réestimé)","suiteID":37,"groupIDs":[53,81],"metadata":{"skip":false,"skipReason":null},"line":966,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5436}
+{"testID":89,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5527}
+{"test":{"id":90,"name":"R-4 — réestimation de β, de γ et des recalages Platt R-4.7 — le recalcul de la calibration CHANGE β par rapport à la valeur livrée quand les données le disent","suiteID":37,"groupIDs":[53,81],"metadata":{"skip":false,"skipReason":null},"line":978,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5528}
+{"testID":90,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5576}
+{"test":{"id":91,"name":"R-4 — réestimation de β, de γ et des recalages Platt R-4.8 — la recalibration n'invente AUCUN paramètre quand tout est constant","suiteID":37,"groupIDs":[53,81],"metadata":{"skip":false,"skipReason":null},"line":1014,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5576}
+{"testID":91,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5588}
+{"group":{"id":92,"suiteID":37,"parentID":53,"name":"R-8/R-9/R-10 — persistance, dernier état valide, journalisation","metadata":{"skip":false,"skipReason":null},"testCount":9,"line":1051,"column":3,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"group","time":5588}
+{"test":{"id":93,"name":"R-8/R-9/R-10 — persistance, dernier état valide, journalisation R-8.1 — persister puis restaurer rend l'objet à l'IDENTIQUE","suiteID":37,"groupIDs":[53,92],"metadata":{"skip":false,"skipReason":null},"line":1077,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5588}
+{"testID":93,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5599}
+{"test":{"id":94,"name":"R-8/R-9/R-10 — persistance, dernier état valide, journalisation R-8.2 — installation neuve : état ABSENT, pas une anomalie","suiteID":37,"groupIDs":[53,92],"metadata":{"skip":false,"skipReason":null},"line":1104,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5600}
+{"testID":94,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5602}
+{"test":{"id":95,"name":"R-8/R-9/R-10 — persistance, dernier état valide, journalisation R-9.1 — contenu ILLISIBLE : état illisible, et AUCUN objet servi","suiteID":37,"groupIDs":[53,92],"metadata":{"skip":false,"skipReason":null},"line":1115,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5603}
+{"testID":95,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5606}
+{"test":{"id":96,"name":"R-8/R-9/R-10 — persistance, dernier état valide, journalisation R-9.2 — CONSERVATION DU DERNIER ÉTAT VALIDE : un objet incohérent n'écrase JAMAIS l'état valide","suiteID":37,"groupIDs":[53,92],"metadata":{"skip":false,"skipReason":null},"line":1129,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5607}
+{"testID":96,"messageType":"print","message":"[Calibration] ⚠️ écriture REFUSÉE : paramètres incohérents. Le dernier état valide est conservé.","type":"print","time":5611}
+{"testID":96,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5612}
+{"test":{"id":97,"name":"R-8/R-9/R-10 — persistance, dernier état valide, journalisation R-9.3 — un blob d'un SCHÉMA INCONNU n'écrase rien et ne sert rien","suiteID":37,"groupIDs":[53,92],"metadata":{"skip":false,"skipReason":null},"line":1168,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5612}
+{"testID":97,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5616}
+{"test":{"id":98,"name":"R-8/R-9/R-10 — persistance, dernier état valide, journalisation R-10.1 — journalisation : la décision est CONSIGNÉE et relue","suiteID":37,"groupIDs":[53,92],"metadata":{"skip":false,"skipReason":null},"line":1190,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5616}
+{"testID":98,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5625}
+{"test":{"id":99,"name":"R-8/R-9/R-10 — persistance, dernier état valide, journalisation R-10.2 — le journal est BORNÉ et conserve les entrées les plus récentes","suiteID":37,"groupIDs":[53,92],"metadata":{"skip":false,"skipReason":null},"line":1217,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5626}
+{"testID":99,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5645}
+{"test":{"id":100,"name":"R-8/R-9/R-10 — persistance, dernier état valide, journalisation R-10.3 — une ligne ILLISIBLE du journal est écartée, jamais inventée","suiteID":37,"groupIDs":[53,92],"metadata":{"skip":false,"skipReason":null},"line":1237,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5646}
+{"testID":100,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5649}
+{"test":{"id":101,"name":"R-8/R-9/R-10 — persistance, dernier état valide, journalisation R-8.3 — l'effacement (réinitialisation complète) retire l'objet","suiteID":37,"groupIDs":[53,92],"metadata":{"skip":false,"skipReason":null},"line":1256,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5649}
+{"testID":101,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5653}
+{"group":{"id":102,"suiteID":37,"parentID":53,"name":"R-12 — ne pas confondre fenêtre de recalibration et durée d'apprentissage V6","metadata":{"skip":false,"skipReason":null},"testCount":3,"line":1273,"column":3,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"group","time":5653}
+{"test":{"id":103,"name":"R-12 — ne pas confondre fenêtre de recalibration et durée d'apprentissage V6 R-12.1 — le plancher est un EFFECTIF, jamais une DURÉE","suiteID":37,"groupIDs":[53,102],"metadata":{"skip":false,"skipReason":null},"line":1275,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5653}
+{"testID":103,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5775}
+{"test":{"id":104,"name":"R-12 — ne pas confondre fenêtre de recalibration et durée d'apprentissage V6 R-12.2 — la recalibration NE TOUCHE PAS à l'apprentissage V6","suiteID":37,"groupIDs":[53,102],"metadata":{"skip":false,"skipReason":null},"line":1297,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5775}
+{"testID":104,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5807}
+{"test":{"id":105,"name":"R-12 — ne pas confondre fenêtre de recalibration et durée d'apprentissage V6 R-13.1 — la recalibration n'est consommée par AUCUN moteur ni AUCUN écran","suiteID":37,"groupIDs":[53,102],"metadata":{"skip":false,"skipReason":null},"line":1334,"column":5,"url":"file:///home/user/flutter_app/test/services/recalibration_dynamique_test.dart"},"type":"testStart","time":5808}
+{"testID":105,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":6181}
+{"suite":{"id":106,"platform":"vm","path":"/home/user/flutter_app/test/mandat2512_a14_neutralisation_provenance_test.dart"},"type":"suite","time":6205}
+{"test":{"id":107,"name":"loading /home/user/flutter_app/test/mandat2512_a14_neutralisation_provenance_test.dart","suiteID":106,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":6206}
+
+[{"event":"test.startedProcess","params":{"vmServiceUri":null}}]
+{"testID":88,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":6588}
+{"test":{"id":108,"name":"W2 — observation INADMISSIBLE à 90 : jamais présentée comme un point fort à 90 ; la note retenue est 50","suiteID":51,"groupIDs":[87],"metadata":{"skip":false,"skipReason":null},"line":174,"column":5,"url":"package:flutter_test/src/widget_tester.dart","root_line":104,"root_column":3,"root_url":"file:///home/user/flutter_app/test/mandat2512_a14_fiche_affichage_note_effective_test.dart"},"type":"testStart","time":6589}
+{"testID":108,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":6774}
+{"test":{"id":109,"name":"W2b — observation INADMISSIBLE à 90 : la neutralisation à 50 est EXPLICITEMENT dite","suiteID":51,"groupIDs":[87],"metadata":{"skip":false,"skipReason":null},"line":174,"column":5,"url":"package:flutter_test/src/widget_tester.dart","root_line":128,"root_column":3,"root_url":"file:///home/user/flutter_app/test/mandat2512_a14_fiche_affichage_note_effective_test.dart"},"type":"testStart","time":6774}
+{"testID":109,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":6899}
+{"test":{"id":110,"name":"W3 — observation stable RÉELLEMENT MESURÉE à 50 (neutreCalculee) : reste une observation","suiteID":51,"groupIDs":[87],"metadata":{"skip":false,"skipReason":null},"line":174,"column":5,"url":"package:flutter_test/src/widget_tester.dart","root_line":142,"root_column":3,"root_url":"file:///home/user/flutter_app/test/mandat2512_a14_fiche_affichage_note_effective_test.dart"},"type":"testStart","time":6899}
+{"testID":110,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":7008}
+{"test":{"id":111,"name":"W4 — absence de donnée : le bloc reste honnête (aucune valeur inventée)","suiteID":51,"groupIDs":[87],"metadata":{"skip":false,"skipReason":null},"line":174,"column":5,"url":"package:flutter_test/src/widget_tester.dart","root_line":158,"root_column":3,"root_url":"file:///home/user/flutter_app/test/mandat2512_a14_fiche_affichage_note_effective_test.dart"},"type":"testStart","time":7009}
+{"testID":111,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":7115}
+{"test":{"id":112,"name":"W5 — substitut neutre (hors fenêtre) : honnête, jamais présenté comme mesure","suiteID":51,"groupIDs":[87],"metadata":{"skip":false,"skipReason":null},"line":174,"column":5,"url":"package:flutter_test/src/widget_tester.dart","root_line":172,"root_column":3,"root_url":"file:///home/user/flutter_app/test/mandat2512_a14_fiche_affichage_note_effective_test.dart"},"type":"testStart","time":7115}
+{"testID":107,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":7203}
+{"group":{"id":113,"suiteID":106,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":7,"line":null,"column":null,"url":null},"type":"group","time":7203}
+{"test":{"id":114,"name":"N1 — un critère R `temporellementInadmissible` ne pèse PAS plus qu'un neutre dans le score composite","suiteID":106,"groupIDs":[113],"metadata":{"skip":false,"skipReason":null},"line":123,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a14_neutralisation_provenance_test.dart"},"type":"testStart","time":7203}
+{"testID":112,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":7207}
+{"test":{"id":115,"name":"W6 — provenance INCONNUE (donnée ancienne) : l'écran dit l'indisponibilité, sans inventer de note effective","suiteID":51,"groupIDs":[87],"metadata":{"skip":false,"skipReason":null},"line":174,"column":5,"url":"package:flutter_test/src/widget_tester.dart","root_line":185,"root_column":3,"root_url":"file:///home/user/flutter_app/test/mandat2512_a14_fiche_affichage_note_effective_test.dart"},"type":"testStart","time":7207}
+{"testID":114,"messageType":"print","message":"[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)","type":"print","time":7233}
+{"testID":114,"messageType":"print","message":"[CoteTracker] 🧹 Caches vidés (reset complet, génération 1)","type":"print","time":7237}
+{"testID":114,"messageType":"print","message":"[CoteTracker] 🧹 Caches vidés (reset complet, génération 2)","type":"print","time":7307}
+{"testID":114,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":7310}
+{"test":{"id":116,"name":"N2 — une observation RÉELLEMENT ADMISSIBLE conserve son effet, et son ampleur exacte","suiteID":106,"groupIDs":[113],"metadata":{"skip":false,"skipReason":null},"line":142,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a14_neutralisation_provenance_test.dart"},"type":"testStart","time":7310}
+{"testID":116,"messageType":"print","message":"[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)","type":"print","time":7315}
+{"testID":115,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":7315}
+{"testID":116,"messageType":"print","message":"[CoteTracker] 🧹 Caches vidés (reset complet, génération 3)","type":"print","time":7316}
+{"test":{"id":117,"name":"W7 — la mesure brute reste VISIBLE pour la traçabilité quand elle a été neutralisée","suiteID":51,"groupIDs":[87],"metadata":{"skip":false,"skipReason":null},"line":174,"column":5,"url":"package:flutter_test/src/widget_tester.dart","root_line":200,"root_column":3,"root_url":"file:///home/user/flutter_app/test/mandat2512_a14_fiche_affichage_note_effective_test.dart"},"type":"testStart","time":7316}
+{"testID":116,"messageType":"print","message":"[CoteTracker] 🧹 Caches vidés (reset complet, génération 4)","type":"print","time":7335}
+{"testID":116,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":7335}
+{"test":{"id":118,"name":"N3 — la valeur BRUTE est conservée pour la traçabilité ; c'est la CONTRIBUTION qui est neutralisée","suiteID":106,"groupIDs":[113],"metadata":{"skip":false,"skipReason":null},"line":167,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a14_neutralisation_provenance_test.dart"},"type":"testStart","time":7336}
+{"testID":118,"messageType":"print","message":"[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)","type":"print","time":7338}
+{"testID":118,"messageType":"print","message":"[CoteTracker] 🧹 Caches vidés (reset complet, génération 5)","type":"print","time":7338}
+{"testID":118,"messageType":"print","message":"[CoteTracker] 🧹 Caches vidés (reset complet, génération 6)","type":"print","time":7355}
+{"testID":118,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":7356}
+{"test":{"id":119,"name":"N4 — seul `temporellementInadmissible` est neutralisé ; les quatre autres provenances gardent leur valeur","suiteID":106,"groupIDs":[113],"metadata":{"skip":false,"skipReason":null},"line":217,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a14_neutralisation_provenance_test.dart"},"type":"testStart","time":7356}
+{"testID":119,"messageType":"print","message":"[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)","type":"print","time":7362}
+{"testID":119,"messageType":"print","message":"[CoteTracker] 🧹 Caches vidés (reset complet, génération 7)","type":"print","time":7363}
+{"testID":119,"messageType":"print","message":"[CoteTracker] 🧹 Caches vidés (reset complet, génération 8)","type":"print","time":7365}
+{"testID":119,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":7366}
+{"test":{"id":120,"name":"N5 — la neutralisation est branchée dans la chaîne réelle des DEUX méthodes du moteur","suiteID":106,"groupIDs":[113],"metadata":{"skip":false,"skipReason":null},"line":246,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a14_neutralisation_provenance_test.dart"},"type":"testStart","time":7366}
+{"testID":120,"messageType":"print","message":"[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)","type":"print","time":7372}
+{"testID":120,"messageType":"print","message":"[CoteTracker] 🧹 Caches vidés (reset complet, génération 9)","type":"print","time":7372}
+{"testID":120,"messageType":"print","message":"[CoteTracker/isolate] ✅ 4 mouvements restaurés","type":"print","time":7384}
+{"testID":117,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":7405}
+{"test":{"id":121,"name":"W8 — cohérence : la note affichée est la note EFFECTIVE, identique dans les deux blocs","suiteID":51,"groupIDs":[87],"metadata":{"skip":false,"skipReason":null},"line":174,"column":5,"url":"package:flutter_test/src/widget_tester.dart","root_line":215,"root_column":3,"root_url":"file:///home/user/flutter_app/test/mandat2512_a14_fiche_affichage_note_effective_test.dart"},"type":"testStart","time":7405}
+{"testID":120,"messageType":"print","message":"[CoteTracker] 🧹 Caches vidés (reset complet, génération 10)","type":"print","time":7406}
+{"testID":120,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":7408}
+{"test":{"id":122,"name":"N6 — aucun effet indu sur les SCORES NORMALISÉS ni sur le CLASSEMENT","suiteID":106,"groupIDs":[113],"metadata":{"skip":false,"skipReason":null},"line":318,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a14_neutralisation_provenance_test.dart"},"type":"testStart","time":7409}
+{"testID":122,"messageType":"print","message":"[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)","type":"print","time":7412}
+{"testID":122,"messageType":"print","message":"[CoteTracker] 🧹 Caches vidés (reset complet, génération 11)","type":"print","time":7412}
+{"testID":122,"messageType":"print","message":"[CoteTracker] 🧹 Caches vidés (reset complet, génération 12)","type":"print","time":7423}
+{"testID":122,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":7423}
+{"test":{"id":123,"name":"N7 — gardes structurelles : barème, poids, composite, fenêtre intacts","suiteID":106,"groupIDs":[113],"metadata":{"skip":false,"skipReason":null},"line":357,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a14_neutralisation_provenance_test.dart"},"type":"testStart","time":7424}
+{"testID":123,"messageType":"print","message":"[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)","type":"print","time":7426}
+{"testID":123,"messageType":"print","message":"[CoteTracker] 🧹 Caches vidés (reset complet, génération 13)","type":"print","time":7426}
+{"testID":123,"messageType":"print","message":"[CoteTracker] 🧹 Caches vidés (reset complet, génération 14)","type":"print","time":7453}
+{"testID":123,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":7453}
+{"suite":{"id":124,"platform":"vm","path":"/home/user/flutter_app/test/mandat2512_a17_admissibilite_historique_test.dart"},"type":"suite","time":7477}
+{"test":{"id":125,"name":"loading /home/user/flutter_app/test/mandat2512_a17_admissibilite_historique_test.dart","suiteID":124,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":7477}
+{"testID":121,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":7485}
+{"suite":{"id":126,"platform":"vm","path":"/home/user/flutter_app/test/mandat2312_a15_contexte_course_isole_test.dart"},"type":"suite","time":7512}
+{"test":{"id":127,"name":"loading /home/user/flutter_app/test/mandat2312_a15_contexte_course_isole_test.dart","suiteID":126,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":7512}
+
+[{"event":"test.startedProcess","params":{"vmServiceUri":null}}]
+
+[{"event":"test.startedProcess","params":{"vmServiceUri":null}}]
+{"testID":125,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":8496}
+{"group":{"id":128,"suiteID":124,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":12,"line":null,"column":null,"url":null},"type":"group","time":8496}
+{"test":{"id":129,"name":"H1 — des performances ANTÉRIEURES alimentent les cinq statistiques","suiteID":124,"groupIDs":[128],"metadata":{"skip":false,"skipReason":null},"line":204,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a17_admissibilite_historique_test.dart"},"type":"testStart","time":8497}
+{"testID":129,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":8527}
+{"testID":129,"messageType":"print","message":"PMU API: chargement programme 22122026...","type":"print","time":8533}
+{"testID":129,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 22122026 (1 partants, complet)","type":"print","time":8660}
+{"testID":129,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":8667}
+{"testID":129,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":8669}
+{"test":{"id":130,"name":"H2 — une performance POSTÉRIEURE au départ n'entre dans AUCUNE statistique","suiteID":124,"groupIDs":[128],"metadata":{"skip":false,"skipReason":null},"line":236,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a17_admissibilite_historique_test.dart"},"type":"testStart","time":8669}
+{"testID":130,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":8672}
+{"testID":130,"messageType":"print","message":"PMU API: chargement programme 22122026...","type":"print","time":8673}
+{"testID":130,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 22122026 (1 partants, complet)","type":"print","time":8682}
+{"testID":130,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":8683}
+{"testID":130,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":8683}
+{"test":{"id":131,"name":"H3 — une performance datée DU JOUR DU DÉPART est exclue (antériorité stricte)","suiteID":124,"groupIDs":[128],"metadata":{"skip":false,"skipReason":null},"line":269,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a17_admissibilite_historique_test.dart"},"type":"testStart","time":8684}
+{"testID":131,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":8686}
+{"testID":131,"messageType":"print","message":"PMU API: chargement programme 22122026...","type":"print","time":8687}
+{"testID":131,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 22122026 (1 partants, complet)","type":"print","time":8696}
+{"testID":131,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":8696}
+{"testID":131,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":8698}
+{"test":{"id":132,"name":"H4 — une date illisible n'est jamais supposée antérieure","suiteID":124,"groupIDs":[128],"metadata":{"skip":false,"skipReason":null},"line":290,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a17_admissibilite_historique_test.dart"},"type":"testStart","time":8698}
+{"testID":132,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":8700}
+{"testID":132,"messageType":"print","message":"PMU API: chargement programme 22122026...","type":"print","time":8701}
+{"testID":132,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 22122026 (1 partants, complet)","type":"print","time":8713}
+{"testID":132,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":8713}
+{"testID":132,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":8714}
+{"test":{"id":133,"name":"H5 — historique MIXTE : seuls les antécédents comptent, dans les cinq statistiques","suiteID":124,"groupIDs":[128],"metadata":{"skip":false,"skipReason":null},"line":316,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a17_admissibilite_historique_test.dart"},"type":"testStart","time":8714}
+{"testID":133,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":8717}
+{"testID":133,"messageType":"print","message":"PMU API: chargement programme 22122026...","type":"print","time":8719}
+{"testID":133,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 22122026 (1 partants, complet)","type":"print","time":8727}
+{"testID":133,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":8727}
+{"testID":133,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":8729}
+{"test":{"id":134,"name":"H6 — données identiques avec et sans information future ⇒ résultat IDENTIQUE","suiteID":124,"groupIDs":[128],"metadata":{"skip":false,"skipReason":null},"line":355,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a17_admissibilite_historique_test.dart"},"type":"testStart","time":8729}
+{"testID":134,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":8731}
+{"testID":134,"messageType":"print","message":"PMU API: chargement programme 22122026...","type":"print","time":8732}
+{"testID":134,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 22122026 (1 partants, complet)","type":"print","time":8740}
+{"testID":134,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":8741}
+{"testID":134,"messageType":"print","message":"PMU API: chargement programme 22122026...","type":"print","time":8741}
+{"testID":134,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":8741}
+{"testID":134,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 22122026 (1 partants, complet)","type":"print","time":8748}
+{"testID":134,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":8749}
+{"testID":134,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":8749}
+{"test":{"id":135,"name":"H7 — gardes structurelles : les cinq consommateurs filtrent, la borne de repos est bornée","suiteID":124,"groupIDs":[128],"metadata":{"skip":false,"skipReason":null},"line":384,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a17_admissibilite_historique_test.dart"},"type":"testStart","time":8751}
+{"testID":135,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":8753}
+{"testID":135,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":8789}
+{"test":{"id":136,"name":"H8 — performance du JOUR MÊME encodée à minuit local (date civile nue) : EXCLUE des cinq statistiques","suiteID":124,"groupIDs":[128],"metadata":{"skip":false,"skipReason":null},"line":482,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a17_admissibilite_historique_test.dart"},"type":"testStart","time":8790}
+{"testID":136,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":8794}
+{"testID":136,"messageType":"print","message":"PMU API: chargement programme 22122026...","type":"print","time":8795}
+{"testID":136,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 22122026 (1 partants, complet)","type":"print","time":8804}
+{"testID":136,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":8805}
+{"testID":136,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":8805}
+{"test":{"id":137,"name":"H9 — jour civil strictement antérieur, sans heure publiée : ADMIS","suiteID":124,"groupIDs":[128],"metadata":{"skip":false,"skipReason":null},"line":507,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a17_admissibilite_historique_test.dart"},"type":"testStart","time":8805}
+{"testID":137,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":8807}
+{"testID":137,"messageType":"print","message":"PMU API: chargement programme 22122026...","type":"print","time":8808}
+{"testID":127,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":8813}
+{"group":{"id":138,"suiteID":126,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":7,"line":null,"column":null,"url":null},"type":"group","time":8813}
+{"test":{"id":139,"name":"A15-T1 deux chargements successifs conservent chacun leur contexte","suiteID":126,"groupIDs":[138],"metadata":{"skip":false,"skipReason":null},"line":200,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a15_contexte_course_isole_test.dart"},"type":"testStart","time":8813}
+{"testID":137,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 22122026 (1 partants, complet)","type":"print","time":8819}
+{"testID":137,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":8819}
+{"testID":137,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":8819}
+{"test":{"id":140,"name":"H10 — jour civil postérieur : INADMISSIBLE","suiteID":124,"groupIDs":[128],"metadata":{"skip":false,"skipReason":null},"line":527,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a17_admissibilite_historique_test.dart"},"type":"testStart","time":8819}
+{"testID":140,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":8821}
+{"testID":140,"messageType":"print","message":"PMU API: chargement programme 22122026...","type":"print","time":8822}
+{"testID":140,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 22122026 (1 partants, complet)","type":"print","time":8829}
+{"testID":140,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":8830}
+{"testID":140,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":8832}
+{"test":{"id":141,"name":"H11 — source qui PUBLIE une heure de départ (champ explicite) : la comparaison stricte d'instants reprend pour le jour même","suiteID":124,"groupIDs":[128],"metadata":{"skip":false,"skipReason":null},"line":541,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a17_admissibilite_historique_test.dart"},"type":"testStart","time":8832}
+{"testID":141,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":8834}
+{"testID":141,"messageType":"print","message":"PMU API: chargement programme 22122026...","type":"print","time":8835}
+{"testID":139,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":8839}
+{"testID":141,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 22122026 (1 partants, complet)","type":"print","time":8841}
+{"testID":141,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":8842}
+{"testID":141,"messageType":"print","message":"PMU API: chargement programme 22122026...","type":"print","time":8842}
+{"testID":141,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":8843}
+{"testID":141,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 22122026 (1 partants, complet)","type":"print","time":8848}
+{"testID":141,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":8849}
+{"testID":141,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":8849}
+{"test":{"id":142,"name":"H12 — heure ≠ minuit SANS champ horaire dans le contrat : ce n'est PAS une preuve de fiabilité ⇒ jour même toujours exclu","suiteID":124,"groupIDs":[128],"metadata":{"skip":false,"skipReason":null},"line":586,"column":3,"url":"file:///home/user/flutter_app/test/mandat2512_a17_admissibilite_historique_test.dart"},"type":"testStart","time":8850}
+{"testID":139,"messageType":"print","message":"PMU API: chargement programme 20122026...","type":"print","time":8851}
+{"testID":142,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":8851}
+{"testID":142,"messageType":"print","message":"PMU API: chargement programme 22122026...","type":"print","time":8855}
+{"testID":142,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 22122026 (1 partants, complet)","type":"print","time":8860}
+{"testID":142,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":8860}
+{"testID":142,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":8861}
+{"suite":{"id":143,"platform":"vm","path":"/home/user/flutter_app/test/mandat2312_a16_jours_repos_date_reference_test.dart"},"type":"suite","time":8885}
+{"test":{"id":144,"name":"loading /home/user/flutter_app/test/mandat2312_a16_jours_repos_date_reference_test.dart","suiteID":143,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":8885}
+{"testID":139,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 20122026 (1 partants, complet)","type":"print","time":8992}
+{"testID":139,"messageType":"print","message":"PMU API: chargement programme 21122026...","type":"print","time":8993}
+{"testID":139,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":8994}
+{"testID":139,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 21122026 (1 partants, complet)","type":"print","time":9003}
+{"testID":139,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":9008}
+{"testID":139,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":9009}
+{"test":{"id":145,"name":"A15-T2 chargements concurrents : aucun contexte n'en vole un autre","suiteID":126,"groupIDs":[138],"metadata":{"skip":false,"skipReason":null},"line":242,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a15_contexte_course_isole_test.dart"},"type":"testStart","time":9010}
+{"testID":145,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":9012}
+{"testID":145,"messageType":"print","message":"PMU API: chargement programme 20122026...","type":"print","time":9013}
+{"testID":145,"messageType":"print","message":"PMU API: chargement programme 21122026...","type":"print","time":9016}
+{"testID":145,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 21122026 (1 partants, complet)","type":"print","time":9023}
+{"testID":145,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":9023}
+{"testID":145,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 20122026 (1 partants, complet)","type":"print","time":9034}
+{"testID":145,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":9034}
+{"testID":145,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":9035}
+{"test":{"id":146,"name":"A15-T3 ordre de terminaison inversé : résultat identique","suiteID":126,"groupIDs":[138],"metadata":{"skip":false,"skipReason":null},"line":293,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a15_contexte_course_isole_test.dart"},"type":"testStart","time":9035}
+{"testID":146,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":9038}
+{"testID":146,"messageType":"print","message":"PMU API: chargement programme 21122026...","type":"print","time":9040}
+{"testID":146,"messageType":"print","message":"PMU API: chargement programme 20122026...","type":"print","time":9043}
+{"testID":146,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 20122026 (1 partants, complet)","type":"print","time":9052}
+{"testID":146,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":9052}
+{"testID":146,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 21122026 (1 partants, complet)","type":"print","time":9060}
+{"testID":146,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":9061}
+{"testID":146,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":9061}
+{"test":{"id":147,"name":"A15-T4 chargerPartantsCourse utilise le contexte de SA course","suiteID":126,"groupIDs":[138],"metadata":{"skip":false,"skipReason":null},"line":335,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a15_contexte_course_isole_test.dart"},"type":"testStart","time":9062}
+{"testID":147,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":9064}
+{"testID":147,"messageType":"print","message":"PMU API: chargement programme 20122026...","type":"print","time":9065}
+{"testID":147,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 20122026 (1 partants, complet)","type":"print","time":9074}
+{"testID":147,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":9075}
+
+[{"event":"test.startedProcess","params":{"vmServiceUri":null}}]
+{"testID":147,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":9085}
+{"testID":147,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":9085}
+{"test":{"id":148,"name":"A15-T5 ouverture directe sans chargement préalable","suiteID":126,"groupIDs":[138],"metadata":{"skip":false,"skipReason":null},"line":403,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a15_contexte_course_isole_test.dart"},"type":"testStart","time":9086}
+{"testID":148,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":9088}
+{"testID":148,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":9095}
+{"testID":148,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":9095}
+{"test":{"id":149,"name":"A15-T6 issue isolée == issue concurrente, à données identiques","suiteID":126,"groupIDs":[138],"metadata":{"skip":false,"skipReason":null},"line":445,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a15_contexte_course_isole_test.dart"},"type":"testStart","time":9096}
+{"testID":149,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":9098}
+{"testID":149,"messageType":"print","message":"PMU API: chargement programme 20122026...","type":"print","time":9099}
+{"testID":149,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 20122026 (1 partants, complet)","type":"print","time":9105}
+{"testID":149,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":9105}
+{"testID":149,"messageType":"print","message":"PMU API: chargement programme 20122026...","type":"print","time":9106}
+{"testID":149,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":9106}
+{"testID":149,"messageType":"print","message":"PMU API: chargement programme 21122026...","type":"print","time":9108}
+{"testID":149,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 21122026 (1 partants, complet)","type":"print","time":9114}
+{"testID":149,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":9115}
+{"testID":149,"messageType":"print","message":"PMU API: 1 réunions françaises chargées pour 20122026 (1 partants, complet)","type":"print","time":9120}
+{"testID":149,"messageType":"print","message":"[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.","type":"print","time":9122}
+{"testID":149,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":9122}
+{"test":{"id":150,"name":"A15-T7 les statiques partagés ont disparu, les paramètres sont requis","suiteID":126,"groupIDs":[138],"metadata":{"skip":false,"skipReason":null},"line":491,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a15_contexte_course_isole_test.dart"},"type":"testStart","time":9123}
+{"testID":150,"messageType":"print","message":"[ZoneTurf] 🧹 Cache statique vidé (reset complet)","type":"print","time":9125}
+{"testID":150,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":9153}
+{"suite":{"id":151,"platform":"vm","path":"/home/user/flutter_app/test/mandat2312_tg86e_fiche_cheval_suivi_refus_test.dart"},"type":"suite","time":9176}
+{"test":{"id":152,"name":"loading /home/user/flutter_app/test/mandat2312_tg86e_fiche_cheval_suivi_refus_test.dart","suiteID":151,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":9176}
+
+[{"event":"test.startedProcess","params":{"vmServiceUri":null}}]
+{"testID":144,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":9712}
+{"group":{"id":153,"suiteID":143,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":6,"line":null,"column":null,"url":null},"type":"group","time":9713}
+{"group":{"id":154,"suiteID":143,"parentID":153,"name":"A16 — référence de date des jours de repos","metadata":{"skip":false,"skipReason":null},"testCount":5,"line":37,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a16_jours_repos_date_reference_test.dart"},"type":"group","time":9713}
+{"test":{"id":155,"name":"A16 — référence de date des jours de repos A16-T1 — plus de `.inDays.abs()` sur le calcul de repos","suiteID":143,"groupIDs":[153,154],"metadata":{"skip":false,"skipReason":null},"line":38,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a16_jours_repos_date_reference_test.dart"},"type":"testStart","time":9713}
+{"testID":155,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":9745}
+{"test":{"id":156,"name":"A16 — référence de date des jours de repos A16-T2 — la référence de repos est `heureDt`, plus `DateTime.now()` pour la priorité 2","suiteID":143,"groupIDs":[153,154],"metadata":{"skip":false,"skipReason":null},"line":52,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a16_jours_repos_date_reference_test.dart"},"type":"testStart","time":9746}
+{"testID":156,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":9750}
+{"test":{"id":157,"name":"A16 — référence de date des jours de repos A16-T3 — la priorité 3 (liste `performances`) utilise `heureDt` sans `.abs()`","suiteID":143,"groupIDs":[153,154],"metadata":{"skip":false,"skipReason":null},"line":68,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a16_jours_repos_date_reference_test.dart"},"type":"testStart","time":9751}
+{"testID":157,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":9755}
+{"test":{"id":158,"name":"A16 — référence de date des jours de repos A16-T4 — `_joursReposDepuisHistorique` accepte une date de référence","suiteID":143,"groupIDs":[153,154],"metadata":{"skip":false,"skipReason":null},"line":78,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a16_jours_repos_date_reference_test.dart"},"type":"testStart","time":9756}
+{"testID":158,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":9760}
+{"test":{"id":159,"name":"A16 — référence de date des jours de repos A16-T5 — l'appelant transmet `heureDt` comme référence","suiteID":143,"groupIDs":[153,154],"metadata":{"skip":false,"skipReason":null},"line":94,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a16_jours_repos_date_reference_test.dart"},"type":"testStart","time":9760}
+{"testID":159,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":9764}
+{"group":{"id":160,"suiteID":143,"parentID":153,"name":"A16 — occurrence transversale : aucune autre `.abs()` de repos","metadata":{"skip":false,"skipReason":null},"testCount":1,"line":102,"column":3,"url":"file:///home/user/flutter_app/test/mandat2312_a16_jours_repos_date_reference_test.dart"},"type":"group","time":9764}
+{"test":{"id":161,"name":"A16 — occurrence transversale : aucune autre `.abs()` de repos A16-T6 — aucun autre fichier de `lib/` n'utilise `inDays.abs()`","suiteID":143,"groupIDs":[153,160],"metadata":{"skip":false,"skipReason":null},"line":103,"column":5,"url":"file:///home/user/flutter_app/test/mandat2312_a16_jours_repos_date_reference_test.dart"},"type":"testStart","time":9765}
+{"testID":161,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":10032}
+{"testID":152,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":10144}
+{"group":{"id":162,"suiteID":151,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":2,"line":null,"column":null,"url":null},"type":"group","time":10145}
+{"test":{"id":163,"name":"TG86-e1 — suivi refusé : l'icône ne bascule PAS et un signalement rouge apparaît","suiteID":151,"groupIDs":[162],"metadata":{"skip":false,"skipReason":null},"line":174,"column":5,"url":"package:flutter_test/src/widget_tester.dart","root_line":52,"root_column":3,"root_url":"file:///home/user/flutter_app/test/mandat2312_tg86e_fiche_cheval_suivi_refus_test.dart"},"type":"testStart","time":10145}
+{"testID":163,"messageType":"print","message":"[FicheCheval] ⚠️ suivi du cheval NON mémorisé (chevaux_suivis_v1)","type":"print","time":11238}
+{"testID":163,"messageType":"print","message":"[TG86-e1] iconeActive=0 | iconeInactive=1 | surDisque=false","type":"print","time":11294}
+{"testID":163,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":11347}
+{"test":{"id":164,"name":"TG86-e2 — suivi accepté : l'icône bascule ET la clé est écrite sur le disque","suiteID":151,"groupIDs":[162],"metadata":{"skip":false,"skipReason":null},"line":174,"column":5,"url":"package:flutter_test/src/widget_tester.dart","root_line":85,"root_column":3,"root_url":"file:///home/user/flutter_app/test/mandat2312_tg86e_fiche_cheval_suivi_refus_test.dart"},"type":"testStart","time":11347}
+{"testID":164,"messageType":"print","message":"[TG86-e2] iconeActive=1 | surDisque=true | valeurs={flutter.chevaux_suivis_v1: [IDEAL_DU_MOULIN]}","type":"print","time":11528}
+{"testID":164,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":11540}
+{"success":true,"type":"done","time":11567}
