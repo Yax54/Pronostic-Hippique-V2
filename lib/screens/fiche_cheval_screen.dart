@@ -624,7 +624,13 @@ class _FormeTab extends StatelessWidget {
       'Terrain':      p.scoreTerrain(''),
       'Progression':  p.scoreProgression,
       'Divergence':   p.scoreDivergenceFormeCote,
-      'Mouv. cote':   p.scoreMouvementCoteUtilise,
+      // ★★★ A14, TROISIÈME PASSE : le critère R n'entre dans les points forts /
+      //  faibles QUE si sa note effective est établie (provenance déclarée).
+      //  Quand la provenance est inconnue (donnée ancienne, `null`), la note
+      //  effective n'existe pas : le critère est EXCLU de cette liste — il ne
+      //  peut donc plus être présenté comme un point fort à 90 pendant que la
+      //  ligne de traçabilité dit « note effective non établie ».
+      if (p.noteMouvementREtablie) 'Mouv. cote': p.scoreMouvementCoteUtilise,
     };
 
     // Trier : top 3 forts (score > 55), 2 plus faibles (score < 50)
@@ -727,9 +733,10 @@ class _FormeTab extends StatelessWidget {
         const SizedBox(width: 5),
         Expanded(
           child: Text(
-            'Critère R (mouv. cote) : provenance indisponible (donnée '
-            'ancienne) — note effective non établie, valeur brute affichée : '
-            '${brut.round()}',
+            'Critère R (mouv. cote) : note effective INDISPONIBLE — provenance '
+            'non déclarée (donnée ancienne). Critère EXCLU des points clés ; '
+            'valeur brute observée ${brut.round()} conservée pour traçabilité '
+            'seule (elle n\'est PAS une note de critère).',
             style: const TextStyle(color: muted, fontSize: 11),
           ),
         ),

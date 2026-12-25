@@ -432,40 +432,33 @@ void main() {
         isTrue,
         reason: '★ le prédicat d\'admissibilité est une propriété de la '
             'performance, partagée par tous les consommateurs');
-    expect(src.contains('if (heureFiable) return dateLocale.isBefore(departCourse);'),
-        isTrue,
-        reason: '★ cas 3 : horodatage réellement publié ⇒ comparaison stricte '
-            'd\'instants conservée');
-    // ★ 25/12/2026 — TROISIÈME PASSE A17. La fiabilité de l'heure n'est plus
-    //   DÉDUITE de la représentation (`dateLocale.hour != 0` : une heure
-    //   différente de minuit ne prouve rien), elle est fondée sur le CONTRAT
-    //   réel de la source : le PMU ne publie pas d'heure de course (mesuré :
-    //   1 938 / 1 938 dates historiques à 00:00:00, aucun champ horaire dans
-    //   `coursesCourues[]`). Le drapeau est donc lu sur les CHAMPS publiés.
-    expect(src.contains('final bool heureFiable = _sourcePublieUneHeureDeCourse(cr)'),
-        isTrue,
-        reason: '★ la fiabilité de l\'heure vient du CONTRAT de la source, '
-            'jamais d\'une déduction sur la valeur reçue');
-    expect(
-        src.contains('static bool _sourcePublieUneHeureDeCourse(Object? coursePassee)'),
-        isTrue,
-        reason: '★ le contrat est explicite : la source publie-t-elle un champ '
-            'horaire (heureDepart / heure / startTime / postTime) ?');
-    for (final String champ in <String>[
-      "'heureDepart'",
-      "'heure'",
-      "'startTime'",
-      "'postTime'",
+    // ★★★ 25/12/2026 — TROISIÈME PASSE A17. AUCUNE HEURE N'EST DÉCLARÉE FIABLE.
+    //   Les DEUX preuves illégitimes ont été SUPPRIMÉES du code de production :
+    //     · `dateLocale.hour != 0` (déduction sur la VALEUR) ;
+    //     · `_sourcePublieUneHeureDeCourse` (déduction sur la PRÉSENCE d'un
+    //       champ — `containsKey` ne démontre ni validité, ni usage).
+    //   Il n'existe donc plus aucun chemin capable de promettre une heure.
+    for (final String interdit in <String>[
+      'heureFiable',
+      '_sourcePublieUneHeureDeCourse',
+      'dateLocale.hour != 0',
+      'isBefore(departCourse)',
     ]) {
-      expect(src.contains(champ), isTrue,
-          reason: '★ contrat nommé : champ horaire reconnu $champ');
+      expect(src.contains(interdit), isFalse,
+          reason: '★ AUCUNE heure déclarée fiable : « $interdit » ne doit plus '
+              'exister dans le code de production (déduction sur valeur ou '
+              'présence, ou comparaison d\'instants sur date civile)');
     }
-    expect(src.contains('dateLocale.hour != 0'), isFalse,
-        reason: '★ AUCUNE déduction d\'heure à partir de la représentation : '
-            'une heure différente de minuit ne constitue pas une preuve de '
-            'fiabilité');
-    expect(src.contains('max(0'), isFalse,
-        reason: '★ aucun horodatage inventé / recalé artificiellement');
+    // Le prédicat compare les JOURS CIVILS, strictement.
+    expect(src.contains('final jourPerf ='), isTrue,
+        reason: '★ la comparaison porte sur le jour civil');
+    expect(src.contains('return jourPerf.isBefore(jourRef);'), isTrue,
+        reason: '★ antériorité STRICTE du jour civil');
+    expect(
+        src.contains(
+            'DateTime(departCourse.year, departCourse.month, departCourse.day)'),
+        isTrue,
+        reason: '★ le jour de référence est bien le JOUR du départ');
 
     expect(src.contains('DateTime? dateDerniereCourseAvant(DateTime departCourse)'),
         isTrue,
@@ -538,46 +531,29 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  H11 — SOURCE PUBLIANT UNE HEURE EXPLICITE : COMPARAISON D'INSTANTS
   // ═══════════════════════════════════════════════════════════════════════
-  test('H11 — source qui PUBLIE une heure de départ (champ explicite) : '
-      'la comparaison stricte d\'instants reprend pour le jour même',
-      () async {
-    // Contrat ÉTENDU (champ `heureDepart` présent) : la source s'engage sur
-    // l'heure ⇒ une performance du jour même 2 h AVANT le départ est admise.
-    final ZtPartant avant = await _charger(
+  test('H11 — champ horaire PRÉSENT (valide, 12:15) mais non lu par le '
+      'décodeur ⇒ ce n\'est PAS une preuve : jour même EXCLU', () async {
+    // La 3ᵉ passe a supprimé `_sourcePublieUneHeureDeCourse`. Un champ
+    // `heureDepart` présent ne démontre ni sa validité, ni sa correspondance
+    // avec l'instant réellement décodé (le décodeur lit `date` + tz).
+    // ⇒ Le jour même reste exclu, même avec un champ horaire explicite.
+    final ZtPartant p = await _charger(
         _participantsAvec(<Map<String, Object?>>[
-      {
-        'jours': 0,
-        'place': 1,
-        'heureMs': -2 * 3600 * 1000,
-        'champHoraire': '12:15',
-      },
+      {'jours': 0, 'place': 1, 'champHoraire': '12:15'},
       {'jours': -10, 'place': 1, 'champHoraire': '12:15'},
       {'jours': -20, 'place': 1, 'champHoraire': '12:15'},
       {'jours': -30, 'place': 1, 'champHoraire': '12:15'},
     ]));
-    final _Vu vAvant = _vu(avant);
-    expect(vAvant.hippodrome, '4|4|4',
-        reason: '★ cas 3 : quand la source publie une heure EXPLICITE, la '
-            'performance du jour même 2 h avant le départ est un antécédent '
-            'démontré. Vu : $vAvant');
+    final _Vu v = _vu(p);
 
-    // Le même jour mais 2 h APRÈS le départ : exclue.
-    ZoneTurfService.viderCachePourResetComplet();
-    final ZtPartant apres = await _charger(
-        _participantsAvec(<Map<String, Object?>>[
-      {
-        'jours': 0,
-        'place': 1,
-        'heureMs': 2 * 3600 * 1000,
-        'champHoraire': '12:15',
-      },
-      {'jours': -10, 'place': 1, 'champHoraire': '12:15'},
-      {'jours': -20, 'place': 1, 'champHoraire': '12:15'},
-      {'jours': -30, 'place': 1, 'champHoraire': '12:15'},
-    ]));
-    final _Vu vApres = _vu(apres);
-    expect(vApres.hippodrome, '3|3|3',
-        reason: '★ cas 3 : 2 h après le départ ⇒ exclue. Vu : $vApres');
+    expect(v.hippodrome, '3|3|3',
+        reason: '★ la date DÉCODÉE est le jour même (minuit local) : le champ '
+            '`heureDepart` présent ne la rend pas antérieure. AVANT la 3ᵉ '
+            'passe, ce champ faisait promettre une heure ⇒ la course du jour '
+            'même était comptée ⇒ 4|4|4. APRÈS : exclue ⇒ 3 antécédents. '
+            'Vu : $v');
+    expect(v.joursRepos, 10,
+        reason: '★ la plus récente des trois antécédents reste J−10. Vu : $v');
   });
 
   // ═══════════════════════════════════════════════════════════════════════

@@ -1176,6 +1176,35 @@ class ZtPartant {
           ? 50.0
           : scoreMouvementCote;
 
+  /// ★★★ AUDIT 25/12/2026 — CONSTAT A14, TROISIÈME PASSE : LA NOTE EFFECTIVE DU
+  ///     CRITÈRE R EST-ELLE ÉTABLIE ?
+  ///
+  /// ── LE DÉFAUT RÉSIDUEL MESURÉ ───────────────────────────────────────────
+  /// `disponibiliteMouvementR == null` (provenance non déclarée : donnée
+  /// ancienne, partant construit hors moteur) signifie que l'origine de la
+  /// valeur N'EST PAS CONNUE. On ne peut donc pas dire si `scoreMouvementCote`
+  /// est une observation, un substitut ou une absence — la NOTE EFFECTIVE
+  /// n'est pas établie.
+  ///
+  /// Avant ce getter, la fiche cheval rangeait quand même `Mouv. cote` dans
+  /// les points forts / faibles avec la valeur brute : elle affichait donc
+  /// « ✅ Points forts — Mouv. cote 90 » ET, dans la ligne de traçabilité,
+  /// « note effective non établie ». Contradiction.
+  ///
+  /// ── CE QUE CE GETTER DIT ─────────────────────────────────────────────────
+  /// `true` seulement quand une provenance est déclarée — les quatre états
+  /// qui portent une note effective décidée par le moteur :
+  ///   observee / neutreCalculee : observation réellement mesurée ;
+  ///   substitutNeutre : neutralité de politique (hors fenêtre) ;
+  ///   absente : donnée manquante (le moteur utilise 50,0) ;
+  ///   temporellementInadmissible : neutralisée à 50,0 par
+  ///   `scoreMouvementCoteUtilise`.
+  ///
+  /// ⚠️ AUCUNE VALEUR N'EST INVENTÉE ICI : ce getter ne calcule rien, il
+  ///    refuse seulement de présenter comme établie une note dont l'origine
+  ///    est inconnue. Aucune formule, aucun poids, aucun seuil touchés.
+  bool get noteMouvementREtablie => disponibiliteMouvementR != null;
+
   /// Label d'affichage pour l'UI
   ///
   /// ★ A14 — la neutralité 50,0 n'est PLUS interprétée comme « pas de

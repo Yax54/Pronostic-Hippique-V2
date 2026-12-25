@@ -3939,49 +3939,47 @@ class ZoneTurfService {
   //     C'est le comportement exigé par le §3 : « gestion des erreurs réseau,
   //     gestion des réponses partielles, fonctionnement avec une connexion
   //     dégradée ».
-  /// ★★ CONSTAT A17, SECONDE PASSE — LE CONTRAT DE LA SOURCE PORTE-T-IL UNE
-  ///    HEURE DE COURSE ?
+  /// ★★★ CONSTAT A17, TROISIÈME PASSE — AUCUNE HEURE N'EST DÉCLARÉE FIABLE
+  ///     SUR LA SEULE PRÉSENCE D'UN CHAMP NI SUR UNE VALEUR ≠ MINUIT.
   ///
-  /// Ce n'est PAS la valeur de l'heure qui décide de sa fiabilité, c'est la
-  /// PRÉSENCE d'un champ d'horloge dans le contrat. Un 18 h publié par une
-  /// source qui ne s'engage pas sur l'heure n'est pas plus fiable qu'un 00 h.
+  /// ── LE DÉFAUT MESURÉ DE LA PASSE PRÉCÉDENTE ──────────────────────────────
+  /// La seconde passe avait introduit `_sourcePublieUneHeureDeCourse(course)`,
+  /// qui rendait `true` dès que la clé `heureDepart` / `heure` / `startTime` /
+  /// `postTime` ÉTAIT PRÉSENTE dans l'objet :
+  ///     `if (coursePassee.containsKey(c)) return true;`
   ///
-  /// ── CE QUE DIT LE CONTRAT `coursesCourues[]` DU PMU ────────────────────
-  /// [MESURÉ] Les champs réellement présents sont : `date` (millisecondes),
-  /// `timezoneOffset` (millisecondes), `hippodrome`, `nomPrix`, `discipline`,
-  /// `allocation`, `distance`, `nbParticipants`, `tempsDuPremier`,
-  /// `participants`. AUCUN champ d'heure de départ.
+  /// Or la PRÉSENCE d'un champ ne démontre RIEN :
+  ///   · ni sa validité (il peut être `null`, vide, `"n/a"`, hors bornes) ;
+  ///   · ni sa correspondance avec l'instant réellement décodé (le décodeur
+  ///     lit `date` + `timezoneOffset`, PAS ce champ — une valeur contradictoire
+  ///     passerait inaperçue) ;
+  ///   · ni qu'il est bien un horodatage de DÉPART dans un fuseau maîtrisé.
+  /// Un champ présent mais non lu par le décodage ne pouvait donc pas fonder
+  /// une antériorité. C'était une fausse preuve d'antériorité.
   ///
-  /// [MESURÉ] 1 938 / 1 938 dates historiques des fixtures réelles sont à
-  /// 00:00:00 heure locale ; 0 portent une heure. `date` + `timezoneOffset`
-  /// décrivent donc la DATE CIVILE, la composante horaire étant un zéro de
-  /// remplissage.
+  /// ── LA RÈGLE DÉFINITIVE, CONSERVATRICE ───────────────────────────────────
+  /// Le contrat `coursesCourues[]` du PMU ne publie AUCUNE heure :
+  /// [MESURÉ] 1 938 / 1 938 courses historiques des fixtures réelles, champs
+  /// exacts : `date` (ms), `timezoneOffset` (ms), `hippodrome`, `nomPrix`,
+  /// `discipline`, `allocation`, `distance`, `nbParticipants`, `tempsDuPremier`,
+  /// `participants`. AUCUN champ horaire (balayage exhaustif).
+  /// ⇒ La seule règle applicable est l'ANTÉRORITÉ STRICTE DU JOUR CIVIL.
+  ///    Toute performance du JOUR MÊME de la course analysée est EXCLUE, quel
+  ///    que soit l'encodage de sa composante horaire (minuit ou autre).
   ///
-  /// ⇒ La réponse est NON pour cette source, et elle est fondée sur le
-  ///   CONTRAT, pas sur une heuristique. Conséquence appliquée par
-  ///   `_CoursePassee.estAdmissibleAvant` : antériorité STRICTE DU JOUR
-  ///   CIVIL ; une performance du jour même est exclue.
+  /// ── AUCUNE PRISE EN CHARGE SPÉCULATIVE ───────────────────────────────────
+  /// Le mécanisme `heureFiable` / le helper de détection de champ ont été
+  /// SUPPRIMÉS, et non désactivés : il n'existe plus de chemin de code
+  /// capable de déclarer une heure fiable sur la seule présence d'un champ.
+  /// Une source horaire réellement utilisée exigerait : contrat établi, valeur
+  /// présente + valide + correctement décodée, fuseau maîtrisé, usage effectif
+  /// de cet horodatage dans la comparaison, antériorité stricte et
+  /// disponibilité démontrée du résultat. Aucun de ces éléments n'existe
+  /// aujourd'hui ⇒ rien n'est développé.
   ///
-  /// ⚠️ Si le PMU ajoute un jour un champ d'heure explicite, c'est CE test
-  ///    qui devra être revu — et la comparaison stricte d'instants reprendra
-  ///    automatiquement pour les entrées qui le portent. Aucun horodatage
-  ///    n'est fabriqué en attendant.
-  static bool _sourcePublieUneHeureDeCourse(Object? coursePassee) {
-    if (coursePassee is! Map) return false;
-    // Tout champ dont le NOM désigne une heure de départ constituerait un
-    // engagement de la source. Aucun n'existe aujourd'hui (mesuré).
-    const Set<String> champsHoraires = <String>{
-      'heureDepart',
-      'heure',
-      'startTime',
-      'postTime',
-    };
-    for (final String c in champsHoraires) {
-      if (coursePassee.containsKey(c)) return true;
-    }
-    return false;
-  }
-
+  /// ⚠️ AUCUNE FORMULE, AUCUN BARÈME, AUCUN SEUIL, AUCUN POIDS N'EST TOUCHÉ :
+  ///    seul le PRÉDICAT D'ADMISSIBILITÉ est rendu conforme à la précision
+  ///    RÉELLE de la donnée.
   static Future<Map<String, _HistoCheval>> _chargerPerformancesDetaillees(
     String dateStr,
     int numR,
@@ -4068,30 +4066,29 @@ class ZoneTurfService {
               isUtc: true,
             );
 
-            // ★★ CONSTAT A17, SECONDE PASSE — LA FIABILITÉ DE L'HEURE VIENT DU
-            //    CONTRAT DE LA SOURCE, PAS DE LA VALEUR DE L'HEURE.
+            // ★★★ CONSTAT A17, TROISIÈME PASSE — LA DATE DÉCODÉE EST UNE DATE
+            //     CIVILE NUE. AUCUNE HEURE N'EST DÉCLARÉE FIABLE.
             //
-            //    ⚠️ CORRECTIF DE CORRECTIF. Une première version déduisait la
-            //    fiabilité de `dateLocale.hour != 0` : « minuit = heure
-            //    inconnue, autre valeur = heure réelle ». C'est une DÉDUCTION
-            //    sur la représentation, pas une preuve — une heure publiée à
-            //    18 h n'est fiable que si la source S'ENGAGE à publier une
-            //    heure de départ.
+            //     Le contrat `coursesCourues[]` du PMU ne publie AUCUN champ
+            //     horaire ([MESURÉ] 1 938 / 1 938 dates historiques à
+            //     00:00:00 ; champs : date, timezoneOffset, hippodrome,
+            //     nomPrix, discipline, allocation, distance, nbParticipants,
+            //     tempsDuPremier, participants). `date` + `timezoneOffset`
+            //     décrivent donc la DATE CIVILE, la composante horaire étant un
+            //     zéro de remplissage.
             //
-            //    [MESURÉ] Le contrat `coursesCourues[]` du PMU ne porte AUCUN
-            //    champ d'heure : `date` (ms) + `timezoneOffset` décrivent la
-            //    DATE CIVILE de la course, la composante horaire étant minuit
-            //    — 1 938 / 1 938 dates des fixtures réelles, 0 avec une heure.
-            //    ⇒ Pour cette source, `heureFiable` est FAUX, toujours.
+            //     ⇒ DEUX DÉDUCTIONS ONT ÉTÉ RETIRÉES, DÉFINITIVEMENT :
+            //       · `dateLocale.hour != 0` (déduire l'heure de sa valeur) ;
+            //       · la PRÉSENCE d'un champ `heureDepart`/`heure`/`startTime`/
+            //         `postTime` — un champ présent ne démontre ni sa validité,
+            //         ni sa correspondance avec l'instant décodé (le décodeur
+            //         ne le lit pas).
+            //     Le drapeau `heureFiable` et son helper ont été SUPPRIMÉS :
+            //     il n'existe plus de chemin capable de promettre une heure.
             //
-            //    Ce que cela produit : antériorité STRICTE DU JOUR CIVIL. Une
-            //    performance du jour même est exclue, qu'elle soit encodée à
-            //    minuit ou à 18 h : aucune heure n'est inventée ni interprétée.
-            //
-            //    Le jour où la source publiera une heure, ce sera un CHAMP
-            //    EXPLICITE (le test porte sur la présence de ce champ, pas sur
-            //    une valeur). Aucun horodatage n'est fabriqué ici.
-            final bool heureFiable = _sourcePublieUneHeureDeCourse(cr);
+            //     Ce que cela produit : antériorité STRICTE DU JOUR CIVIL. Une
+            //     performance du jour même est exclue, qu'elle soit encodée à
+            //     minuit ou à 18 h. Aucune heure n'est inventée ni interprétée.
             // ── Place RÉELLE, chrono individuel et jockey du cheval étudié ──
             //    On ne lit QUE l'entrée `itsHim == true`. Une entrée absente
             //    signifie « le PMU n'a pas publié le détail » : la place reste
@@ -4147,7 +4144,6 @@ class ZoneTurfService {
               place: place,
               reductionKm: reductionKm,
               nomJockey: nomJockey,
-              heureFiable: heureFiable,
             ));
           }
 
@@ -4399,18 +4395,17 @@ class ZoneTurfService {
   /// comparaison d'instants. C'est une FUITE TEMPORELLE : le résultat de la
   /// course analysée pourrait alimenter sa propre analyse.
   ///
-  /// ── LA RÈGLE APPLIQUÉE (contrat définitif en cinq cas) ───────────────────
-  ///   1. jour civil STRICTEMENT antérieur ....... ADMIS ;
-  ///   2. jour civil postérieur .................. INADMISIBLE ;
-  ///   3. même jour, heure réelle FIABLE .......... comparaison stricte
-  ///      d'instants (comportement de la première passe) ;
-  ///   4. même jour, heure INCONNU ou non fiable ... EXCLU (antériorité non
-  ///      démontrée) ;
-  ///   5. performance de la course analysée ....... exclue par identité.
+  /// ── LA RÈGLE APPLIQUÉE (contrat définitif en quatre cas) ─────────────────
+  ///   1. jour civil STRICTEMENT antérieur ........ ADMIS ;
+  ///   2. jour civil postérieur ................... INADMISIBLE ;
+  ///   3. même jour, quel que soit l'encodage horaire ⇒ EXCLU : une date
+  ///      civile ne démontre aucune antériorité (A17, 3ᵉ passe — le drapeau
+  ///      `heureFiable`, qui promettait une heure sur la seule présence d'un
+  ///      champ ou sur une valeur ≠ minuit, a été SUPPRIMÉ) ;
+  ///   4. performance de la course analysée ........ exclue par identité.
   ///
-  /// La précision est une propriété portée par la DONNÉE, pas devinée :
-  /// `_CoursePassee.heureFiable` ne vaut `true` que lorsque la source a
-  /// réellement publié une composante horaire non nulle. Aucune heure n'est
+  /// La précision est une propriété portée par la DONNÉE, pas devinée : la
+  /// seule précision disponible est le JOUR CIVIL. Aucune heure n'est
   /// inventée, aucune date enregistrée n'est modifiée.
   ///
   /// ⚠️ AUCUNE FORMULE, AUCUN BARÈME, AUCUN SEUIL, AUCUN POIDS N'EST TOUCHÉ :
@@ -5206,47 +5201,36 @@ class _CoursePassee {
   /// jamais convertie en valeur.
   final String nomJockey;
 
-  /// ★★ AUDIT 25/12/2026 — CONSTAT A17, SECONDE PASSE : LA SOURCE A-T-ELLE
-  ///    RÉELLEMENT PUBLIÉ UNE HEURE ?
+  /// ★★★ AUDIT 25/12/2026 — CONSTAT A17, TROISIÈME PASSE : LA DATE PORTÉE PAR
+  ///     UNE `_CoursePassee` EST UNE DATE CIVILE NUE, TOUJOURS.
   ///
-  /// ── POURQUOI CE CHAMP EXISTE ─────────────────────────────────────────────
-  /// Le PMU publie `coursesCourues[].date` en millisecondes et `timezoneOffset`
-  /// en millisecondes : la valeur obtenue est la DATE CIVILE de la course,
-  /// avec une composante horaire de MINUIT — toujours.
+  /// ── CE QUI A ÉTÉ SUPPRIMÉ, ET POURQUOI ──────────────────────────────────
+  /// Un champ `heureFiable` existait ici. Il pouvait valoir `true` soit parce
+  /// que la composante horaire était ≠ minuit (déduction sur la valeur), soit
+  /// parce qu'un champ `heureDepart`/`heure`/`startTime`/`postTime` était
+  /// PRÉSENT dans le JSON (déduction sur la présence) — deux preuves qui n'en
+  /// sont pas : un champ présent ne démontre ni sa validité, ni qu'il
+  /// correspond à l'instant réellement décodé (le décodeur lit `date` +
+  /// `timezoneOffset`).
   ///
-  ///   [MESURÉ] 1 938 / 1 938 dates historiques des fixtures réelles à
-  ///   00:00:00 heure locale ; 0 avec une heure (balayage exhaustif de
-  ///   `test/fixtures_corpus/*_perfdet.json`).
+  /// [MESURÉ] 1 938 / 1 938 dates historiques des fixtures réelles à
+  /// 00:00:00 heure locale ; AUCUN champ horaire dans `coursesCourues[]`.
+  /// ⇒ Le seul prédicat défendable est l'ANTÉRORITÉ STRICTE DU JOUR CIVIL.
   ///
-  /// Comparer un tel instant au départ de la course analysée (15 h) déclare
-  /// « antérieure » une performance disputée le JOUR MÊME : fuite temporelle.
-  ///
-  /// ⚠️ Ce booléen n'est PAS une déduction sur « minuit = improbable » : il
-  ///    dit si la source a fourni une horloge. Une valeur non nulle est un
-  ///    horodatage ; zéro est l'absence d'heure. Aucune heure n'est inventée.
-  final bool heureFiable;
-
-  /// ★★ ADMISSIBILITÉ TEMPORELLE — CONTRAT DÉFINITIF EN CINQ CAS.
-  ///
+  /// ── ADMISSIBILITÉ TEMPORELLE — CONTRAT DÉFINITIF EN QUATRE CAS ──────────
   ///   1. jour civil STRICTEMENT antérieur ........ ADMIS ;
   ///   2. jour civil postérieur ................... INADMISSIBLE ;
-  ///   3. même jour, heure réelle FIABLE ............ comparaison stricte
-  ///      d'instants (comportement antérieur conservé) ;
-  ///   4. même jour, heure INCONNUE/non fiable ...... EXCLU (antériorité non
-  ///      démontrée) ;
-  ///   5. performance de la course analysée ........ exclue, indépendamment
-  ///      de la représentation de sa date.
+  ///   3. même jour (quelle que soit la composante horaire) ⇒ EXCLU, car
+  ///      l'antériorité n'est pas démontrée par une date civile ;
+  ///   4. performance de la course analysée ........ exclue par identité.
   ///
   /// ⚠️ La règle est portée par la DONNÉE (sa précision réelle), pas par
   ///    l'écran ni par un appelant. Tous les consommateurs partagent ce
   ///    même prédicat : aucune règle temporelle contradictoire n'est
-  ///    dupliquée.
+  ///    dupliquée. Aucune heure n'est inventée, aucune date n'est modifiée.
   bool estAdmissibleAvant(DateTime departCourse) {
-    // Cas 3 — horodatage réellement publié : comparaison stricte d'instants.
-    if (heureFiable) return dateLocale.isBefore(departCourse);
-
-    // Cas 1, 2 et 4 — seule la DATE CIVILE est connue : on compare les JOURS
-    // CIVILS, strictement. Un même jour n'est pas une antériorité démontrée.
+    // Seule la DATE CIVILE est connue : on compare les JOURS CIVILS,
+    // strictement. Un même jour n'est pas une antériorité démontrée.
     final jourPerf =
         DateTime(dateLocale.year, dateLocale.month, dateLocale.day);
     final jourRef =
@@ -5263,7 +5247,6 @@ class _CoursePassee {
     required this.place,
     this.reductionKm,
     this.nomJockey = '',
-    this.heureFiable = false,
   });
 }
 

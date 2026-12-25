@@ -184,17 +184,45 @@ void main() {
 
   testWidgets(
       'W6 — provenance INCONNUE (donnée ancienne) : l\'écran dit '
-      'l\'indisponibilité, sans inventer de note effective',
-      (WidgetTester tester) async {
+      'l\'indisponibilité ET n\'affiche NI point fort, NI point faible, '
+      'NI contribution IA pour le critère R', (WidgetTester tester) async {
     await _monter(tester, _partant(brut: 90.0, dispo: null));
 
     expect(_blocPresent(tester), isTrue);
+
+    // ① Le message d'indisponibilité est présent, et il nomme l'exclusion.
     expect(
-      find.textContaining('provenance indisponible'),
+      find.textContaining('note effective INDISPONIBLE'),
       findsWidgets,
       reason: '★ pour une donnée ancienne sans provenance, l\'écran dit '
-          'honnêtement l\'indisponibilité — il n\'invente rien',
+          'honnêtement l\'indisponibilité de la note effective',
     );
+    expect(
+      find.textContaining('EXCLU des points clés'),
+      findsWidgets,
+      reason: '★ et il DIT que le critère est exclu des points clés',
+    );
+
+    // ② AUCUNE ligne de critère « Mouv. cote » : ni point fort, ni point faible.
+    expect(find.text('Mouv. cote'), findsNothing,
+        reason: '★ DÉFAUT RÉSIDUEL CORRIGÉ : avec une provenance inconnue, le '
+            'critère R ne peut PAS figurer en points forts / faibles. Avant '
+            'correction il y figurait à 90 (« ✅ Points forts ») pendant que la '
+            'ligne de traçabilité disait « note effective non établie ».');
+
+    // ③ Aucune valeur numérique de critère : la valeur brute 90 n'est plus
+    //    présentée comme une note (elle n'apparaît que dans le texte de
+    //    traçabilité, jamais comme le score d'une barre de critère).
+    expect(find.text('90'), findsNothing,
+        reason: '★ la valeur brute 90 n\'est PAS affichée comme note de '
+            'critère — seule la mention textuelle de traçabilité la porte');
+
+    // ④ La traçabilité existe bien : la valeur brute reste lisible, étiquetée.
+    expect(find.textContaining('valeur brute observée 90'), findsWidgets,
+        reason: '★ la valeur brute reste traçable — information distincte, '
+            'jamais présentée comme une contribution');
+    expect(find.textContaining('traçabilité seule'), findsWidgets,
+        reason: '★ et elle est explicitement qualifiée de traçabilité seule');
   });
 
   testWidgets(
@@ -228,5 +256,83 @@ void main() {
             'donnée dans la ligne de traçabilité, pas dans une barre de critère');
     expect(find.textContaining('valeur utilisée dans le calcul'), findsWidgets,
         reason: '★ la note effective est explicitement nommée comme telle');
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  W9 — MATRICE EXHAUSTIVE : brut HAUT / BAS / NEUTRE × provenance
+  //       CONNUE (4 états) / INCONNUE — la règle d'affichage doit tenir
+  //       sur les 15 combinaisons, sans contradiction.
+  // ═══════════════════════════════════════════════════════════════════════
+  testWidgets(
+      'W9 — matrice brut {haut, bas, neutre} × provenance {observee, '
+      'neutreCalculee, substitutNeutre, absente, temporellementInadmissible, '
+      'null} : aucune contradiction entre calcul, provenance et affichage',
+      (WidgetTester tester) async {
+    // Valeurs brutes : haute (90 → > 55), basse (10 → < 50), neutre (50).
+    const List<double> bruts = <double>[90.0, 10.0, 50.0];
+    const List<DisponibiliteMouvementR?> dispos = <DisponibiliteMouvementR?>[
+      DisponibiliteMouvementR.observee,
+      DisponibiliteMouvementR.neutreCalculee,
+      DisponibiliteMouvementR.substitutNeutre,
+      DisponibiliteMouvementR.absente,
+      DisponibiliteMouvementR.temporellementInadmissible,
+      null,
+    ];
+
+    for (final double brut in bruts) {
+      for (final DisponibiliteMouvementR? d in dispos) {
+        await _monter(tester, _partant(brut: brut, dispo: d));
+
+        final String ctx = 'brut=$brut dispo=$d';
+        final bool etablie = d != null;
+
+        // ── La note EFFECTIVE, telle que la production la décide ──────────
+        //   recalcul INDÉPENDANT interdit : on lit le même getter que l'écran.
+        final double attendu = d == DisponibiliteMouvementR.temporellementInadmissible
+            ? 50.0
+            : brut;
+
+        // ① Cohérence structurelle : établie ⇒ ligne de critère possible ;
+        //    non établie ⇒ AUCUNE ligne de critère du tout.
+        final int lignesMouvCote = find.text('Mouv. cote').evaluate().length;
+        if (etablie) {
+          // La ligne PEUT être présente ou non selon le rang (>55 / <50) :
+          // ce qui compte, c'est qu'elle porte la note EFFECTIVE, jamais la
+          // mesure brute neutralisée.
+          if (lignesMouvCote > 0) {
+            expect(find.text('${attendu.round()}'), findsWidgets,
+                reason: '★ $ctx — quand la ligne de critère R est listée, elle '
+                    'porte la note EFFECTIVE ${attendu.round()} (jamais la '
+                    'mesure brute neutralisée).');
+          }
+        } else {
+          expect(lignesMouvCote, 0,
+              reason: '★ $ctx — provenance inconnue ⇒ le critère R est EXCLU '
+                  'des points clés, jamais listé.');
+        }
+
+        // ② Le message d'indisponibilité n'apparaît QUE dans le cas inconnu.
+        final int indisp =
+            find.textContaining('note effective INDISPONIBLE').evaluate().length;
+        if (etablie) {
+          expect(indisp, 0,
+              reason: '★ $ctx — une provenance DÉCLARÉE décide la note : '
+                  'aucun message d\'indisponibilité.');
+        } else {
+          expect(indisp, greaterThan(0),
+              reason: '★ $ctx — provenance inconnue ⇒ l\'indisponibilité est '
+                  'DITE, jamais masquée.');
+        }
+
+        // ③ Aucune contradiction « point fort » + « indisponible ».
+        if (!etablie) {
+          expect(find.text('✅ Points forts').evaluate().isNotEmpty &&
+                  find.text('Mouv. cote').evaluate().isNotEmpty,
+              isFalse,
+              reason: '★ $ctx — jamais de point fort « Mouv. cote » en même '
+                  'temps qu\'un message d\'indisponibilité.');
+        }
+      }
+    }
   });
 }
