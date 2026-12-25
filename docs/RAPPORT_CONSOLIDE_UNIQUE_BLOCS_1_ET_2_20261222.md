@@ -1699,3 +1699,87 @@ HTTP **200**, en-têtes `Cache-Control: no-cache, no-store, must-revalidate` /
 de **3,0 Go** de caches **régénérables** uniquement (`build/app`,
 `build/test_cache`, `~/.gradle/caches/8.12/transforms`) — **aucun journal,
 aucune preuve, aucune sauvegarde supprimés**. Second build : **succès**.
+
+---
+
+## §22 — CLÔTURE DE LA PASSE A05 / A14 / A17 : RECTIFICATION APK ET ÉTAT FINAL (25/12/2026) — ajout seul
+
+`[DÉCLARÉ]` Section **documentaire, en ajout seul**. Aucune ligne antérieure
+n'est modifiée. Elle **rectifie** un point factuel du §21.6 et consigne l'état
+final de livraison.
+
+### §22.1 Rectification — APK de la passe : **reportée**, retirée du disque
+
+`[MESURÉ]` L'APK release de cette passe **a bien été construite** (second
+`assembleRelease`, 25/12/2026 19:46, `Built build/app/outputs/flutter-apk/app-release.apk`,
+**76,2 MB`), puis l'activité de build a été **arrêtée** sur décision explicite
+de la consigne (`Option A`), et le nettoyage de disque nécessaire à la
+libération d'espace a supprimé `build/app/outputs/`.
+
+`[MESURÉ]` **Conséquence vérifiée** : `find build/app -name "*.apk"` → **aucun
+fichier** ; `find / -name "app-release.apk" -newermt "2026-12-25 19:30"` → **aucun
+fichier**. **L'APK de cette passe n'est donc plus sur le disque et n'est PAS
+livrée.**
+
+`[MESURÉ]` L'empreinte `4869664d…ccf7c37d` citée au §21.6 **ne correspond à
+aucun fichier présent** et n'est pas reproductible : l'**APK de référence
+livrée reste** `/home/user/livrables/Pronostic_Hippique_2_451f7b6_app-release.apk`,
+**76 243 397 o**, SHA-256
+`ff24caf6526e87c374816f91b344f78b769f3c5f6df6e96f8cafef17cf19c5ef` — compilée
+depuis `451f7b6`, antérieure aux corrections de cette passe.
+
+`[DÉCLARÉ]` **Statut APK** : **reportée** par la consigne (« la compilation APK
+est exceptionnellement reportée et ne constitue plus une condition bloquante »).
+Elle n'est **ni livrée, ni présentée comme livrée**. **Réserve ouverte** :
+*une APK universelle signée incluant A05/A14/A17 **reste à produire**.*
+
+`[MESURÉ]` **Cause** : disque du sandbox saturé. Premier `assembleRelease` →
+`java.io.IOException: No space left on device` (disque à 100 %, 848 K libres).
+Libération de **3,0 Go** de caches **régénérables** (`build/app`,
+`build/test_cache`, `~/.gradle/caches/8.12/transforms`), puis purge des
+intermédiaires partiels (`build/app/intermediates|outputs|.cxx|tmp|generated`)
+→ **1,2 Go libres**. **Aucun journal, aucune preuve, aucune sauvegarde
+supprimés** (vérifié : `sauvegardes/`, `backups/`, `docs/`, `livrables/*.apk`
+intacts).
+
+### §22.2 Validation globale — confirmée sur le code corrigé
+
+`[MESURÉ]` SHA figé `076759e11b173c5a72d34b899168eb4c022b2852` ;
+`git diff --name-only 076759e..HEAD -- lib test pubspec.yaml pubspec.lock android web analysis_options.yaml`
+→ **sortie vide** : **aucune ligne de code n'a changé depuis la validation**.
+
+| Mesure | Référence `d754740` | Finale `076759e` |
+|---|---|---|
+| Fichiers de test | 626 | **628** |
+| Réussites | 8 924 | **8 966** (+42) |
+| Échecs | 0 | **0** |
+| Skips | 3 | **3** (les mêmes) |
+| `error` / `warning` analyze | 0 / 2 | **0 / 0** |
+| `info` analyze | 87 | 87 (`tool/` uniquement) |
+| `EXIT` | 0 | **0** |
+
+`[MESURÉ]` Écart **+42** réconcilié fichier par fichier : +14 (T24 A05),
++7 (A05-occ), +5 (H8–H12), +3 (recalibration A05-occ), +9 (sous-tests
+`widget_tester` de la suite A14), +1 (caché A05-occ), +3 (cachés `nourl`).
+Preuves : `docs/preuves_validation_20261225c/` (`RECONCILIATION.md`,
+`suite_complete.jsonl`, `EMPREINTES.sha256`).
+
+### §22.3 Préversion — actualisée
+
+`[MESURÉ]` `flutter build web --release --pwa-strategy=none` → **Built
+`build/web`** ; `preview_server.py --port 5060` servi, **HTTP 200**,
+`main.dart.js` **6 374 079 o** SHA-256
+`456dc6b1faa33fafac013ad85ad44b2e094915f0867894aef7889f72e648f47b`,
+`flutter_bootstrap.js` 9 517 o, `<title>Pronostic Hippique</title>`,
+`flutter_service_worker.js` **0 o** (neutralisé), en-têtes
+`Cache-Control: no-cache, no-store, must-revalidate` / `Pragma: no-cache` /
+`Expires: 0`. URL publique vérifiée **HTTP 200**.
+
+### §22.4 Périmètre — aucun élargissement
+
+`[MESURÉ]` Aucun fichier `pubspec.*`, `android/`, `web/`,
+`analysis_options.yaml`, `lib/services/ia_pronostic_engine.dart`,
+`lib/screens/paris_detail_screen.dart` modifié ; `analyseJourneeComplete()`,
+`scoreIA`, poids IA, composite 19 critères, sept seuils D4, TOP3/ELO/gains,
+`kPurgeE1CActivee`, `_maxPronostics`, `_maxPronosticsAge` : **aucune ligne
+touchée**. Aucun test supprimé, aucun `skip:` ajouté. **BLOC 3 non ouvert.**

@@ -5947,3 +5947,30 @@ journal, aucune preuve, aucune sauvegarde supprimés**. Second build : succès.
 
 Preuves : `docs/preuves_tests_cibles_20261225/` et
 `docs/preuves_validation_20261225c/`.
+
+### 13.10 Clôture de la passe A05 / A14 / A17 — rectification APK et état final (25/12/2026, ajout seul)
+
+`[DÉCLARÉ]` Section **documentaire, en ajout seul** ; détail au **§22** de
+`docs/RAPPORT_CONSOLIDE_UNIQUE_BLOCS_1_ET_2_20261222.md`.
+
+`[MESURÉ]` **Rectification** : l'APK release de cette passe a été construite
+(25/12 19:46, 76,2 MB) puis **retirée du disque** par le nettoyage d'espace
+après l'arrêt du build (`Option A`). `find build/app -name "*.apk"` → **aucun
+fichier**. L'empreinte `4869664d…ccf7c37d` du §13.9 **ne correspond à aucun
+fichier présent**.
+
+`[DÉCLARÉ]` **Statut APK : reportée** — elle **n'est pas livrée**. **Réserve
+ouverte** : une APK universelle signée incluant A05/A14/A17 reste à produire.
+L'**APK de référence livrée** reste
+`/home/user/livrables/Pronostic_Hippique_2_451f7b6_app-release.apk`
+(76 243 397 o, SHA-256
+`ff24caf6526e87c374816f91b344f78b769f3c5f6df6e96f8cafef17cf19c5ef`),
+compilée depuis `451f7b6`.
+
+| Point | État mesuré |
+|---|---|
+| Validation globale | `[MESURÉ]` `076759e`, 628 fichiers, **8 966** réussites, **0** échec, **3** skips, **0 warning / 0 error**, EXIT 0 |
+| Invariance du code | `[MESURÉ]` `git diff 076759e..HEAD -- lib test pubspec.* android web` → **vide** |
+| Préversion | `[MESURÉ]` HTTP 200, `main.dart.js` 6 374 079 o (SHA-256 `456dc6b1…648f47b`), no-cache, service worker 0 o, URL publique 200 |
+| Disque | `[MESURÉ]` 3,0 Go de caches libérés puis 1,2 Go ; **aucun journal, aucune preuve, aucune sauvegarde supprimés** |
+| Périmètre | `[MESURÉ]` formules, seuils, ELO, TOP3, gains, purge, mémoire : **intacts** ; BLOC 3 **non ouvert** |
