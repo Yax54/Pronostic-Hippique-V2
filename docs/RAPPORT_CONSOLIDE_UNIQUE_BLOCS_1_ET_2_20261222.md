@@ -1181,3 +1181,92 @@ consigné dans le rapport final remis à la clôture.
 | APK | 76 227 013 o · SHA-256 `ae444d660d812531d65b1fb4d20ff6cfe9f5097d8f6fcaef083bc0595bc69725` · 9.94.0 (184) · v2 vérifiée · universal (arm64-v8a, armeabi-v7a, x86_64) |
 | Sauvegarde | 136 810 139 o · SHA-256 `3b7366949985ea928a9e19a47cc10a47a72a37677eabea5cdda3e0d4b0710846` · restauration isolée vérifiée |
 | Réserves documentées | C3-13 (comparaison prédictive avant/après NON RÉALISÉE) · C3-18 (essais prospectifs de 10 jours, physiques, à effectuer par l'utilisateur) · C3-14 (audit scientifique approfondi hors périmètre) · provenance du corpus non identifiable (H) |
+
+---
+
+## §18 — CLÔTURE DÉFINITIVE DES BLOCS 1 ET 2 (25/12/2026)
+
+`[MESURÉ]` Cette section est **ajoutée en ajout seul** ; elle ne modifie aucune
+section antérieure (§1 à §17). Elle consigne la clôture des deux derniers constats
+(A17, A01) et la validation globale définitive.
+
+### 18.1 Les deux derniers constats
+
+**A17 — Admissibilité temporelle des historiques** — `[DÉMONTRÉ]` commit `5045b72`.
+
+Défaut : cinq statistiques sont construites depuis `histo.courses`
+(`coursesCourues` du PMU). **Une seule** filtrait l'antériorité
+(`_recordDepuisHistorique`). Les quatre autres — `_statsJockeyDepuisHistorique`,
+`_statsTerrainDepuisHistorique`, `_statsHippoDepuisHistorique`,
+`_musiqueDistDepuisHistorique` — parcouraient `histo.courses` **sans aucun
+contrôle de date**. La garantie reposait sur une convention de l'API, alors que
+le commentaire de production lui-même déclarait « on ne fait pas reposer
+l'absence de fuite temporelle sur une convention ».
+
+Sixième défaut corrélé : `dateDerniereCourse` prenait le **maximum** des dates
+sans borne. Une entrée postérieure au départ donnait `jours < 0`, que la garde
+A16 convertissait en `null` : le partant **perdait** son antécédent légitime à
+cause de la donnée inadmissible.
+
+Correctif : antériorité **stricte** exigée dans les quatre consommateurs
+dépourvus (`c.dateLocale.isBefore(departCourse)`), même prédicat que le témoin
+déjà validé ; variante bornée `dateDerniereCourseAvant(departCourse)` employée
+par les jours de repos. Aucune formule, aucun barème, aucun seuil, aucun poids
+touché ; `_kMinCoursesJockey = 3` intact.
+
+Témoins permanents (`mandat2512_a17_admissibilite_historique_test.dart`, **+7**) :
+H1 antérieure ⇒ alimente les cinq ; H2 postérieure ⇒ n'entre dans aucune ;
+H3 du jour du départ ⇒ exclue ; H4 date illisible ⇒ jamais supposée antérieure ;
+H5 historique mixte ⇒ seuls les antécédents comptent ; H6 données identiques avec
+et sans information future ⇒ résultat **identique** ; H7 gardes structurelles.
+
+**A01 — Concurrence des écritures interzones** — `[DÉMONTRÉ]` **soldé sans
+modification** le 25/12/2026.
+
+Preuves existantes rejouées sur le code définitif, toutes vertes :
+`mandat2312_g6_contre_epreuves_test.dart`,
+`mandat2312_serialisation_interzones_test.dart` (IZ1),
+`mandat2312_tg85_refus_huit_sites_test.dart`,
+`mandat2312_tg86_dedup_gains_tardifs_refus_test.dart` — **18 réussis, 2 ignorés**.
+Les 2 ignorés sont déclarés dans `tg85` comme « MONTAGE INCOMPLET », antérieurs
+à ce mandat et justifiés. Les corrections A02/A04/A06/A14/A17 n'ont pas invalidé
+ces preuves : **aucun défaut résiduel démontré**, aucune modification inutile.
+
+### 18.2 Régression démontrée par la validation globale et corrigée
+
+`[DÉMONTRÉ]` La première suite complète sur `5045b72` a rendu **8 923 réussis,
+1 échec** : `B1-A22-5 — analyserCourseAvecCriteres() alimente le critère R`
+(attendu `75.0`, obtenu `50.0`).
+
+Cause — le **montage**, non la production : le témoin plaçait
+`depart = DateTime.now() + 10 min`, donc la limite T−10 valait **exactement
+« maintenant »**. Le writer de production écrit le mouvement au moment de
+l'exécution : l'observation était **postérieure** à la borne effective
+(`ZtCourse.heureDateTime` tronquant l'heure à la minute). Avec les deux bornes
+simultanées (arbitrage A14 §2), la provenance est `temporellementInadmissible`
+et la note effectivement utilisée vaut 50,0 — le comportement corrigé au §3.
+
+Correctif (`451f7b6`) : `depart = DateTime.now() + 25 min` (fenêtre R ouverte,
+limite T−10 à +15 min, observation antérieure aux deux bornes). Objectif,
+`kScoreAttendu = 75.0` et toutes les assertions quantitatives **conservés**.
+
+### 18.3 Valeurs définitives de la clôture
+
+`[MESURÉ]` Table des grandeurs définitives :
+
+| Grandeur | Valeur |
+|---|---|
+| Commit du code validé | `451f7b6b2e3d27cd63505c28337220d97cb4b333` |
+| Analyse statique (`flutter analyze`) | 89 `info` · **0 erreur** · **0 avertissement** |
+| Suite machine (`--machine --concurrency=2`) | **8 924 réussis** · **3 ignorés** · **0 échec** · **0 erreur** · `done.success = true` · **`EXIT=0`** · 848 708 ms |
+| Inventaire `verifier_lot.py inventaire` | fichiers attendus **626**, retrouvés **626**, hors périmètre `[]`, échecs **0**, fin positive `True` |
+| Preuves archivées | `docs/preuves_validation_20261225/` — `suite_complete.jsonl` SHA-256 `237d8f91cc026d8bfea1f0530162298ac9db757255f4276fbc0f64db6238065e`, `analyze_globale.txt`, `sha_fige.txt`, `exit_code.txt`, `inventaire_lot.txt` |
+| APK universelle signée | 76 243 397 o · SHA-256 `ff24caf6526e87c374816f91b344f78b769f3c5f6df6e96f8cafef17cf19c5ef` · `com.racepredictor.predict` · v2 vérifiée · 1 signataire · certificat SHA-256 `5b3a5973335722eebf0a3cba18d857a3ecf70620c7c848f97341f3f29dfbe21b` |
+| Préversion web | reconstruite depuis `451f7b6` · `main.dart.js` 6 372 290 o (HTTP 200) · service servant `index.html` (type `text/html`) et non un listing · `https://5060-ilt6ww9jtq2dj7oqluwio-5185f4aa.sandbox.novita.ai` |
+
+`[DÉCLARÉ]` Les 3 ignorés sont : 2 dans `tg85` (« MONTAGE INCOMPLET », déclarés
+avant ce mandat) et 1 ailleurs, tous justifiés et antérieurs. `[DÉCLARÉ]` Une
+contrainte d'espace disque a été rencontrée pendant la construction de l'APK
+(disque à 100 %, `.gradle` 4,2 Go) ; elle a été levée par suppression des sorties
+de build **régénérables** (`build/app`, `build/test_cache`), sans toucher aux
+journaux, preuves, sauvegardes ni au dépôt.

@@ -5870,3 +5870,26 @@ compilée depuis `67bac4b`. `[DÉCLARÉ]` Elle **remplace** l'APK de `45735e8`, 
 `[DÉCLARÉ]` Le détail complet (table de couverture des 34 obligations, précision de
 périmètre H, table Laboratoire, preuves de validation, sauvegarde) est dans
 `docs/RAPPORT_CONSOLIDE_UNIQUE_BLOCS_1_ET_2_20261222.md` §16 et §17.
+
+---
+
+### 13.7 Clôture définitive des BLOCS 1 et 2 — 25/12/2026
+
+`[MESURÉ]` Les deux derniers constats sont soldés : **A17** (`5045b72` —
+admissibilité temporelle des historiques, 4 consommateurs dépourvus de contrôle
+d'antériorité + variante bornée `dateDerniereCourseAvant`, 7 témoins permanents)
+et **A01** (concurrence des écritures interzones — **soldé sans modification**,
+preuves G6 + IZ1 rejouées vertes : 18 réussis, 2 ignorés déclarés avant mandat).
+
+`[DÉMONTRÉ]` La validation globale a révélé une régression unique
+(`B1-A22-5`, 8 923 réussis / 1 échec) : montage temporellement incohérent
+(`depart = now + 10 min` ⇒ limite T−10 = maintenant), corrigé en `now + 25 min`
+par `451f7b6` sans réduire aucune exigence.
+
+`[MESURÉ]` **Valeurs définitives** : commit `451f7b6` ; analyse **89 `info`, 0
+erreur, 0 avertissement** ; suite machine **8 924 réussis, 3 ignorés, 0 échec, 0
+erreur, `EXIT=0`, `done.success=true`** ; inventaire **626/626** fichiers ;
+APK universelle **76 243 397 o**, SHA-256
+`ff24caf6526e87c374816f91b344f78b769f3c5f6df6e96f8cafef17cf19c5ef`, v2 vérifiée ;
+préversion reconstruite et servant l'application ;
+preuves dans `docs/preuves_validation_20261225/`.
