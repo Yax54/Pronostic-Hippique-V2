@@ -1783,3 +1783,189 @@ Preuves : `docs/preuves_validation_20261225c/` (`RECONCILIATION.md`,
 `scoreIA`, poids IA, composite 19 critères, sept seuils D4, TOP3/ELO/gains,
 `kPurgeE1CActivee`, `_maxPronostics`, `_maxPronosticsAge` : **aucune ligne
 touchée**. Aucun test supprimé, aucun `skip:` ajouté. **BLOC 3 non ouvert.**
+
+## §23 — FINALISATION A14 (3ᵉ passe) ET A17 (4ᵉ passe) — CLÔTURE DÉFINITIVE (25/12/2026) — ajout seul
+
+`[DÉCLARÉ]` Section **en ajout seul** : aucun contenu antérieur (§1 → §22) n'est
+modifié, tronqué ou supprimé. Objet : clore **intégralement** les deux défauts
+résiduels signalés par le contrôle externe, sur le code figé
+`80f4cbcf18dca54569a39ab625b3aa838eb8aaf8` (branche `main`, TREE
+`0313cbabec2bcd384493db123450a75977a2eaa6`), en partant de `4b01e73`.
+
+### §23.1 A14 — le défaut résiduel, mesuré avant correction
+
+`[MESURÉ]` Diagnostic exécuté sur le code d'alors (test temporaire,
+`attendu` reproduit puis fichier supprimé) — jeu `brut = 90.0`,
+`disponibiliteMouvementR = null` :
+
+```
+DIAG points-forts present=true
+DIAG texte 90 trouve=1
+DIAG Mouv. cote trouve=1
+DIAG TEXT: "✅ Points forts"
+DIAG TEXT: "Mouv. cote"
+DIAG TEXT: "Critère R (mouv. cote) : provenance indisponible (donnée ancienne) — note effective non établie, valeur brute affichée : 90"
+```
+
+`[DÉMONTRÉ]` Contradiction : le critère R apparaissait en **point fort à 90**
+**pendant que** la ligne de traçabilité déclarait « note effective non établie ».
+
+### §23.2 A14 — correction appliquée (trois pièces)
+
+| Pièce | Fichier | Contenu |
+|---|---|---|
+| 1 | `lib/models/zt_models.dart` | getter `bool get noteMouvementREtablie => disponibiliteMouvementR != null;` — ne recalcule rien, refuse seulement de présenter comme établie une note sans origine |
+| 2 | `lib/screens/fiche_cheval_screen.dart` | `_buildDetailCriteres` : `if (p.noteMouvementREtablie) 'Mouv. cote': p.scoreMouvementCoteUtilise,` — le critère n'entre dans points forts / faibles **que** si sa provenance est déclarée |
+| 3 | `lib/screens/fiche_cheval_screen.dart` | `_buildTraceMouvementCote` branche `null` : « note effective INDISPONIBLE — provenance non déclarée (donnée ancienne). Critère EXCLU des points clés ; valeur brute observée N conservée pour traçabilité seule (elle n'est PAS une note de critère). » |
+
+`[DÉMONTRÉ]` Après correction : la valeur brute **demeure visible** (traçabilité
+distincte), le message d'indisponibilité est **explicite**, et le critère est
+**absent** des points clés. Aucune note effective n'est inventée ; aucun
+recalcul indépendant du pronostic n'est introduit dans l'écran.
+
+### §23.3 A14 — témoins (W6 complété, W9 ajouté) — 10 → 11 réussites
+
+`[MESURÉ]` `test/mandat2512_a14_fiche_affichage_note_effective_test.dart` :
+**9 → 10** témoins, **11** réussites comptées par le runner (sous-tests
+compris), tous verts.
+
+**W6** (réécrit — vérifie **simultanément** message **et** absence) :
+`find.textContaining('note effective INDISPONIBLE')` present ·
+`find.textContaining('EXCLU des points clés')` present ·
+`find.text('Mouv. cote')` **findsNothing** · `find.text('90')` **findsNothing** ·
+`find.textContaining('valeur brute observée 90')` present ·
+`find.textContaining('traçabilité seule')` present.
+
+**W9** (nouveau — matrice exhaustive **15 combinaisons**) :
+`bruts = [90.0, 10.0, 50.0]` × `dispos = [observee, neutreCalculee,
+substitutNeutre, absente, temporellementInadmissible, null]`. Attendu lu **par
+le même getter** `scoreMouvementCoteUtilise` (aucun recalcul indépendant) :
+`d == temporellementInadmissible ⇒ 50.0`, sinon `brut`. Vérifie que la ligne
+`Mouv. cote` n'apparaît **jamais** quand `d == null` et que le message
+d'indisponibilité n'apparaît **que** dans ce cas.
+
+### §23.4 A17 — le défaut résiduel et sa suppression définitive
+
+`[MESURÉ]` Le helper `_sourcePublieUneHeureDeCourse` retournait `true` sur la
+simple **présence** d'une clé (`if (coursePassee.containsKey(c)) return true;`)
+— ni validité, ni décodage, ni fuseau, ni usage effectif (le décodeur lit
+`date` + `timezoneOffset`, pas ce champ).
+
+`[MESURÉ]` Contrat PMU re-mesuré sur les fixtures : **1 938 / 1 938** dates
+historiques à `00:00:00` locale ; champs de `coursesCourues[]` = `date`,
+`timezoneOffset`, `hippodrome`, `nomPrix`, `discipline`, `allocation`,
+`distance`, `nbParticipants`, `tempsDuPremier`, `participants` — **aucun champ
+horaire**.
+
+`[DÉMONTRÉ]` Suppressions **définitives** (pas désactivation) dans
+`lib/services/zone_turf_service.dart` :
+1. `_sourcePublieUneHeureDeCourse` — **supprimé** ;
+2. champ `final bool heureFiable;` + paramètre constructeur `this.heureFiable`
+   de `_CoursePassee` — **supprimés** ;
+3. déduction `dateLocale.hour != 0` — **supprimée** ;
+4. argument `heureFiable:` à l'appel du producteur PMU — **retiré**.
+
+Règle unique restante, portée par la donnée :
+
+```dart
+bool estAdmissibleAvant(DateTime departCourse) {
+  final jourPerf = DateTime(dateLocale.year, dateLocale.month, dateLocale.day);
+  final jourRef  = DateTime(departCourse.year, departCourse.month, departCourse.day);
+  return jourPerf.isBefore(jourRef);   // antériorité STRICTE du jour civil
+}
+```
+
+`[MESURÉ]` Les **6** sites filtrants appellent tous ce prédicat : lignes
+**4430, 4763, 4813, 4844, 5000, 5296** (`if (!c.estAdmissibleAvant(departCourse))
+continue;`). Aucune règle temporelle dupliquée, aucune comparaison d'instants
+subsistante pour une date civile nue.
+
+### §23.5 A17 — témoins comportementaux obligatoires (H13 → H20) — 12 → 20
+
+`[MESURÉ]` `test/mandat2512_a17_admissibilite_historique_test.dart` :
+**12 → 20** témoins (**21** réussites runner), tous verts. Chacun est un test
+**comportemental** : il lit les statistiques publiées sur le partant (et, pour
+H20, le score IA et l'ordre du classement).
+
+| Témoin | Ce qu'il exerce | Ce qu'il démontre |
+|---|---|---|
+| **H13** | champ horaire **absent / nul / vide / invalide / contradictoire** (5 variantes × 4 antécédents + 1 jour même) | `3|3|3` dans les 5 cas, repos `J−10`, jockey `100|100` : **aucune** variante n'établit une antériorité |
+| **H14** | champ `heureDepart: "12:15"` **présent** mais non lu par le décodeur | sortie **identique au caractère près** avec/sans le champ ⇒ le champ n'est pas une preuve |
+| **H15** | jour même horodaté **00 h, 06 h, 12 h, 18 h, 23 h** | **exclu** dans les 5 cas ; symétrique : veille à 23 h **admise** `1|1|1` |
+| **H16** | **J−1 / J / J+1** dans le même historique | `1|1|1`, repos `1` : seul le jour civil précédent entre |
+| **H17** | **égalité exacte** avec la borne `_departMs`, puis `départ − 1 s` (même jour) | exclus tous les deux ⇒ `isBefore` strict **et** primauté du jour civil |
+| **H18** | performance de la **course analysée** (VINCENNES, jour du départ) | `3|3|3`, repos `5` : elle ne se compte pas elle-même |
+| **H19** | `timezoneOffset` : `−1 h` sur J 00:00 UTC ⇒ J−1 ; `+1 h` sur J−1 23:00 ⇒ J ; `0` et **absent** ⇒ J−1 | `1|1|1` / vide / `1|1|1` / `1|1|1` ⇒ **le fuseau décale bien le jour civil** et l'absence vaut 0 (aucune invention) |
+| **H20** | 6 performances **inadmissibles** de toutes natures (jour même ×2 heures, lendemain, futur lointain, égalité de borne, autre hippodrome) ajoutées à 4 antécédents légitimes | les **6** consommateurs (jockey, hippodrome, terrain, musique, record, repos) **inchangés au caractère près** ; **et** `IaPronosticEngine.analyserCourse` rend le **même ordre de classement** et les **mêmes `scoreIA`** partant par partant |
+
+`[DÉMONTRÉ]` « Une garde structurelle ne remplace pas un test comportemental » :
+H13–H20 sont des tests d'exécution. H7 (structurel) est **conservé** et mis à
+jour : il vérifie désormais la **suppression** (`heureFiable`,
+`_sourcePublieUneHeureDeCourse`, `dateLocale.hour != 0`,
+`isBefore(departCourse)` tous `isFalse`) en plus de la présence du prédicat
+unique et des 6 sites. H11 est réécrit : le cas « champ explicite ⇒ comparaison
+d'instants » **n'existe plus** (jour même exclu, champ présent ou non) ; H12
+(heure ≠ minuit sans champ dans le contrat) demeure vrai.
+
+### §23.6 Validation globale sur le code figé
+
+`[MESURÉ]` SHA figé `80f4cbc`, TREE `0313cbabec2bcd384493db123450a75977a2eaa6`,
+`flutter test --machine --concurrency=2` en tâche détachée, **EXIT 0**.
+
+| Validation | Fichiers | Réussites (visibles + cachés) | Échecs | Skips |
+|---|---|---|---|---|
+| `076759e` (précédente) | 628 | 8 117 + 849 = **8 966** | **0** | **3** |
+| **`80f4cbc`** (cette passe) | 628 | 8 126 + 849 = **8 975** | **0** | **3** |
+
+`[MESURÉ]` **Écart +9**, réconcilié **fichier par fichier** (différentiel des
+deux `suite_complete.jsonl`) : `a14_fiche_affichage…` **10 → 11** (+1, W9) ;
+`a17_admissibilite_historique…` **13 → 21** (+8, H13–H20) ; **aucune autre
+ligne** ⇒ aucune régression, aucun test perdu.
+
+`[MESURÉ]` `verifier_lot.py inventaire` : `fichiers attendus 628 retrouvés 628
+hors périmètre []` · `tests ignorés visibles 3 échecs 0 fin positive True`.
+
+`[MESURÉ]` `flutter analyze` projet entier : **0 error, 0 warning**, 87 `info`
+(tous `avoid_print` dans `tool/`, préexistants, inchangés).
+
+`[MESURÉ]` `git diff 4b01e73 HEAD --diff-filter=D --name-only` → **vide**
+(aucun test supprimé) ; `skip:` ajouté → **0**.
+
+Preuves : `docs/preuves_validation_20261225d/` — `RECONCILIATION.md`,
+`suite_complete.jsonl` (SHA-256
+`9d7dd095204a8abe1ed68f9d756535b8e938fae499fc4a2d508833e3f08ad4ba`),
+`analyze_globale_complet.txt`, `inventaire_lot.txt`, `sha_fige.txt`,
+`tree_fige.txt`, `exit_code.txt`, `EMPREINTES.sha256`.
+
+### §23.7 Préversion — actualisée
+
+`[MESURÉ]` `flutter build web --release --pwa-strategy=none
+--dart-define=flutter.inspector.structuredErrors=false
+--dart-define=debugShowCheckedModeBanner=false` → **Built `build/web`** (68,1 s) ;
+`preview_server.py --port 5060` → **HTTP 200** ; URL publique
+`https://5060-ilt6ww9jtq2dj7oqluwio-5185f4aa.sandbox.novita.ai`.
+
+### §23.8 Périmètre — aucun élargissement
+
+`[MESURÉ]` Fichiers modifiés depuis `4b01e73` (hors documentation et preuves) :
+`lib/models/zt_models.dart`, `lib/screens/fiche_cheval_screen.dart`,
+`lib/services/zone_turf_service.dart`,
+`test/mandat2512_a14_fiche_affichage_note_effective_test.dart`,
+`test/mandat2512_a17_admissibilite_historique_test.dart`.
+
+`[MESURÉ]` **Aucune** modification de `pubspec.*`, `android/`, `web/`,
+`analysis_options.yaml`, `lib/services/ia_pronostic_engine.dart`,
+`lib/screens/paris_detail_screen.dart`. `analyseJourneeComplete()`, barème
+`MouvementCote.scoreIA`, poids IA, composite des 19 critères, sept seuils D4,
+fenêtres temporelles, TOP3/ELO/gains, `kPurgeE1CActivee`,
+`_maxPronostics`, `_maxPronosticsAge`, notifications R21, échéances T0/T−10,
+compatibilité sauvegardes, archives T0 : **aucune ligne touchée**. Aucun test
+affaibli, ignoré ou supprimé. **BLOC 3 non ouvert.**
+
+### §23.9 Statut APK — inchangé
+
+`[DÉCLARÉ]` **APK non compilée dans cette passe** (consigne : « Ne pas compiler
+d'APK pour le moment »). La réserve ouverte au §22.1 reste ouverte : une APK
+universelle signée incluant A05/A14/A17 reste à produire. L'APK de référence
+demeure `/home/user/livrables/Pronostic_Hippique_2_451f7b6_app-release.apk`
+(76 243 397 o). **Aucune sauvegarde, preuve ou historique supprimé.**

@@ -5974,3 +5974,86 @@ compilée depuis `451f7b6`.
 | Préversion | `[MESURÉ]` HTTP 200, `main.dart.js` 6 374 079 o (SHA-256 `456dc6b1…648f47b`), no-cache, service worker 0 o, URL publique 200 |
 | Disque | `[MESURÉ]` 3,0 Go de caches libérés puis 1,2 Go ; **aucun journal, aucune preuve, aucune sauvegarde supprimés** |
 | Périmètre | `[MESURÉ]` formules, seuils, ELO, TOP3, gains, purge, mémoire : **intacts** ; BLOC 3 **non ouvert** |
+
+### 13.11 Finalisation A14 (3ᵉ passe) / A17 (4ᵉ passe) — clôture définitive (25/12/2026, ajout seul)
+
+`[DÉCLARÉ]` Section **en ajout seul** ; contenu antérieur (§13.1 → §13.10)
+intégralement conservé. Détail complet au **§23** de
+`docs/RAPPORT_CONSOLIDE_UNIQUE_BLOCS_1_ET_2_20261222.md`.
+
+**Code figé** : `80f4cbcf18dca54569a39ab625b3aa838eb8aaf8` (branche `main`) ·
+TREE `0313cbabec2bcd384493db123450a75977a2eaa6` · point de départ `4b01e73`.
+
+#### 13.11.1 A14 — incohérence d'affichage supprimée
+
+`[MESURÉ]` Défaut résiduel reproduit avant correction (`brut 90`, provenance
+`null`) : « Mouv. cote » listé en **point fort à 90** **et** traçabilité
+annonçant « note effective non établie ».
+
+`[DÉMONTRÉ]` Trois pièces : (1) `ZtPartant.noteMouvementREtablie`
+(`disponibiliteMouvementR != null`) ; (2) `_buildDetailCriteres` n'ajoute
+`'Mouv. cote'` **que** si ce getter est vrai ; (3) branche `null` de
+`_buildTraceMouvementCote` : « note effective INDISPONIBLE — provenance non
+déclarée (donnée ancienne). Critère EXCLU des points clés ; valeur brute
+observée N conservée pour traçabilité seule ».
+
+`[MESURÉ]` Témoins : **W6** complété (message **et** absence simultanés :
+`'Mouv. cote'` findsNothing, `'90'` findsNothing) ; **W9** ajouté (matrice
+**15** combinaisons : 3 valeurs brutes × 6 provenances, attendu lu par le même
+getter). Fichier : **9 → 10** témoins, **11** réussites, 10/10 verts.
+
+#### 13.11.2 A17 — fausses preuves d'antériorité supprimées
+
+`[DÉMONTRÉ]` Suppressions définitives dans `lib/services/zone_turf_service.dart` :
+`_sourcePublieUneHeureDeCourse` (retournait `true` sur `containsKey`),
+`final bool heureFiable` + paramètre constructeur, déduction
+`dateLocale.hour != 0`, argument `heureFiable:` au producteur PMU.
+
+`[MESURÉ]` Règle unique restante : `estAdmissibleAvant` compare les **jours
+civils** strictement ; **6** sites filtrants (l. 4430, 4763, 4813, 4844, 5000,
+5296). Contrat PMU : **1 938 / 1 938** dates à 00:00:00, **aucun** champ horaire.
+
+`[MESURÉ]` Témoins comportementaux ajoutés **H13 → H20** : champ horaire
+absent/nul/vide/invalide/contradictoire · champ présent non utilisé (sortie
+identique) · jour même à 00/06/12/18/23 h exclu (veille 23 h admise) · J−1/J/J+1 ·
+égalité de borne et −1 s · course analysée · `timezoneOffset` (4 cas, décalage
+réel du jour civil) · **H20** : les 6 consommateurs **et** `scoreIA` + ordre de
+classement inchangés. Fichier : **12 → 20** témoins, **21** réussites, 20/20
+verts. H7 (structurel) mis à jour pour exiger la **suppression** ; H11 réécrit.
+
+#### 13.11.3 Validation globale
+
+| | Précédente `076759e` | **`80f4cbc`** |
+|---|---|---|
+| Fichiers | 628 | **628** |
+| Réussites (visibles + cachés) | 8 117 + 849 = 8 966 | **8 126 + 849 = 8 975** |
+| Échecs | 0 | **0** |
+| Skips | 3 | **3** |
+| `error` / `warning` | 0 / 0 | **0 / 0** |
+| `info` | 87 | **87** |
+| EXIT | 0 | **0** |
+
+`[MESURÉ]` Écart **+9** réconcilié fichier par fichier : A14 **10 → 11**,
+A17 **13 → 21**, aucune autre ligne. `verifier_lot.py inventaire` :
+`628 / 628`, `3` skips, `0` échec, `fin positive True`.
+`git diff 4b01e73 HEAD --diff-filter=D` → **vide** ; `skip:` ajouté → **0**.
+
+`[MESURÉ]` Preuves : `docs/preuves_validation_20261225d/`
+(`RECONCILIATION.md`, `suite_complete.jsonl` SHA-256
+`9d7dd095204a8abe1ed68f9d756535b8e938fae499fc4a2d508833e3f08ad4ba`,
+`EMPREINTES.sha256`).
+
+#### 13.11.4 Préversion et état final
+
+`[MESURÉ]` `flutter build web --release --pwa-strategy=none` → **Built
+`build/web`** ; `preview_server.py --port 5060` → **HTTP 200** ;
+`https://5060-ilt6ww9jtq2dj7oqluwio-5185f4aa.sandbox.novita.ai`.
+
+| Point | État mesuré |
+|---|---|
+| A14 | `[DÉMONTRÉ]` critère R exclu des points clés si note effective non établie ; valeur brute en traçabilité seule ; W6 + W9 |
+| A17 | `[DÉMONTRÉ]` antériorité = jour civil strict ; aucune heure déclarée fiable ; H13–H20 |
+| Validation | `[MESURÉ]` 628 fichiers, **8 975** réussites, 0 échec, 3 skips, 0 warning, EXIT 0 |
+| Périmètre | `[MESURÉ]` formules, seuils, ELO, TOP3, gains, purge, mémoire **intacts** ; BLOC 3 **non ouvert** |
+| APK | `[DÉCLARÉ]` **non compilée** cette passe (consigne) ; réserve du §13.10 **toujours ouverte** |
+| Suppressions | `[MESURÉ]` **aucune** sauvegarde, preuve ou historique supprimé |
