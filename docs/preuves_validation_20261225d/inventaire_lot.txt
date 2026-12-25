@@ -1,0 +1,2 @@
+fichiers attendus 628 retrouvés 628 hors périmètre []
+tests ignorés visibles 3 échecs 0 fin positive True lignes hors JSON 819
