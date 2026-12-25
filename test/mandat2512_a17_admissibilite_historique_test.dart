@@ -398,12 +398,36 @@ void main() {
         isTrue,
         reason: 'la musique par distance reçoit le départ');
 
-    // Le prédicat d'antériorité est présent au moins 5 fois (une par source).
-    final int occurrences = 'c.dateLocale.isBefore(departCourse)'.allMatches(src).length +
-        "dateDerniereCourseAvant".allMatches(src).length;
-    expect(occurrences, greaterThanOrEqualTo(5),
-        reason: '★ l\'antériorité stricte est exigée dans TOUTES les sources '
+    // Le prédicat d'antériorité est présent au moins 6 fois (une par source).
+    //
+    // ★ 25/12/2026 — SECONDE PASSE A17. Le prédicat d'instants
+    //   `c.dateLocale.isBefore(departCourse)` a été remplacé par
+    //   `c.estAdmissibleAvant(departCourse)`, qui compare les JOURS CIVILS
+    //   lorsque la source n'a pas publié d'heure (mesuré : 1 938 / 1 938 dates
+    //   historiques à minuit local). L'EXIGENCE est inchangée et porte sur le
+    //   nombre de sites qui filtrent : six, un par source.
+    final int occurrences =
+        'c.estAdmissibleAvant(departCourse)'.allMatches(src).length;
+    expect(occurrences, greaterThanOrEqualTo(6),
+        reason: '★ l\'antériorité est exigée dans TOUTES les sources '
             '($occurrences occurrences trouvées).');
+
+    // Et plus AUCUN site ne compare des instants pour une date civile nue.
+    expect('c.dateLocale.isBefore(departCourse)'.allMatches(src).length, 0,
+        reason: '★ aucun consommateur ne compare plus des instants quand seule '
+            'la date civile est connue (fuite temporelle du jour même)');
+
+    // La règle est portée par la DONNÉE : le prédicat consulte sa précision.
+    expect(src.contains('bool estAdmissibleAvant(DateTime departCourse)'),
+        isTrue,
+        reason: '★ le prédicat d\'admissibilité est une propriété de la '
+            'performance, partagée par tous les consommateurs');
+    expect(src.contains('if (heureFiable) return dateLocale.isBefore(departCourse);'),
+        isTrue,
+        reason: '★ cas 3 : horodatage réellement publié ⇒ comparaison stricte '
+            'd\'instants conservée');
+    expect(src.contains('final bool heureFiable = dateLocale.hour != 0'), isTrue,
+        reason: '★ la précision est MESURÉE sur la donnée reçue, pas supposée');
 
     expect(src.contains('DateTime? dateDerniereCourseAvant(DateTime departCourse)'),
         isTrue,

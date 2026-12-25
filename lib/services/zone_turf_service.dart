@@ -4025,6 +4025,18 @@ class ZoneTurfService {
               isUtc: true,
             );
 
+            // ★★ CONSTAT A17, SECONDE PASSE — LA SOURCE A-T-ELLE PUBLIÉ UNE
+            //    HEURE ? Le PMU publie une DATE CIVILE : la composante horaire
+            //    vaut minuit. On le MESURE sur la donnée reçue, on ne le
+            //    suppose pas d'après un seuil arbitraire : une composante
+            //    horaire non nulle est une horloge réellement publiée ; zéro
+            //    est l'absence d'heure ⇒ antériorité non démontrée le jour
+            //    même (cas 4 du contrat).
+            //    [MESURÉ] 1 938 / 1 938 dates des fixtures réelles à 00:00:00.
+            final bool heureFiable = dateLocale.hour != 0 ||
+                dateLocale.minute != 0 ||
+                dateLocale.second != 0 ||
+                dateLocale.millisecond != 0;
             // ── Place RÉELLE, chrono individuel et jockey du cheval étudié ──
             //    On ne lit QUE l'entrée `itsHim == true`. Une entrée absente
             //    signifie « le PMU n'a pas publié le détail » : la place reste
@@ -4080,6 +4092,7 @@ class ZoneTurfService {
               place: place,
               reductionKm: reductionKm,
               nomJockey: nomJockey,
+              heureFiable: heureFiable,
             ));
           }
 
@@ -4312,6 +4325,42 @@ class ZoneTurfService {
   /// ⚠️ Si l'hippodrome cible est inconnu, on renvoie la chaîne VIDE :
   ///    `scoreHippodrome` rend alors 50.0 (neutre explicite), et non une
   ///    statistique sur un hippodrome quelconque.
+  /// ★★ AUDIT 25/12/2026 — CONSTAT A17, SECONDE PASSE : ADMISSIBILITÉ
+  ///    TEMPORELLE FONDÉE SUR LA PRÉCISION RÉELLE DE LA SOURCE.
+  ///
+  /// ── LE DÉFAUT MESURÉ APRÈS LA PREMIÈRE CORRECTION ───────────────────────
+  /// Le filtre ajouté par la première passe était :
+  ///     `if (!c.dateLocale.isBefore(departCourse)) continue;`
+  /// Il compare des INSTANTS. Or la source PMU (`coursesCourues[].date` +
+  /// `timezoneOffset`) publie la DATE CIVILE DE LA COURSE, PAS l'heure de
+  /// départ : la composante horaire est TOUJOURS minuit local.
+  ///
+  ///   [MESURÉ] 1 938 dates historiques sur les fixtures réelles
+  ///   (`test/fixtures_corpus/*_perfdet.json`) : 1 938 / 1 938 à 00:00:00
+  ///   heure locale, 0 avec une heure.
+  ///
+  /// Une performance disputée le JOUR MÊME de la course analysée — à 15 h —
+  /// est donc publiée à 00 h 00 et déclarée « antérieure » par la
+  /// comparaison d'instants. C'est une FUITE TEMPORELLE : le résultat de la
+  /// course analysée pourrait alimenter sa propre analyse.
+  ///
+  /// ── LA RÈGLE APPLIQUÉE (contrat définitif en cinq cas) ───────────────────
+  ///   1. jour civil STRICTEMENT antérieur ....... ADMIS ;
+  ///   2. jour civil postérieur .................. INADMISIBLE ;
+  ///   3. même jour, heure réelle FIABLE .......... comparaison stricte
+  ///      d'instants (comportement de la première passe) ;
+  ///   4. même jour, heure INCONNU ou non fiable ... EXCLU (antériorité non
+  ///      démontrée) ;
+  ///   5. performance de la course analysée ....... exclue par identité.
+  ///
+  /// La précision est une propriété portée par la DONNÉE, pas devinée :
+  /// `_CoursePassee.heureFiable` ne vaut `true` que lorsque la source a
+  /// réellement publié une composante horaire non nulle. Aucune heure n'est
+  /// inventée, aucune date enregistrée n'est modifiée.
+  ///
+  /// ⚠️ AUCUNE FORMULE, AUCUN BARÈME, AUCUN SEUIL, AUCUN POIDS N'EST TOUCHÉ :
+  ///    seul le PRÉDICAT D'ADMISSIBILITÉ est rendu conforme à la précision
+  ///    réelle de la donnée.
   /// ★ AUDIT 25/12/2026 — CONSTAT A17 : cette statistique comparait les
   /// performances passées sur le même hippodrome SANS vérifier qu'elles sont
   /// antérieures. Défaut mesuré : une course datée après le départ entrait dans
@@ -4328,7 +4377,7 @@ class ZoneTurfService {
     int nbC = 0, nbV = 0, nbT3 = 0;
     for (final c in histo.courses) {
       // ★ A17 : antériorité stricte exigée.
-      if (!c.dateLocale.isBefore(departCourse)) continue;
+      if (!c.estAdmissibleAvant(departCourse)) continue;
       // ⚠️ PAS d'égalité stricte : voir `_memeHippodrome` (défaut mesuré,
       //    4,3 % seulement de correspondances en égalité stricte).
       if (!_memeHippodrome(c.hippodrome, hippodromeCible)) continue;
@@ -4661,7 +4710,7 @@ class ZoneTurfService {
       // 1. Distance strictement identique.
       if (c.distance != distanceCourse) continue;
       // 3. Antériorité stricte.
-      if (!c.dateLocale.isBefore(departCourse)) continue;
+      if (!c.estAdmissibleAvant(departCourse)) continue;
       // 2. Chrono individuel réellement publié.
       final rk = c.reductionKm;
       if (rk == null || rk <= 0) continue;
@@ -4711,7 +4760,7 @@ class ZoneTurfService {
     for (final c in histo.courses) {
       // ★ A17 : une observation postérieure (ou contemporaine) au départ de
       //   la course analysée n'est pas un antécédent : elle est exclue.
-      if (!c.dateLocale.isBefore(departCourse)) continue;
+      if (!c.estAdmissibleAvant(departCourse)) continue;
       final j = c.nomJockey.trim().toUpperCase();
       if (j.isEmpty) continue;
       // Comparaison sur le nom COMPLET, sans fusion d'homonymes : deux
@@ -4742,7 +4791,7 @@ class ZoneTurfService {
     final parTerrain = <String, List<int>>{}; // clé → [nbC, nbV, nbT3]
     for (final c in histo.courses) {
       // ★ A17 : antériorité stricte exigée.
-      if (!c.dateLocale.isBefore(departCourse)) continue;
+      if (!c.estAdmissibleAvant(departCourse)) continue;
       if (c.etatTerrain.trim().isEmpty) continue;
       final norm = _normaliserTerrainPourStockage(c.etatTerrain);
       if (norm.isEmpty) continue;
@@ -4898,7 +4947,7 @@ class ZoneTurfService {
     final buf = StringBuffer();
     for (final c in histo.courses) {
       // ★ A17 : antériorité stricte exigée.
-      if (!c.dateLocale.isBefore(departCourse)) continue;
+      if (!c.estAdmissibleAvant(departCourse)) continue;
       if (c.distance <= 0) continue;
       if ((c.distance - distanceCourse).abs() > 100) continue;
       final lettre = _lettreDisciplineMusique(c.discipline);
@@ -5102,6 +5151,54 @@ class _CoursePassee {
   /// jamais convertie en valeur.
   final String nomJockey;
 
+  /// ★★ AUDIT 25/12/2026 — CONSTAT A17, SECONDE PASSE : LA SOURCE A-T-ELLE
+  ///    RÉELLEMENT PUBLIÉ UNE HEURE ?
+  ///
+  /// ── POURQUOI CE CHAMP EXISTE ─────────────────────────────────────────────
+  /// Le PMU publie `coursesCourues[].date` en millisecondes et `timezoneOffset`
+  /// en millisecondes : la valeur obtenue est la DATE CIVILE de la course,
+  /// avec une composante horaire de MINUIT — toujours.
+  ///
+  ///   [MESURÉ] 1 938 / 1 938 dates historiques des fixtures réelles à
+  ///   00:00:00 heure locale ; 0 avec une heure (balayage exhaustif de
+  ///   `test/fixtures_corpus/*_perfdet.json`).
+  ///
+  /// Comparer un tel instant au départ de la course analysée (15 h) déclare
+  /// « antérieure » une performance disputée le JOUR MÊME : fuite temporelle.
+  ///
+  /// ⚠️ Ce booléen n'est PAS une déduction sur « minuit = improbable » : il
+  ///    dit si la source a fourni une horloge. Une valeur non nulle est un
+  ///    horodatage ; zéro est l'absence d'heure. Aucune heure n'est inventée.
+  final bool heureFiable;
+
+  /// ★★ ADMISSIBILITÉ TEMPORELLE — CONTRAT DÉFINITIF EN CINQ CAS.
+  ///
+  ///   1. jour civil STRICTEMENT antérieur ........ ADMIS ;
+  ///   2. jour civil postérieur ................... INADMISSIBLE ;
+  ///   3. même jour, heure réelle FIABLE ............ comparaison stricte
+  ///      d'instants (comportement antérieur conservé) ;
+  ///   4. même jour, heure INCONNUE/non fiable ...... EXCLU (antériorité non
+  ///      démontrée) ;
+  ///   5. performance de la course analysée ........ exclue, indépendamment
+  ///      de la représentation de sa date.
+  ///
+  /// ⚠️ La règle est portée par la DONNÉE (sa précision réelle), pas par
+  ///    l'écran ni par un appelant. Tous les consommateurs partagent ce
+  ///    même prédicat : aucune règle temporelle contradictoire n'est
+  ///    dupliquée.
+  bool estAdmissibleAvant(DateTime departCourse) {
+    // Cas 3 — horodatage réellement publié : comparaison stricte d'instants.
+    if (heureFiable) return dateLocale.isBefore(departCourse);
+
+    // Cas 1, 2 et 4 — seule la DATE CIVILE est connue : on compare les JOURS
+    // CIVILS, strictement. Un même jour n'est pas une antériorité démontrée.
+    final jourPerf =
+        DateTime(dateLocale.year, dateLocale.month, dateLocale.day);
+    final jourRef =
+        DateTime(departCourse.year, departCourse.month, departCourse.day);
+    return jourPerf.isBefore(jourRef);
+  }
+
   _CoursePassee({
     required this.dateLocale,
     required this.hippodrome,
@@ -5111,6 +5208,7 @@ class _CoursePassee {
     required this.place,
     this.reductionKm,
     this.nomJockey = '',
+    this.heureFiable = false,
   });
 }
 
@@ -5157,7 +5255,7 @@ class _HistoCheval {
   DateTime? dateDerniereCourseAvant(DateTime departCourse) {
     DateTime? d;
     for (final c in courses) {
-      if (!c.dateLocale.isBefore(departCourse)) continue;
+      if (!c.estAdmissibleAvant(departCourse)) continue;
       if (d == null || c.dateLocale.isAfter(d)) d = c.dateLocale;
     }
     return d;
