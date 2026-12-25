@@ -435,7 +435,26 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await CoteTrackerService.instance.viderCachePourResetComplet();
 
-    final DateTime depart = DateTime.now().add(const Duration(minutes: 10));
+    // ★★ ARBITRAGE A14 (25/12/2026) — MONTAGE CORRIGÉ, OBJECTIF INCHANGÉ.
+    //
+    //   POURQUOI « +10 min » ÉTAIT TEMPORELLEMENT INCOHÉRENT :
+    //     · le mouvement est écrit par le writer au moment de l'exécution ;
+    //     · la limite T−10 de cette course vaut `depart − 10 min`, soit
+    //       EXACTEMENT `maintenant` ;
+    //     · l'observation est donc POSTÉRIEURE à la borne effective (à la
+    //       milliseconde près, l'heure de départ étant reconstruite tronquée
+    //       à la minute par `ZtCourse.heureDateTime`) ;
+    //     · avec les deux bornes simultanées (arbitrage A14 §2), la provenance
+    //       est `temporellementInadmissible` et la note effectivement utilisée
+    //       vaut 50,0 — MESURÉ : `ScoresCriteres.mouvCote` 50.0 au lieu de 75.0.
+    //     · le montage mesurait donc l'effet d'une information DÉJÀ VERROUILLÉE,
+    //       ce que le contrat interdit.
+    //
+    //   Le montage corrigé place le départ à +25 min : la fenêtre R est ouverte
+    //   (25 ∈ [0, 30]), la limite T−10 est à +15 min, et l'observation
+    //   (maintenant) est antérieure aux DEUX bornes. Toutes les assertions
+    //   quantitatives sont conservées : `kScoreAttendu` reste 75.0.
+    final DateTime depart = DateTime.now().add(const Duration(minutes: 25));
     final String dateStr = _ddmmyyyy(depart);
 
     List<ZtReunion> reunions = const <ZtReunion>[];
