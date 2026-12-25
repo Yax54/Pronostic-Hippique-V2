@@ -1270,3 +1270,63 @@ contrainte d'espace disque a été rencontrée pendant la construction de l'APK
 (disque à 100 %, `.gradle` 4,2 Go) ; elle a été levée par suppression des sorties
 de build **régénérables** (`build/app`, `build/test_cache`), sans toucher aux
 journaux, preuves, sauvegardes ni au dépôt.
+
+---
+
+## §19 — RE-VÉRIFICATION DE CLÔTURE ET PUSH FINAL (25/12/2026)
+
+`[MESURÉ]` Re-vérification indépendante des deux derniers constats sur le code
+du commit `1aefdc5` — dont `lib/` et `test/` sont **strictement identiques** à
+`451f7b6b2e3d27cd63505c28337220d97cb4b333` (le seul écart est `docs/`, vérifié
+par `git diff --name-only 451f7b6..HEAD -- lib test` → sortie vide) :
+
+| Vérification | Résultat mesuré |
+|---|---|
+| `test/mandat2512_a17_admissibilite_historique_test.dart` | **+7** — H1–H7, `All tests passed!` |
+| Non-régressions ciblées (`a15_contexte_course_isole`, `a16_jours_repos_date_reference`, `non_regression_rm02_hippodromes`, `audit_c5_diagnostic`) | **+24** — `All tests passed!` |
+| `flutter analyze lib/services/zone_turf_service.dart test/mandat2512_a17_admissibilite_historique_test.dart` | **No issues found!** |
+| Famille A01 complète (`g6_contre_epreuves`, `serialisation_interzones`, `tg67`, `tg68`, `tg69`, `b1_a01_a05`) | **+17** — `All tests passed!`, **0 ignoré** |
+
+### 19.1 Raccordement A17 confirmé sur le code d'exécution
+
+`[MESURÉ]` Les cinq sites d'appel de `lib/services/zone_turf_service.dart`
+transmettent bien `heureDt` (le départ de la course analysée) :
+
+| Site d'appel | Ligne |
+|---|---|
+| `_recordDepuisHistorique(...)` | 2241 |
+| `_musiqueDistDepuisHistorique(histoPourDist, distanceCourse, heureDt)` | 2440 |
+| `_statsJockeyDepuisHistorique(histo, driverNom, heureDt)` | 2526 |
+| `_statsHippoDepuisHistorique(histo, hippodromeLocal, heureDt)` | 2603 |
+| `_statsTerrainDepuisHistorique(histo, heureDt)` | 2673 |
+
+`[MESURÉ]` Prédicat d'antériorité stricte présent **cinq fois** (l. 4331, 4664,
+4714, 4745, 4901) et dans la variante bornée `dateDerniereCourseAvant`
+(l. 5157, filtre l. 5160). Aucune formule, aucun seuil (`_kMinCoursesJockey = 3`)
+et aucun mécanisme protégé n'a été touché.
+
+### 19.2 Recalcul indépendant de la valeur attendue H5
+
+`[DÉMONTRÉ]` La fixture H5 place 4 courses **antérieures** (places 1, 3, 2, 1) et
+3 courses **postérieures** (places 1, 1, 1). Calcul manuel, hors exécution du
+code :
+
+- victoires antérieures : places égales à 1 → **2** ; taux = 2/4 × 100 = **50** ⇒
+  jockey `JOCKEY_A17|50|100` ;
+- top-3 antérieurs : places ≤ 3 → **4** sur 4 ⇒ **100** ;
+- hippodrome : 4 courses, 2 victoires, 4 top-3 ⇒ **`4|2|4`** ;
+- terrain normalisé en minuscules (`bon`) : **`bon|4|2|4`** ;
+- jours de repos : antécédent le plus récent à 20 jours ⇒ **20** ;
+- musique par distance : **4** entrées (les postérieures n'en ajoutent aucune).
+
+`[DÉMONTRÉ]` La valeur `4|2|4` est donc **confirmée par calcul** et non retenue
+parce qu'elle correspondrait à la sortie du code. `[DÉMONTRÉ]` La fixture
+renseigne `"driver": "JOCKEY_A17"` (format réellement consommé : `driverField =
+pm['driver'] ?? pm['jockey']`, puis `driverField['nom']` si `Map`, ou la String
+directement) — le décodeur de production **n'a pas été modifié**.
+
+### 19.3 Push final
+
+`[MESURÉ]` `git push origin main` → `87c7669..1aefdc5  main -> main` (sans force
+push, sans branche secondaire). Après `git fetch origin` :
+`HEAD = origin/main = 1aefdc537cdf41ddc9a34ab7283dd6403e8ac7fc`.
