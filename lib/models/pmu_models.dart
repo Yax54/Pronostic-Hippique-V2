@@ -52,6 +52,18 @@ class PmuReunion {
   final String dateStr;          // format ddmmyyyy
   final List<PmuCourse> courses;
 
+  /// ★ BLOC 3 / LOT 2 — BT-4bis : STATUT RÉEL DE LA RÉUNION, tel que publié.
+  ///
+  /// DÉFAUT MESURÉ AVANT CORRECTION : `PmuReunion.fromJson` ne lisait QUE
+  /// `numOfficiel`, `hippodrome` et `courses`. Le champ `statut` de la réunion
+  /// — que l'API publie (`TERMINEE` 40, `ANNULEE` 1, `PROGRAMMEE` 1 sur le
+  /// relevé du 25/11) — n'était JAMAIS lu : une réunion annulée ne pouvait pas
+  /// être distinguée d'une réunion programmée.
+  ///
+  /// `null` = l'API n'a rien publié (aucune valeur inventée, aucun défaut
+  /// « PROGRAMMEE » qui affirmerait ce que la source n'a pas dit).
+  final String? statut;
+
   PmuReunion({
     required this.numOfficiel,
     required this.hippodrome,
@@ -59,7 +71,30 @@ class PmuReunion {
     required this.dateStr,
     required this.courses,
     this.hippodromeLong = '',
+    this.statut,
   });
+
+  /// Statut de la réunion, quand il est réellement connu.
+  ///
+  /// ⚠️ Ne JAMAIS conclure « programmée » d'une absence de statut : `null`
+  ///    signifie « la source n'a rien dit ».
+  String? get statutReunion =>
+      (statut == null || statut!.trim().isEmpty) ? null : statut!.trim();
+
+  /// La réunion est-elle ANNULÉE ?
+  ///
+  /// Seul un statut qui le DIT l'affirme ; l'absence de statut ne prouve rien.
+  bool get estAnnulee {
+    final s = statutReunion?.toUpperCase();
+    return s == 'ANNULEE' || s == 'ANNULÉE' || s == 'ANNULE' || s == 'ANNULEE ';
+  }
+
+  /// La réunion est-elle TERMINÉE (toutes ses courses courues) ?
+  bool get estTerminee {
+    final s = statutReunion?.toUpperCase();
+    return s == 'TERMINEE' || s == 'TERMINÉE' || s == 'TERMINE' ||
+        s == 'ARRIVEE_DEFINITIVE_COMPLETE';
+  }
 
   /// True si la réunion se déroule en France (pas Pays-Bas, GB, Chili, etc.)
   bool get isFrench {
@@ -84,6 +119,10 @@ class PmuReunion {
       hippodromeLong: hippo['libelleLong'] as String? ?? '',
       dateStr: dateStr,
       courses: coursesList,
+      // ★ BT-4bis : le statut de la réunion est lu TEL QUEL. `null` s'il est
+      //   absent : aucune valeur par défaut n'est inventée, car un défaut
+      //   affirmerait « PROGRAMMEE » quand la source s'est tue.
+      statut: json['statut'] as String?,
     );
   }
 }

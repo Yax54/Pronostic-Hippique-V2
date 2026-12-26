@@ -1261,12 +1261,30 @@ class IaMemoryService extends ChangeNotifier {
     final nbStats = utilisablesStats.length;
 
     // [3] Tiercé pour la date de vérification
-    final date = dateVerif ?? DateTime(2026, 5, 21);
-    final tiercesDate = utilisablesStats.where((r) =>
-        r.dateCourse.year  == date.year  &&
-        r.dateCourse.month == date.month &&
-        r.dateCourse.day   == date.day   &&
-        r.typePari.contains('Tierc')).toList();
+    //
+    // ★ BLOC 3 / LOT 2 — A39 : LA SENTINELLE `DateTime(2026, 5, 21)` EST RETIRÉE.
+    //
+    //   AVANT : `final date = dateVerif ?? DateTime(2026, 5, 21);` — une date
+    //   de diagnostic FIGÉE en production. Sans `dateVerif`, le rapport
+    //   comptait les Tiercé d'un 21 mai 2026 arbitraire, sans rapport avec les
+    //   données réellement présentes : le diagnostic pouvait annoncer 0 alors
+    //   que le dépôt contenait des Tiercé d'une autre journée.
+    //
+    //   APRÈS : sans `dateVerif`, le rapport couvre TOUTES les journées
+    //   présentes dans le dépôt — ce que la question « les gros paris sont-ils
+    //   injectés ? » demande réellement. Avec `dateVerif`, le comportement
+    //   historique est strictement conservé (filtre sur la journée demandée).
+    //   AUCUNE date n'est inventée : `dateVerif == null` ne produit pas de
+    //   date de remplacement, il retire le filtre.
+    final DateTime? date = dateVerif;
+    final tiercesDate = utilisablesStats
+        .where((r) =>
+            r.typePari.contains('Tierc') &&
+            (date == null ||
+                (r.dateCourse.year == date.year &&
+                    r.dateCourse.month == date.month &&
+                    r.dateCourse.day == date.day)))
+        .toList();
     final nbTiercesDate = tiercesDate.length;
     final tiercesGagnantsDate = tiercesDate.where((r) => r.gagnant).length;
 
@@ -1279,7 +1297,9 @@ class IaMemoryService extends ChangeNotifier {
       'nbInjectesStats':        nbStats,
       'nbTierceDate':           nbTiercesDate,
       'nbTiercesGagnantsDate':  tiercesGagnantsDate,
-      'dateVerif':              '${date.day.toString().padLeft(2,'0')}/${date.month.toString().padLeft(2,'0')}/${date.year}',
+      'dateVerif':              date == null
+          ? 'toutes journées'
+          : '${date.day.toString().padLeft(2,'0')}/${date.month.toString().padLeft(2,'0')}/${date.year}',
       'violationGradient':      violationGradient,
       'ok':                     violationGradient == 0,
     };

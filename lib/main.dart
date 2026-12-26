@@ -314,12 +314,17 @@ Future<void> _effetsDeDemarrage() async {
     // Idempotente : protégée par flag 'ia_migration_suite_ia_classique_v1_done'.
     IaMemoryService.instance.migrerSuiteIAClassiqueSiBesoin().ignore();
     // ★ v10.77 : Diagnostic preuve injection — log 4 métriques au démarrage (debug only)
-    // [1] chargés repo [2] injectés stats [3] Tiercé 21/05 [4] 0 violation gradient
-    Future.delayed(const Duration(seconds: 3), () {
-      IaMemoryService.instance.diagnosticPronosticRepository(
-        dateVerif: DateTime(2026, 5, 21),
-      );
-    });
+    // [1] chargés repo [2] injectés stats [3] Tiercé (toutes journées) [4] 0 violation gradient
+    //
+    // ★ BLOC 3 / LOT 2 — A39 : la date figée `DateTime(2026, 5, 21)` est
+    //   RETIRÉE. Sans `dateVerif`, le rapport couvre les journées réellement
+    //   présentes dans le dépôt au lieu d'un 21 mai arbitraire. Le diagnostic
+    //   reste exactement le même par ailleurs ; il n'écrit rien.
+    if (kDebugMode) {
+      Future.delayed(const Duration(seconds: 3), () {
+        IaMemoryService.instance.diagnosticPronosticRepository();
+      });
+    }
     // Lancement du rafraîchissement automatique (immédiat + toutes les 15 min)
     // Note : on lance sans await pour ne pas bloquer le démarrage de l'UI,
     // mais on s'assure bien que la Future est lancée via un ignore explicite.

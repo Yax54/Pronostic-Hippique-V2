@@ -880,7 +880,18 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 24),
                 ],
                 // ── Vide : seulement si chargement terminé et vraiment 0 course ─
-                if (!loading && _reunions.isEmpty)
+                //
+                // ★ BLOC 3 / LOT 2 — A21. AVANT : cette condition ne regardait
+                //   que `!loading && _reunions.isEmpty`. Quand une PANNE était
+                //   en cours (`error != null`), l'écran affichait donc
+                //   `_buildError()` ET `_buildVide()` — c'est-à-dire, sous la
+                //   panne, la phrase « Aucune course disponible ». Une panne
+                //   réseau était ainsi présentée comme une absence réelle de
+                //   courses (§2).
+                //   APRÈS : l'état « vide » est réservé au cas où AUCUNE erreur
+                //   n'est connue. Si `error != null`, seul `_buildError()`
+                //   s'affiche.
+                if (!loading && _reunions.isEmpty && error == null)
                   _buildVide(),
               ],
             ),
@@ -2560,7 +2571,14 @@ class _HomeScreenState extends State<HomeScreen> {
               style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
               textAlign: TextAlign.center),
           const SizedBox(height: 6),
-          Text(context.read<DataRefreshService>().lastError ?? '', style: const TextStyle(color: Colors.white54, fontSize: 14), textAlign: TextAlign.center),
+          // ★ A21 : message dérivé de l'ISSUE réelle du service. Un `lastError`
+          //   nul ne doit jamais produire un encadré d'erreur muet : on retombe
+          //   alors sur un libellé neutre, jamais sur « aucune course ».
+          Text(
+              context.read<DataRefreshService>().lastError ??
+                  'Aucune donnée n\'a pu être obtenue. Nouvelle tentative au prochain rafraîchissement.',
+              style: const TextStyle(color: Colors.white54, fontSize: 14),
+              textAlign: TextAlign.center),
           const SizedBox(height: 16),
           ElevatedButton.icon(
             onPressed: () => _charger(refresh: true),

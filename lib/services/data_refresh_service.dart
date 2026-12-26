@@ -252,6 +252,12 @@ class DataRefreshService extends ChangeNotifier {
   // ── État ─────────────────────────────────────────────────────────
   List<ZtReunion> _reunions = [];
   bool _loading = false;
+
+  /// ★ BLOC 3 / LOT 2 — H-04 (D7) : une demande de rafraîchissement est-elle
+  /// arrivée pendant le cycle en vol ? Elle est alors honorée UNE fois à la
+  /// fin de ce cycle. Voir `_doRefresh`. Aucune file plus profonde : une
+  /// demande concurrente multiple ne crée jamais plus d'UNE relance.
+  bool _demandeEnAttente = false;
   String? _lastError;
   DateTime? _lastRefresh;
   Timer? _autoTimer;
@@ -851,7 +857,33 @@ class DataRefreshService extends ChangeNotifier {
   //  `_estObsolete(generation)`, et un `finally` qui ne notifie plus un état
   //  périmé. Une opération obsolète ne réécrit rien et ne relance rien.
   Future<void> _doRefresh({bool force = false}) async {
-    if (_loading) return;
+    // ★ BLOC 3 / LOT 2 — H-04 (D7) : UNE DEMANDE DE RAFRAÎCHISSEMENT N'EST
+    //   JAMAIS PERDUE SILENCIEUSEMENT.
+    //
+    //   DÉFAUT MESURÉ AVANT CORRECTION : `if (_loading) return;` — une demande
+    //   arrivée pendant qu'un rafraîchissement était en vol était ABANDONNÉE
+    //   sans trace et sans effet. L'appelant pouvait croire qu'il venait de
+    //   déclencher un cycle, et le travail venait d'un instant ANTÉRIEUR à sa
+    //   demande (donc peut-être avant la donnée qu'il voulait voir apparaître).
+    //
+    //   CORRECTION : la demande est MÉMORISÉE (`_demandeEnAttente`) et rejouée
+    //   UNE seule fois à la fin du cycle en cours. Aucun cycle supplémentaire
+    //   quand rien n'est demandé ; aucun dépassement de fréquence (une
+    //   demande concurrente = une seule relance, jamais une boucle) ; et
+    //   l'ordre demandé est toujours honoré APRÈS l'instant de la demande.
+    //
+    //   ⚠️ LA FILE EST PORTÉE PAR LE `finally` : elle survit à une exception en
+    //      échec de cycle. C'est une REVANCHE (relance), pas une nouvelle
+    //      boucle de réessai : `_demandeEnAttente` est remis à `false` AVANT
+    //      le déclenchement, donc celui-ci ne peut pas se rappeler lui-même.
+    if (_loading) {
+      _demandeEnAttente = true;
+      if (kDebugMode) {
+        debugPrint('[DataRefresh] ⏳ demande de rafraîchissement mise en '
+            'attente : un cycle est déjà en vol');
+      }
+      return;
+    }
 
     // ── Capture AVANT tout `await` : c'est le point d'engagement. ────────
     //  Lue en PREMIER, avant même la pose de `_loading`, pour qu'aucun code
@@ -1203,6 +1235,15 @@ class DataRefreshService extends ChangeNotifier {
       // `notifyListeners()` de fin de `reinitialiserComplet()` a prévenu l'UI.
       if (!_estObsolete(generationAuDemarrage)) {
         notifyListeners();
+      }
+      // ★ H-04 : une demande arrivée pendant le cycle est honorée MAINTENANT,
+      //   une seule fois, après la libération de `_loading` (sinon la relance
+      //   se retrouverait elle-même en vol et repartirait en attente).
+      if (_demandeEnAttente && !_resetEnCours) {
+        _demandeEnAttente = false;
+        // `unawaited` : le cycle courant rend la main, la relance s'exécute
+        // dans son propre cycle — aucun empilement, aucun double `finally`.
+        unawaited(_doRefresh(force: force));
       }
     }
   }

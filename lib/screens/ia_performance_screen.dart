@@ -451,6 +451,12 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
 
       for (final course in reunion.courses) {
         if (course.partants.isEmpty) continue;
+        // ★ BLOC 3 / LOT 2 — A47 : une course dont la date n'est PAS publiée
+        //   ne doit pas être datée de l'an 2000 (ni d'aucune autre date
+        //   inventée) pour fabriquer une clé `R1C5_01012000`. Une telle clé
+        //   aurait été « vieille de 26 ans » face à la purge à 90 jours, et
+        //   aurait décrit une course qui n'existe pas. On l'écarte.
+        if (!course.dateDuProgrammeConnue) continue;
         final dep = course.heureSurDateProgramme;
         final dj = dep.day.toString().padLeft(2, '0');
         final dm = dep.month.toString().padLeft(2, '0');

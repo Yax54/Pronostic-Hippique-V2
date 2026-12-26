@@ -1843,8 +1843,43 @@ class ZtCourse {
   /// pronostic à sa journée, filtres « journée cible »), jamais pour une
   /// échéance.
   ///
-  /// ⚠️ Si dateStr est absent, rend une sentinelle de l'an 2000 plutôt
-  /// qu'aujourd'hui, pour qu'une course d'hier ne soit pas traitée en future.
+  /// ⚠️ CONTRAT — LA DATE DU PROGRAMME EST-ELLE RÉELLEMENT CONNUE ?
+  ///
+  /// ★ BLOC 3 / LOT 2 — A47. DÉFAUT MESURÉ AVANT CORRECTION : quand `dateStr`
+  /// est absent (ou inexploitable), ce getter rendait `DateTime(2000, 1, 1, h, m)`.
+  /// Cette sentinelle de l'an 2000 CONTREDISAIT la politique de conservation :
+  /// la purge de `IaMemoryService` supprime les pronostics sans résultat
+  /// `_maxPronosticsAge = 90` jours ; une clé construite sur `01012000` était
+  /// donc « vieille de 26 ans » — un pronostic parfaitement courant devenait
+  /// supprimable, et une course dont la date n'est PAS connue était présentée
+  /// comme une course de l'an 2000 (donc « terminée »).
+  ///
+  /// CORRECTION SANS RIEN INVENTER :
+  ///   • la sentinelle de l'an 2000 est CONSERVÉE comme valeur de dernier
+  ///     recours (des appelants historiques comptent sur un `DateTime`
+  ///     non nul, et le changer d'un bloc casserait leur contrat) ;
+  ///   • elle est désormais NOMMÉE : [dateDuProgrammeConnue] dit si le jour
+  ///     vient réellement de `dateStr`. Un appelant qui construit une clé
+  ///     persistée ou décide d'une antériorité DOIT la consulter — c'est ce que
+  ///     fait désormais le seul constructeur de clé de ce type
+  ///     (`ia_performance_screen.dart`), qui écarte les courses non datées
+  ///     au lieu de forger `R1C5_01012000`.
+  ///   • AUCUNE règle de purge n'est modifiée : `_maxPronosticsAge = 90` et
+  ///     `_maxPronostics = 600` restent intacts. On cesse seulement de
+  ///     fabriquer une date fausse.
+  bool get dateDuProgrammeConnue {
+    if (dateStr.length != 8) return false;
+    final day = int.tryParse(dateStr.substring(0, 2));
+    final month = int.tryParse(dateStr.substring(2, 4));
+    final year = int.tryParse(dateStr.substring(4, 8));
+    if (day == null || month == null || year == null) return false;
+    if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+    final reconstruite = DateTime(year, month, day);
+    return reconstruite.year == year &&
+        reconstruite.month == month &&
+        reconstruite.day == day;
+  }
+
   DateTime get heureSurDateProgramme {
     try {
       final parts = heure.split(':');

@@ -75,9 +75,52 @@ class _RacesScreenState extends State<RacesScreen> {
           date: _dateChoisie,
         );
       }
-      if (mounted) setState(() { _reunions = r; _loading = false; });
+      if (mounted) {
+        setState(() {
+          _reunions = r;
+          _loading = false;
+          // ★ A21 : une liste vide n'est pas un échec EN SOI — seule l'issue
+          //   publiée par le producteur permet de trancher.
+          _error = r.isEmpty ? _messageIssueSansCourse() : null;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() { _error = e.toString(); _loading = false; });
+    }
+  }
+
+  /// ★ BLOC 3 / LOT 2 — A21 : l'ISSUE réelle du chargement, quand il n'y a
+  /// aucune course à afficher.
+  ///
+  /// DÉFAUT MESURÉ AVANT CORRECTION : `ZoneTurfService.chargerProgramme` rend
+  /// `[]` aussi bien pour une panne réseau (aucune réponse) que pour une
+  /// journée légitimement sans course. `_charger` ne levait d'exception que si
+  /// le producteur en levait une — ce qui n'est PAS le cas : il publie son
+  /// issue. `_error` restait donc `null` et l'écran affichait
+  /// « Aucune course » pour une coupure réseau : exactement « une panne
+  /// présentée comme une absence réelle de courses » (§2).
+  ///
+  /// CORRECTION : l'issue publiée par le producteur est LUE et, si elle n'est
+  /// pas une réussite, elle devient le message d'erreur de l'écran.
+  /// `aucuneCourse` et `incomplet` sont des RÉUSSITES : ils gardent l'état
+  /// « aucune course » / « programme non alimenté », sans message d'échec.
+  String? _messageIssueSansCourse() {
+    final issue = ZoneTurfService.issueCourante;
+    if (issue.estReussite) return null;
+    switch (issue) {
+      case IssueChargement.reseauIndisponible:
+        return 'Réseau indisponible : aucune donnée n\'a pu être obtenue.';
+      case IssueChargement.erreurServeur:
+        return 'Le PMU a signalé une erreur : aucune donnée n\'a pu être obtenue.';
+      case IssueChargement.reponseInvalide:
+        return 'Réponse du PMU illisible : aucune donnée n\'a pu être obtenue.';
+      case IssueChargement.inconnue:
+        return 'Aucun chargement n\'a encore abouti.';
+      case IssueChargement.complet:
+      case IssueChargement.incomplet:
+      case IssueChargement.aucuneCourse:
+      case IssueChargement.mutualise:
+        return null;
     }
   }
 
@@ -157,13 +200,32 @@ class _RacesScreenState extends State<RacesScreen> {
     if (_estAujourdhui) {
       final svc = context.watch<DataRefreshService>();
       // Synchroniser les réunions si le service a de nouvelles données
-      if (!svc.loading && svc.reunions.isNotEmpty && svc.lastError == null) {
+      //
+      // ★ BLOC 3 / LOT 2 — A21. AVANT : la synchronisation était conditionnée
+      //   à `svc.lastError == null`, ce qui masquait l'erreur du service : un
+      //   échec réseau laissait l'écran sur son état local (liste vide) et
+      //   affichait « Aucune course » au lieu de la panne.
+      //   APRÈS : les données sont synchronisées dès qu'elles existent ; si le
+      //   service rapporte une erreur ET qu'il n'y a rien à afficher, cette
+      //   erreur devient l'état de l'écran. Les connaissances déjà chargées ne
+      //   sont jamais effacées par une tentative ratée.
+      final aDesDonnees = svc.reunions.isNotEmpty;
+      final erreurService = svc.lastError;
+      if (!svc.loading &&
+          (aDesDonnees || (erreurService != null && _reunions.isEmpty))) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && _estAujourdhui) {
             setState(() {
-              _reunions = svc.reunions;
-              _loading = false;
-              _error = null;
+              if (aDesDonnees) {
+                _reunions = svc.reunions;
+                _loading = false;
+                _error = null;
+              } else {
+                _loading = false;
+                // Aucune donnée : c'est la PANNE qui est affichée, pas « aucune
+                // course ». Le message vient du service (une par issue).
+                _error = erreurService;
+              }
             });
           }
         });

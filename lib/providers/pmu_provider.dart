@@ -338,8 +338,18 @@ class PmuProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      // ★ A37 : changement de journée → le cache Equidia est LIBÉRÉ avant le
+      //   chargement. Les clés du cache sont `R{r}C{c}` SANS date : sans cette
+      //   libération, le pronostic de la course R1C5 d'hier serait rendu pour
+      //   la course R1C5 d'aujourd'hui (défaut F1, site 7). On ne réécrit
+      //   aucune clé : on libère le cache, ce qui suffit.
+      if (_dateStrDuProgramme != null && _dateStrDuProgramme != _dateStr) {
+        viderCacheEquidia();
+      }
       final reunions = await PmuApiService.fetchProgramme(dateStr: _dateStr);
       _reunions = reunions;
+      // Date réellement chargée : lue du programme, pas supposée.
+      _dateStrDuProgramme = _dateStr;
       _loadingState = LoadingState.success;
       notifyListeners();
 
@@ -726,6 +736,49 @@ class PmuProvider extends ChangeNotifier {
 
   EquidiaPronostics? getEquidiaPronostics(int numR, int numC) {
     return _equidiaCache['R${numR}C$numC'];
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ BLOC 3 / LOT 2 — A37 : CYCLE DE VIE DU CACHE EQUIDIA
+  //
+  //  DÉFAUT MESURÉ AVANT CORRECTION : `_equidiaCache` était une Map de
+  //  `ChangeNotifier` SANS point de libération — 0 occurrence de `clear()`,
+  //  de `remove` et de `dispose()` (`grep`). Le cache gardait donc, pour toute
+  //  la vie du processus, les pronostics de TOUTES les journées déjà visitées :
+  //  les 4 autres caches du dépôt, eux, ont tous un point de vidage explicite.
+  //
+  //  PORTÉE DE LA CORRECTION — STRICTEMENT LA LIBÉRATION, RIEN DE PLUS :
+  //    · aucune règle métier, aucune lecture, aucune écriture de pronostic
+  //      n'est modifiée ;
+  //    · aucun consommateur n'est changé : `getEquidiaPronostics` et le
+  //      getter `equidiaCache` gardent exactement leur contrat ;
+  //    · les clés sont `R{r}C{c}` SANS date (défaut F1, site 7) : on ne les
+  //      réécrit PAS — la compatibilité des lecteurs est préservée. La
+  //      libération EST la parade : un cache vidé ne peut plus servir la
+  //      réponse d'une autre journée.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// Libère le cache des pronostics externes.
+  ///
+  /// Appelé : (a) au changement de journée (`loadProgramme` constate que la
+  /// date demandée diffère de celle du dernier programme chargé), (b) au
+  /// `dispose()` du provider. Idempotent.
+  void viderCacheEquidia() {
+    if (_equidiaCache.isEmpty) return;
+    _equidiaCache.clear();
+    notifyListeners();
+  }
+
+  /// Date du programme actuellement porté par `_reunions`. Sert UNIQUEMENT à
+  /// détecter un changement de journée (voir [viderCacheEquidia]).
+  String? _dateStrDuProgramme;
+
+  @override
+  void dispose() {
+    // ★ A37 : libération effective à la destruction du provider. Le cache ne
+    //   survit pas à l'instance — aucune donnée persistée n'est touchée.
+    _equidiaCache.clear();
+    super.dispose();
   }
 
   // ─── Gestion des prédictions avec persistance ─────────────────────────────
