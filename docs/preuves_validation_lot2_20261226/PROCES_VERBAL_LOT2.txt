@@ -12,3 +12,15 @@ bloc3_lot2_a37_h04_bt4bis_a47_test.dart : 12/12 PASS
 == flutter analyze lib/ + 3 fichiers de test : No issues found ==
 
 == SUITE GLOBALE ==
+
+== 3e passe (cloture) ==
+H-04 (D7) : defaut REEL introduit en 2e passe, detecte par la suite globale
+  (M7-a programme=0 au lieu de 2). Borne avant/apres par git worktree 2901b37 :
+  13/13 PASS avant H-04. Correction : coalescence avant fin de chargement
+  (_chargementTermine) / rejeu apres. -> 13/13 PASS apres.
+A23/A24 : mesure sur CORPUS PMU REEL, 4 tests, 4/4 PASS.
+  A23 : Pelouse=0, raccordement 44/44, penetrateur 23 courses.
+  A24 : raccordement 44/44, INCONNU->'' 8/8, branches atteintes
+        handicap 8 / reclamer 1 / condition-groupe 19, 140 partants scores.
+COMMIT_SOURCE=87828bf (parent 5838536, 1eff19c, 41e79b2, 2901b37)
+SUITE GLOBALE (suite_lot2_cloture.log) : 6418 testDone / 6418 success / 0 failure

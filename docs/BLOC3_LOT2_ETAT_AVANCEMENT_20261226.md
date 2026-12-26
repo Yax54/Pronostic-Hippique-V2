@@ -128,3 +128,73 @@ descent, TOP3 learning et mécanismes ELO sont **intacts** (`git status` vide).
 - **Suite globale** : résultat final non consigné ; archivage des preuves SHA-256 non réalisé.
 
 **Fin de l'ajout §5.**
+
+---
+
+## §6 — AJOUT AU 26/12/2026 (clôture documentaire du LOT 2)
+
+### §6.1 — Défaut RÉEL découvert par la suite globale et corrigé (H-04 / D7)
+
+`[MESURÉ]` La suite globale a fait apparaître **1 échec** : `M7-a`
+(`test/audit/mecanismes_actualisation_mesure_test.dart`) —
+`programme=0` au lieu de `2`. Borne avant/après par `git worktree` sur
+`2901b37` : **13/13 PASS avant H-04**, **1 échec après**.
+
+**Cause réelle** : `unawaited(_doRefresh(force: force))` dans le `finally`
+lançait un cycle **encore vivant après le retour** de `await refresh()`.
+Une demande concurrente était donc rejouée même lorsqu'elle avait été
+émise **avant** la lecture de la source — doublant l'appel réseau et
+violant deux protections validées (M5-a et M7-a).
+
+**Correction retenue** (coalescence / rejeu distingués par
+`_chargementTermine`) :
+- demande arrivée **avant la fin du chargement réseau** → déjà satisfaite
+  par le cycle en vol, **coalescée** (M5-a : 1 seul cycle) ;
+- demande arrivée **après la fin du chargement** → mise en attente et
+  rejouée **une seule fois** (H-04 : aucune demande tardive perdue).
+
+`[DÉMONTRÉ]` Après correction : `mecanismes_actualisation_mesure_test.dart`
+**13/13 PASS** — `[MESURE M5-a] programme=1 total=3`,
+`[MESURE M7-a] programme=2 misesAJourCotes=1`.
+
+### §6.2 — A23 / A24 — validation sur CORPUS PMU RÉEL
+
+`[MESURÉ]` Nouveau fichier `test/bloc3_lot2_a23_a24_corpus_reel_test.dart`
+(**4 tests, 4/4 PASS**), chaîne complète source JSON PMU → producteur
+`ZoneTurfService.chargerProgramme` → `ZtCourse` → consommateur
+`IaPronosticEngine.analyserCourseAvecCriteres`. **Aucun critère IA modifié.**
+
+**A23 — terrain, 44 courses du corpus (`test/fixtures_corpus/`)**
+| Mesure | Valeur |
+|---|---|
+| littéral « Pelouse » | **0** (défaut corrigé confirmé) |
+| répartition piste | vide 13 · herbe 25 · gazon 3 · pouzzolane 3 |
+| raccordement `typePiste` → `course.piste` | **44/44 conformes** |
+
+**A23 — pénétromètre réel (programme du 20/11/2026, 46 courses)**
+`penetrometre.intitule` → piste : « Très souple » → `souple`,
+« Collant » → `collant` ; 23 courses avec pénétromètre, 23 sans
+(→ piste vide ou `typePiste`, jamais « Pelouse »).
+
+**A24 — catégorie, 44 courses**
+| Mesure | Valeur |
+|---|---|
+| raccordement source → `course.categorie` | **44/44 conformes** |
+| sentinelle `INCONNU` → `''` | 8 / 8 |
+| branches du consommateur ATTEINTES | **handicap 8 · réclamer 1 · condition/groupe 19** · sans branche 16 |
+| partants avec score « discipline » ≠ 50 | **140** |
+
+`[DÉMONTRÉ]` Les trois branches de `_scoreDisciplineCompatibilite`
+(`handicap` / `reclam` / `condition-groupe`) sont **réellement atteintes**
+sur corpus réel — ce que la réserve PR de A24 demandait de prouver.
+**Réserve levée pour la partie mesurable dans le dépôt** ; aucune donnée
+inventée, aucun coefficient (×0,92 / ×0,88 / ×1,06) touché.
+
+### §6.3 — État de la suite globale
+
+`[MESURÉ]` Suite globale relancée après correction
+(`suite_lot2_cloture.log`) : **6 418 `testDone`, 6 418 `success`,
+0 failure, 0 error** au dernier relevé ; la ligne `EXIT=` n'était pas
+encore écrite (suite en cours). Aucun échec détecté.
+
+**Fin de l'ajout §6.**
