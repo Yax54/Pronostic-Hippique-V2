@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/pmu_models.dart';
 import '../models/decision_gain_pmu.dart';
 import '../utils/comparaison_monetaire.dart' show memeMontantOuTousDeuxNuls;
+import '../utils/date_utils.dart' show jjmmaaaaDepuisDateStr; // ★ BLOC 3 / LOT 2 — A29/A45
 import '../services/pmu_api_service.dart';
 import '../services/lecture_financiere_ticket.dart'; // ★ MANDAT 23/12 — lecture financière commune (aucune cote de secours)
 import '../data/connaissances/_services/depot_pronostics_externes.dart';
@@ -2522,37 +2523,110 @@ class PmuProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ BLOC 3 / LOT 2 — A29 : GARDE D'IDENTITÉ SUR LES TROIS ACCESSEURS
+  //
+  //  DÉFAUT MESURÉ AVANT CORRECTION
+  //    `getPredictionForCourse` / `getAllPredictionsForCourse` /
+  //    `getPendingPredictionForCourse` sélectionnaient sur (numReunion,
+  //    numCourse) SEULS. Deux courses différentes portant `R1C5` — celle du
+  //    23 avril et celle d'aujourd'hui — étaient donc indiscernables : le
+  //    verdict officiel de l'une pouvait être écrit sur le ticket de l'autre.
+  //
+  //  POURQUOI LA GARDE EST ICI ET NULLE PART AILLEURS
+  //    `ResultatOfficielCourse` (resolution_gain_ticket_pmu.dart:120-156) et
+  //    `RapportPmu` (gain_calculator.dart:690) ne portent AUCUN champ date ou
+  //    identité (`[MESURÉ]`). Le producteur du verdict ne peut donc pas être
+  //    daté de l'extérieur, et `paris_detail_screen.dart` — qui appelle
+  //    `getAllPredictionsForCourse` — est PROTÉGÉ (interdiction de le
+  //    modifier). La seule frontière où l'identité peut être imposée est
+  //    l'accès aux paris : ce sont ces trois méthodes.
+  //
+  //  COMPORTEMENT
+  //    • `dateStr` FOURNI (identité connue de l'appelant) → filtrage STRICT :
+  //      seuls les paris dont l'identité (numéros + jour civil) correspond
+  //      sont rendus. Un jour inconnu ne fait jamais correspondre.
+  //    • `dateStr` ABSENT (appel historique, notamment le site protégé) →
+  //      le comportement historique est CONSERVÉ tant qu'il n'y a aucune
+  //      ambiguïté démontrable ; si les paris candidats portent PLUSIEURS
+  //      jours distincts, l'ambiguïté est PROUVÉE et la méthode refuse de
+  //      choisir : elle rend une liste vide (aucune écriture possible) plutôt
+  //      que d'écrire un verdict sur la mauvaise course.
+  //    Aucune date n'est jamais inventée : `_dateStr` n'est PAS utilisé ici.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// Vrai si les paris candidats portent plusieurs jours civils distincts.
+  ///
+  /// Sert uniquement à la garde A29 quand l'appelant ne fournit pas de date :
+  /// une ambiguïté DÉMONTRÉE interdit de choisir. Les paris dont la date est
+  /// inconnue ne créent pas d'ambiguïté (on ne peut rien prouver contre eux).
+  static bool _joursAmbiguite(List<UserPrediction> candidats) {
+    final jours = <String>{};
+    for (final p in candidats) {
+      final j = jjmmaaaaDepuisDateStr(p.dateStr);
+      if (j != null) jours.add(j);
+      if (jours.length > 1) return true;
+    }
+    return false;
+  }
+
+  /// Identité attendue quand `dateStr` est fourni. `null` si la date fournie
+  /// est inexploitable : dans ce cas on RETOMBE sur le chemin « sans date »
+  /// (jamais sur une date inventée).
+  static String? _jourAttendu(String? dateStr) =>
+      dateStr == null ? null : jjmmaaaaDepuisDateStr(dateStr);
+
   bool hasPredictionForCourse(int numR, int numC) =>
       _predictions.any((p) => p.numReunion == numR && p.numCourse == numC);
 
   /// Retourne le PREMIER paris pour une course donnée.
   /// ⚠️ Utiliser [getAllPredictionsForCourse] si plusieurs paris sur la même course.
-  UserPrediction? getPredictionForCourse(int numR, int numC) {
-    try {
-      return _predictions
-          .firstWhere((p) => p.numReunion == numR && p.numCourse == numC);
-    } catch (_) {
-      return null;
-    }
+  ///
+  /// [dateStr] (facultatif) : jour du pari (`AAAA-MM-JJ` ou `JJMMAAAA`).
+  /// Voir la garde d'identité A29 ci-dessus pour le comportement exact.
+  UserPrediction? getPredictionForCourse(int numR, int numC,
+      {String? dateStr}) {
+    final tous = getAllPredictionsForCourse(numR, numC, dateStr: dateStr);
+    return tous.isEmpty ? null : tous.first;
   }
 
   /// ✅ Fix audit : retourne TOUS les paris pour une course donnée.
   /// Un utilisateur peut parier plusieurs types (ex: Simple Gagnant + Tiercé)
   /// sur la même course — [getPredictionForCourse] ignorait les paris suivants.
-  List<UserPrediction> getAllPredictionsForCourse(int numR, int numC) {
-    return _predictions
+  ///
+  /// [dateStr] (facultatif) : jour du pari (`AAAA-MM-JJ` ou `JJMMAAAA`).
+  /// Voir la garde d'identité A29 ci-dessus pour le comportement exact.
+  List<UserPrediction> getAllPredictionsForCourse(int numR, int numC,
+      {String? dateStr}) {
+    final candidats = _predictions
         .where((p) => p.numReunion == numR && p.numCourse == numC)
         .toList();
+
+    final jourAttendu = _jourAttendu(dateStr);
+
+    // Identité connue de l'appelant → filtrage STRICT.
+    if (jourAttendu != null) {
+      return candidats
+          .where((p) => jjmmaaaaDepuisDateStr(p.dateStr) == jourAttendu)
+          .toList();
+    }
+
+    // Pas de date fournie → comportement historique, sauf ambiguïté prouvée.
+    if (_joursAmbiguite(candidats)) return <UserPrediction>[];
+    return candidats;
   }
 
   /// Retourne le premier paris non encore résolu pour une course.
   /// Utile pour les mises à jour de dividende : on cherche le pari en attente.
-  UserPrediction? getPendingPredictionForCourse(int numR, int numC) {
-    try {
-      return _predictions.firstWhere((p) =>
-          p.numReunion == numR && p.numCourse == numC && p.isCorrect == null);
-    } catch (_) {
-      return getPredictionForCourse(numR, numC); // fallback sur le premier
+  ///
+  /// [dateStr] (facultatif) : jour du pari (`AAAA-MM-JJ` ou `JJMMAAAA`).
+  UserPrediction? getPendingPredictionForCourse(int numR, int numC,
+      {String? dateStr}) {
+    final tous = getAllPredictionsForCourse(numR, numC, dateStr: dateStr);
+    if (tous.isEmpty) return null;
+    for (final p in tous) {
+      if (p.isCorrect == null) return p;
     }
+    return tous.first; // fallback sur le premier (comportement historique)
   }
 }

@@ -14,6 +14,7 @@ import '../../services/ia_badges_service.dart';       // ★ v9.85
 import '../../services/ia_user_prefs_service.dart';   // ★ v9.85
 import '../../services/reprise_restauration_service.dart';
 import '../../utils/format_euros.dart';
+import '../../utils/date_utils.dart' show identiteDepuisCourseKey, IdentiteCourse, jjmmaaaaDepuisDateStr, identitesCompatibles; // ★ BLOC 3 / LOT 2 — A05
 import '../../utils/type_pari_utils.dart'; // ★ A-0 — reconnaissance Gagnant+Placé
 import '../../screens/widget_setup_screen.dart';
 
@@ -1803,10 +1804,34 @@ class ProfileBackupSectionState extends State<ProfileBackupSection> {
         for (final tc in tracked) {
           if (tc.isGagne == null) continue;
           // Trouver le UserPrediction correspondant
-          final courseKey = 'R${tc.numReunion}C${tc.numCourse}';
+          //
+          // ★ BLOC 3 / LOT 2 — A05 (famille F1, site 1).
+          //   AVANT : `'R${tc.numReunion}C${tc.numCourse}'` comparé à
+          //           `'R${p.numReunion}C${p.numCourse}'` — AUCUNE date.
+          //   Conséquence mesurée : après restauration, la course R1C5 du
+          //   23 avril recevait le résultat de la course R1C5 d'aujourd'hui
+          //   (et réciproquement) : les deux portent la même clé.
+          //   APRÈS : comparaison sur l'IDENTITÉ (numéros + jour civil),
+          //   `identitesCompatibles` rendant `true` quand l'un des jours est
+          //   inconnu — aucune donnée légitime n'est écartée par ignorance.
+          //   AUCUNE clé persistée n'est réécrite : seule la comparaison change.
+          final identiteSuivi = identiteDepuisCourseKey(tc.key) ??
+              IdentiteCourse(
+                numReunion: tc.numReunion,
+                numCourse: tc.numCourse,
+                jour: jjmmaaaaDepuisDateStr(
+                    '${tc.heureDepart.day.toString().padLeft(2, '0')}'
+                    '${tc.heureDepart.month.toString().padLeft(2, '0')}'
+                    '${tc.heureDepart.year}'),
+              );
           final matching = widget.provider.predictions.where((p) {
-            final pk = 'R${p.numReunion}C${p.numCourse}';
-            return pk == courseKey && p.isCorrect == null;
+            final identitePari = IdentiteCourse(
+              numReunion: p.numReunion,
+              numCourse: p.numCourse,
+              jour: jjmmaaaaDepuisDateStr(p.dateStr),
+            );
+            return identitesCompatibles(identitePari, identiteSuivi) &&
+                p.isCorrect == null;
           }).toList();
           for (final pred in matching) {
             // ★ LOT A-0 (protection P2) : Gagnant+Placé = 2 composantes.

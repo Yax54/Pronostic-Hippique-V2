@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../main.dart' show NavigationNotifier;
 import '../models/zt_models.dart';
 import '../services/data_refresh_service.dart';
+import '../services/zone_turf_service.dart' show IssueChargement; // ★ BLOC 3 / LOT 2 — A21
 import '../services/ia_pronostic_engine.dart';
 import '../services/alert_service.dart';
 import '../widgets/bet_bottom_sheet.dart';
@@ -359,36 +360,98 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
     ),
   );
 
-  Widget _buildError() => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.signal_wifi_off, color: Color(0xFFFF6D00), size: 52),
-          const SizedBox(height: 16),
-          const Text('Connexion impossible', 
-              style: TextStyle(color: Colors.white, fontSize: 18,
-                  fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          Text('Utilisation des données de démonstration',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.6),
-                  fontSize: 16)),
-          const SizedBox(height: 20),
-          ElevatedButton.icon(
-            onPressed: () => _chargerDonnees(refresh: true),
-            icon: const Icon(Icons.refresh),
-            label: const Text('Réessayer'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF4CAF7D),
-              foregroundColor: Colors.white,
+  Widget _buildError() {
+    // ★ BLOC 3 / LOT 2 — A21 : UN ÉCHEC N'EST JAMAIS PRÉSENTÉ COMME UNE ABSENCE.
+    //
+    //   AVANT : cet écran affichait, sous « Connexion impossible », la phrase
+    //   « Utilisation des données de démonstration ». MESURÉ : il n'existe
+    //   AUCUN jeu de démonstration dans cette application — la phrase était
+    //   donc fausse, et surtout elle transformait une panne réseau en
+    //   « données affichées ». Le §2 du lot l'interdit explicitement.
+    //
+    //   APRÈS : le message affiché est celui que le service a produit pour
+    //   l'issue RÉELLEMENT rencontrée (`derniereIssue`), et le titre distingue
+    //   la panne (`reseauIndisponible`, `reponseInvalide`, `erreurServeur`) de
+    //   l'état « aucune tentative aboutie ».
+    final svc = context.read<DataRefreshService>();
+    final issue = svc.derniereIssue;
+    final message = _error ??
+        'Aucune donnée n\'a pu être obtenue.';
+    final titre = _titreErreur(issue);
+    final icone = _iconeErreur(issue);
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icone, color: const Color(0xFFFF6D00), size: 52),
+            const SizedBox(height: 16),
+            Text(titre,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 18,
+                    fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Text(message,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.6),
+                    fontSize: 16)),
+            const SizedBox(height: 20),
+            ElevatedButton.icon(
+              onPressed: () => _chargerDonnees(refresh: true),
+              icon: const Icon(Icons.refresh),
+              label: const Text('Réessayer'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF4CAF7D),
+                foregroundColor: Colors.white,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
+
+  /// Titre de l'état d'échec, dérivé de l'ISSUE réelle du chargement.
+  ///
+  /// Une panne réseau ou une erreur serveur ne disent jamais « aucune course ».
+  static String _titreErreur(IssueChargement? issue) {
+    switch (issue) {
+      case IssueChargement.reseauIndisponible:
+        return 'Réseau indisponible';
+      case IssueChargement.erreurServeur:
+        return 'Le PMU a signalé une erreur';
+      case IssueChargement.reponseInvalide:
+        return 'Réponse du PMU illisible';
+      case null:
+      case IssueChargement.inconnue:
+        return 'Aucun chargement n\'a encore abouti';
+      case IssueChargement.complet:
+      case IssueChargement.incomplet:
+      case IssueChargement.aucuneCourse:
+      case IssueChargement.mutualise:
+        // Issues de RÉUSSITE : ce chemin d'échec ne devrait pas les voir.
+        return 'Connexion impossible';
+    }
+  }
+
+  static IconData _iconeErreur(IssueChargement? issue) {
+    switch (issue) {
+      case IssueChargement.erreurServeur:
+        return Icons.cloud_off;
+      case IssueChargement.reponseInvalide:
+        return Icons.report_problem_outlined;
+      case IssueChargement.reseauIndisponible:
+      case null:
+      case IssueChargement.inconnue:
+      case IssueChargement.complet:
+      case IssueChargement.incomplet:
+      case IssueChargement.aucuneCourse:
+      case IssueChargement.mutualise:
+        return Icons.signal_wifi_off;
+    }
+  }
 
   Widget _buildEmpty() => Center(
     child: Column(

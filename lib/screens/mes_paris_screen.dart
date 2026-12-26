@@ -10,6 +10,7 @@ import '../services/data_refresh_service.dart';
 import 'course_detail_screen.dart';
 import '../providers/pmu_provider.dart';
 import '../utils/format_euros.dart';
+import '../utils/date_utils.dart' show identiteDepuisCourseKey, IdentiteCourse, jjmmaaaaDepuisDateStr, identitesCompatibles; // ★ BLOC 3 / LOT 2 — A05
 import '../models/pmu_models.dart';
 import '../models/zt_models.dart';
 import '../services/alert_service.dart';
@@ -1480,8 +1481,21 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
       // `getAllPredictionsForCourse` remplace le `firstWhere` qui ne résolvait
       // que le premier pari. Aucun appariement n'est fait entre les deux
       // modèles : chacun est résolu séparément.
+      //
+      // ★ BLOC 3 / LOT 2 — A29 (famille F1, site 3).
+      //   AVANT : appel SANS date (`getAllPredictionsForCourse(r, c)`).
+      //   Le verdict officiel de la course R1C5 d'aujourd'hui pouvait donc être
+      //   écrit sur le pari de la course R1C5 du 23 avril — même clé.
+      //   APRÈS : la date de la course suivie (`course.key`, déjà datée) est
+      //   transmise ; la garde d'identité du provider filtre STRICTEMENT.
+      //   `course.key` porte `R{nR}C{nC}_JJMMAAAA` : la date vient de
+      //   `heureDepart`, source déjà utilisée par `TrackedCourse.key`.
       final predictions = provider.getAllPredictionsForCourse(
-          course.numReunion, course.numCourse);
+          course.numReunion, course.numCourse,
+          dateStr: jjmmaaaaDepuisDateStr(
+              '${course.heureDepart.day.toString().padLeft(2, '0')}'
+              '${course.heureDepart.month.toString().padLeft(2, '0')}'
+              '${course.heureDepart.year}'));
       for (final pred in predictions) {
         if (pred.etatGain != null) continue; // verdict déjà écrit : ne pas rejouer
         // ★ B1-T12 / LOT 2-C — ÉCRITURE SÉCURISÉE ET CONFIRMÉE.
@@ -1860,10 +1874,31 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
         // Sans ça, le Profil affiche tous les paris comme perdus
         try {
           final pmuProvider = context.read<PmuProvider>();
-          final courseKeyStr = course.key;
+          //
+          // ★ BLOC 3 / LOT 2 — A05 (famille F1, site 2).
+          //   AVANT : `courseKeyStr.startsWith('R${p.numReunion}C${p.numCourse}')`
+          //           — DOUBLE défaut : pas de date, ET collision de préfixe
+          //           (`R1C1` préfixe de `R1C10`, `R1C1` préfixe de `R12C1`).
+          //   APRÈS : comparaison d'IDENTITÉ (numéros + jour civil) via les
+          //           helpers centralisés ; `identitesCompatibles` rend `true`
+          //           quand un jour est inconnu → aucune donnée légitime n'est
+          //           écartée. `course.key` est déjà datée (`R1C5_23042026`).
+          final identiteSuivi = identiteDepuisCourseKey(course.key) ??
+              IdentiteCourse(
+                numReunion: course.numReunion,
+                numCourse: course.numCourse,
+                jour: jjmmaaaaDepuisDateStr(
+                    '${course.heureDepart.day.toString().padLeft(2, '0')}'
+                    '${course.heureDepart.month.toString().padLeft(2, '0')}'
+                    '${course.heureDepart.year}'),
+              );
           final matchingPred = pmuProvider.predictions.where((p) {
-            final pk = 'R${p.numReunion}C${p.numCourse}';
-            return courseKeyStr.startsWith(pk);
+            final identitePari = IdentiteCourse(
+              numReunion: p.numReunion,
+              numCourse: p.numCourse,
+              jour: jjmmaaaaDepuisDateStr(p.dateStr),
+            );
+            return identitesCompatibles(identitePari, identiteSuivi);
           }).toList();
           for (final pred in matchingPred) {
             // ★ LOT A-0 : Gagnant+Placé = 2 composantes financières.

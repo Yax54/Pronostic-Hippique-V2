@@ -21,6 +21,7 @@ import '../models/zt_models.dart';
 import '../providers/pmu_provider.dart';
 import 'resultat_ecriture_gain.dart'; // ★ B1-T12 lot 2-C — issue des écritures
 import '../utils/format_euros.dart';
+import '../utils/date_utils.dart' show jjmmaaaaDepuisDateStr; // ★ BLOC 3 / LOT 2 — A05/A29
 import '../utils/type_pari_utils.dart'; // ★ A-0 — reconnaissance Gagnant+Placé
 // ★ ÉTAPE 2 — référentiel central : reconnaissance EN LECTURE des types de
 //   paris historiques. Module pur, sans état et sans import : aucune boucle
@@ -3923,7 +3924,27 @@ class AlertService extends ChangeNotifier {
             favorIaLine = 'Votre cheval : ${tc.nomCheval}$scoreStr';
           } else {
             // Pas de pari : chercher le favori IA depuis la mémoire
-            final courseKey = 'R${tc.numReunion}C${tc.numCourse}';
+            //
+            // ★ BLOC 3 / LOT 2 — A05/A29 (famille F1, site 4).
+            //   AVANT : `'R${tc.numReunion}C${tc.numCourse}'` — clé SANS DATE.
+            //   Or `IaMemoryService` n'enregistre QUE des clés datées
+            //   (`ia_memory_service.dart:9380` : `R{nR}C{nC}_JJMMAAAA`, et
+            //   `alert_service.dart:5285` : même format). `getPronostic` fait
+            //   un `firstWhere(p.courseKey == courseKey)` STRICT : la clé non
+            //   datée ne correspondait donc JAMAIS — le favori IA n'était
+            //   jamais affiché dans cette alerte (défaut déterministe).
+            //   APRÈS : clé datée, construite avec le helper centralisé ;
+            //   si la date est inexploitable, la clé historique (non datée)
+            //   est conservée et le `getPronostic` rend `null` comme avant :
+            //   aucune donnée n'est inventée.
+            final jourTc = jjmmaaaaDepuisDateStr(
+                '${tc.heureDepart.day.toString().padLeft(2, '0')}'
+                '${tc.heureDepart.month.toString().padLeft(2, '0')}'
+                '${tc.heureDepart.year}');
+            final courseKey = tc.iaMemKey ??
+                (jourTc != null
+                    ? 'R${tc.numReunion}C${tc.numCourse}_$jourTc'
+                    : 'R${tc.numReunion}C${tc.numCourse}');
             final prono = IaMemoryService.instance.getPronostic(courseKey);
             if (prono != null &&
                 prono.favoriIaNom != null &&
@@ -3965,7 +3986,16 @@ class AlertService extends ChangeNotifier {
           if (tc.nomCheval != null) {
             selectionDepart = 'Votre sélection : ${tc.nomCheval}';
           } else {
-            final courseKeyD = 'R${tc.numReunion}C${tc.numCourse}';
+            // ★ BLOC 3 / LOT 2 — A05/A29 (famille F1, site 5) : même correction
+            //   que le site 4 — la clé mémoire doit porter la date.
+            final jourTcD = jjmmaaaaDepuisDateStr(
+                '${tc.heureDepart.day.toString().padLeft(2, '0')}'
+                '${tc.heureDepart.month.toString().padLeft(2, '0')}'
+                '${tc.heureDepart.year}');
+            final courseKeyD = tc.iaMemKey ??
+                (jourTcD != null
+                    ? 'R${tc.numReunion}C${tc.numCourse}_$jourTcD'
+                    : 'R${tc.numReunion}C${tc.numCourse}');
             final pronoD = IaMemoryService.instance.getPronostic(courseKeyD);
             if (pronoD != null &&
                 pronoD.favoriIaNom != null &&

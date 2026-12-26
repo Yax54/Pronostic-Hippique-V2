@@ -17,6 +17,7 @@ import 'screens/ia_performance_screen.dart';
 import 'screens/audit_screen.dart';
 import 'screens/simulation_screen.dart';
 import 'services/alert_service.dart';
+import 'utils/date_utils.dart' show identiteDepuisCourseKey, identitesCompatibles; // ★ BLOC 3 / LOT 2 — A35
 import 'services/backup_service.dart'; // ★ AUD3-A01 — câblage du cycle de vie T−10
 import 'services/ia_memory_service.dart';
 import 'services/elo_service.dart';
@@ -1328,9 +1329,26 @@ class _MainNavigationState extends State<MainNavigation>
         if (tab == 'mes_paris') {
           final navNotifier = context.read<NavigationNotifier>();
           // 1. Vérifier si le courseKey est dans les courses suivies
-          final isSuivi = AlertService.instance.trackedCourses.keys.any(
-            (k) => k.contains(courseKey) || courseKey.contains(k.split('_').first),
-          );
+          //
+          // ★ BLOC 3 / LOT 2 — A35 (famille F1, site 6).
+          //   AVANT : `k.contains(courseKey) || courseKey.contains(k.split('_').first)`
+          //           — sous-chaîne SANS date et à DOUBLE SENS :
+          //           `'R1C5'.contains('R1C5')` vrai pour toutes les journées, et
+          //           `courseKey.contains('R1C5')` vrai pour `R1C50` (collision de
+          //           préfixe). Un tap sur une notification d'hier ouvrait donc
+          //           l'onglet Suivi d'aujourd'hui.
+          //   APRÈS : comparaison d'IDENTITÉ (numéros + jour civil) via les
+          //           helpers centralisés ; `identitesCompatibles` rend `true`
+          //           quand un jour est inconnu, ce qui préserve le comportement
+          //           historique pour une clé legacy dépourvue de date.
+          final identiteNotif = identiteDepuisCourseKey(courseKey);
+          final isSuivi = identiteNotif == null
+              ? AlertService.instance.trackedCourses.keys
+                  .any((k) => k.contains(courseKey))
+              : AlertService.instance.trackedCourses.keys.any((k) {
+                  final ik = identiteDepuisCourseKey(k);
+                  return ik != null && identitesCompatibles(ik, identiteNotif);
+                });
           if (isSuivi) {
             // ★ v10.1 : Paris trouvé dans "Suivi" → ouvrir onglet Suivi (index 1)
             navNotifier.requestMesParisSuivi(); // navigue vers index 6 + demande onglet 1

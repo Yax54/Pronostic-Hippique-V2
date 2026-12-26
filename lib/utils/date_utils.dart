@@ -199,3 +199,131 @@ String? dateDepuisCourseKey(String courseKey) {
 
   return null;
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★ BLOC 3 / LOT 2 — A45 : CONVERSION DE DATE CENTRALISÉE
+//
+//  Trois formats de date coexistent dans l'application : `JJMMAAAA` (clés de
+//  course et `PmuReunion.dateStr`), `AAAA-MM-JJ` (ISO, `UserPrediction.dateStr`
+//  écrit par `bet_bottom_sheet`) et `DateTime`. Chaque écran refaisait sa
+//  propre conversion — ou l'oubliait, d'où les corrélations sans date (A05/A29).
+//
+//  Les fonctions ci-dessous sont les SEULES conversions autorisées. Elles sont
+//  PURES (aucun import, aucune dépendance), donc sans cycle possible.
+//
+//  RÈGLE ABSOLUE : aucune date n'est jamais inventée. Une entrée vide,
+//  malformée ou calendairement impossible rend `null`.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Convertit une date écrite en `AAAA-MM-JJ` OU en `JJMMAAAA` vers `JJMMAAAA`.
+///
+/// Rend `null` si la chaîne ne porte pas une date calendaire VALIDE.
+/// `[MESURÉ]` les deux formats sont réellement présents dans les données :
+/// `UserPrediction.dateStr` est écrit en ISO par `bet_bottom_sheet`,
+/// `TrackedCourse.key` en `JJMMAAAA`, et d'anciens enregistrements portent
+/// encore `JJMMAAAA` dans `dateStr`.
+String? jjmmaaaaDepuisDateStr(String? dateStr) {
+  final d = (dateStr ?? '').trim();
+  if (d.isEmpty) return null;
+
+  // ISO — aaaa-mm-jj
+  final iso = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(d);
+  if (iso != null) {
+    final jjmmaaaa = '${iso.group(3)}${iso.group(2)}${iso.group(1)}';
+    return estDateCourseCalendaireValide(jjmmaaaa) ? jjmmaaaa : null;
+  }
+
+  // JJMMAAAA
+  if (RegExp(r'^\d{8}$').hasMatch(d)) {
+    return estDateCourseCalendaireValide(d) ? d : null;
+  }
+
+  return null;
+}
+
+/// Construit la clé de course DATÉE d'un pari : `R{numR}C{numC}_JJMMAAAA`.
+///
+/// La comparaison d'identité est volontairement STRICTE : même jour civil
+/// uniquement, aucune tolérance d'un jour.
+///
+/// Rend `null` si la date du pari est inconnue ou invalide — jamais de clé
+/// « au hasard ». Les clés PERSISTÉES ne sont pas modifiées : cette fonction
+/// sert uniquement aux COMPARAISONS en mémoire.
+String? cleCourseDatee(int numReunion, int numCourse, String? dateStr) {
+  final jjmmaaaa = jjmmaaaaDepuisDateStr(dateStr);
+  if (jjmmaaaa == null) return null;
+  return 'R${numReunion}C${numCourse}_$jjmmaaaa';
+}
+
+/// Identité d'une course : (numéro de réunion, numéro de course, jour civil).
+///
+/// Sert à ne jamais confondre deux courses différentes portant les mêmes
+/// numéros — le défaut F1 du BLOC 3 (clé `R{n}C{n}` sans date, qui rapprochait
+/// la course d'aujourd'hui et celle du 23 avril).
+class IdentiteCourse {
+  final int numReunion;
+  final int numCourse;
+
+  /// `JJMMAAAA` validé calendairement, ou `null` si la date est inconnue.
+  final String? jour;
+
+  const IdentiteCourse({
+    required this.numReunion,
+    required this.numCourse,
+    required this.jour,
+  });
+
+  /// Égalité d'identité DÉMONTRÉE.
+  ///
+  /// Rend `true` seulement si les numéros correspondent ET si les DEUX jours
+  /// sont connus et égaux. Quand un jour est inconnu, on ne peut rien prouver :
+  /// la méthode rend `false`. Pour un rapprochement tolérant à l'ignorance,
+  /// utiliser [identitesCompatibles].
+  bool memeQue(IdentiteCourse autre) =>
+      numReunion == autre.numReunion &&
+      numCourse == autre.numCourse &&
+      jour != null &&
+      autre.jour != null &&
+      jour == autre.jour;
+
+  @override
+  String toString() => 'R${numReunion}C${numCourse}_${jour ?? '?'}';
+}
+
+/// Deux identités désignent-elles la MÊME course ?
+///
+/// RÈGLE — c'est exactement le défaut F1 du BLOC 3 : deux courses portant les
+/// mêmes numéros `R1C5` mais de JOURS différents étaient rapprochées.
+///   • les numéros doivent correspondre ;
+///   • si les DEUX jours sont connus, ils doivent être ÉGAUX ;
+///   • si l'un des deux jours est inconnu, on ne peut rien PROUVER : la
+///     réponse est `true`, afin de préserver le comportement historique et de
+///     ne jamais écarter une donnée légitime par ignorance.
+bool identitesCompatibles(IdentiteCourse a, IdentiteCourse b) {
+  if (a.numReunion != b.numReunion || a.numCourse != b.numCourse) return false;
+  if (a.jour == null || b.jour == null) return true;
+  return a.jour == b.jour;
+}
+
+/// Extrait l'identité (numéros + jour civil) d'une clé de course.
+///
+/// Accepte `R1C5_23042026`, `R1C5_23042026_1745000000`, `R1C1_2026-01-05`.
+/// Rend `null` si la clé ne porte pas de numéros RR/CC exploitables — auquel
+/// cas l'appelant doit CONSERVER son comportement historique plutôt que
+/// d'écarter une donnée légitime.
+IdentiteCourse? identiteDepuisCourseKey(String courseKey) {
+  final m = RegExp(r'^R(\d+)C(\d+)(?:_(.*))?$').firstMatch(courseKey.trim());
+  if (m == null) return null;
+  final r = int.tryParse(m.group(1)!);
+  final c = int.tryParse(m.group(2)!);
+  if (r == null || c == null) return null;
+  // `dateDepuisCourseKey` gère déjà les suffixes et les deux formats ; il rend
+  // `AAAA-MM-JJ`, reconverti ici en `JJMMAAAA` pour la comparaison.
+  final iso = dateDepuisCourseKey(courseKey);
+  return IdentiteCourse(
+    numReunion: r,
+    numCourse: c,
+    jour: iso == null ? null : jjmmaaaaDepuisDateStr(iso),
+  );
+}
+
