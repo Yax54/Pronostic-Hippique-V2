@@ -258,6 +258,16 @@ class DataRefreshService extends ChangeNotifier {
   /// fin de ce cycle. Voir `_doRefresh`. Aucune file plus profonde : une
   /// demande concurrente multiple ne crée jamais plus d'UNE relance.
   bool _demandeEnAttente = false;
+
+  /// ★ BLOC 3 / LOT 2 — H-04 (D7) : le chargement réseau du cycle en vol
+  /// est-il TERMINÉ ? Distingue deux natures de demande concurrente :
+  ///   • arrivée AVANT la fin du chargement → elle est COALESCÉE par le cycle
+  ///     en vol (le verrou M5-a l'exige : deux `refresh()` simultanés = UN
+  ///     cycle) ;
+  ///   • arrivée APRÈS la fin du chargement → le cycle en vol a déjà lu la
+  ///     source, sa donnée peut être antérieure à la demande : elle est
+  ///     mémorisée et rejouée UNE fois (H-04).
+  bool _chargementTermine = false;
   String? _lastError;
   DateTime? _lastRefresh;
   Timer? _autoTimer;
@@ -867,17 +877,29 @@ class DataRefreshService extends ChangeNotifier {
     //   demande (donc peut-être avant la donnée qu'il voulait voir apparaître).
     //
     //   CORRECTION : la demande est MÉMORISÉE (`_demandeEnAttente`) et rejouée
-    //   UNE seule fois à la fin du cycle en cours. Aucun cycle supplémentaire
-    //   quand rien n'est demandé ; aucun dépassement de fréquence (une
-    //   demande concurrente = une seule relance, jamais une boucle) ; et
-    //   l'ordre demandé est toujours honoré APRÈS l'instant de la demande.
+    //   UNE seule fois à la fin du cycle en cours — MAIS SEULEMENT si elle est
+    //   arrivée APRÈS la fin du chargement réseau (`_chargementTermine`).
+    //   Une demande antérieure est déjà honorée par le cycle en vol : la
+    //   rejouer doublerait l'appel réseau, ce que le verrou M5-a interdit
+    //   (deux `refresh()` simultanés = UN seul cycle) et ce que M7-a mesure
+    //   (deux cycles séquentiels = DEUX interrogations de la source).
     //
     //   ⚠️ LA FILE EST PORTÉE PAR LE `finally` : elle survit à une exception en
     //      échec de cycle. C'est une REVANCHE (relance), pas une nouvelle
     //      boucle de réessai : `_demandeEnAttente` est remis à `false` AVANT
     //      le déclenchement, donc celui-ci ne peut pas se rappeler lui-même.
     if (_loading) {
-      _demandeEnAttente = true;
+      // ★ H-04 (D7) — DEUX NATURES DE DEMANDE CONCURRENTE, DISTINGUÉES.
+      //   • ARRIVÉE AVANT LA FIN DU CHARGEMENT (`_chargementTermine == false`) :
+      //     le cycle en vol va encore LIRE la source, donc après la demande.
+      //     La demande est alors déjà satisfaite par ce cycle : la rejouer
+      //     créerait un second appel réseau inutile, ce que le verrou M5-a
+      //     interdit (deux `refresh()` simultanés = UN cycle).
+      //   • ARRIVÉE APRÈS LA FIN DU CHARGEMENT : la donnée lue peut être
+      //     ANTÉRIEURE à la demande. Elle est mémorisée et rejouée une fois.
+      if (_chargementTermine) {
+        _demandeEnAttente = true;
+      }
       if (kDebugMode) {
         debugPrint('[DataRefresh] ⏳ demande de rafraîchissement mise en '
             'attente : un cycle est déjà en vol');
@@ -899,6 +921,7 @@ class DataRefreshService extends ChangeNotifier {
     }
 
     _loading   = true;
+    _chargementTermine = false;
     _lastError = null;
     notifyListeners();
 
@@ -907,6 +930,13 @@ class DataRefreshService extends ChangeNotifier {
       final todayStr = _todayDateStr();
       final reunions = await ZoneTurfService.chargerProgramme(
           forceRefresh: force);
+
+      // ★ H-04 (D7) — LE CHARGEMENT EST TERMINÉ. Toute demande qui arrive
+      //   À PARTIR DE MAINTENANT ne peut plus être satisfaite par ce cycle
+      //   (sa donnée a déjà été lue) : elle sera mémorisée puis rejouée une
+      //   fois. Inversement, une demande antérieure à cette ligne est déjà
+      //   satisfaite par le présent cycle et n'est jamais rejouée.
+      _chargementTermine = true;
 
       // ═══════════════════ ISSUE DE LA TENTATIVE ════════════════════════
       //  ★ §2 — LA NATURE DE L'ISSUE EST LUE ICI, PAS SEULEMENT LA LONGUEUR.
@@ -1230,6 +1260,7 @@ class DataRefreshService extends ChangeNotifier {
       debugPrint('[DataRefresh] ❌ Erreur: $e');
     } finally {
       _loading = false;
+      _chargementTermine = false;
       // Même règle pour la notification : on ne réveille pas l'UI sur un état
       // périmé. En cas d'obsolescence, R-DR-01-b a déjà vidé la RAM et le
       // `notifyListeners()` de fin de `reinitialiserComplet()` a prévenu l'UI.
