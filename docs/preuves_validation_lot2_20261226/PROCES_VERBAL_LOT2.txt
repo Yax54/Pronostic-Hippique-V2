@@ -1,0 +1,14 @@
+PREUVES VALIDATION — BLOC 3 / LOT 2 — 26/12/2026
+COMMIT_SOURCE=1eff19c (parent 41e79b2, 2901b37)
+ENV: Flutter 3.35.4 / Dart 3.9.2 (gele)
+
+== TESTS CIBLES LOT 2 (41 tests) ==
+bloc3_lot2_a45_datation_identite_test.dart : 18/18 PASS
+bloc3_lot2_a29_provider_identite_test.dart : 11/11 PASS
+bloc3_lot2_a37_h04_bt4bis_a47_test.dart : 12/12 PASS
+
+== PROTECTION BLOC 2 9.5 (b4_4_enregistreur_suivi_test.dart) : 83/83 PASS apres renommage identitePari->identiteCandidat ==
+
+== flutter analyze lib/ + 3 fichiers de test : No issues found ==
+
+== SUITE GLOBALE ==
