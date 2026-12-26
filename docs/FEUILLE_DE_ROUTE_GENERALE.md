@@ -5617,3 +5617,133 @@ relevé R16 n'est conservé. Composition mesurée : 90 `info`, 10 `warning`,
 0 dans `lib/`.
 
 **Fin §33.**
+
+---
+
+## §34 — BLOC 3 / LOT 1 — ÉTAT RÉEL ET EXHAUSTIF DES OBLIGATIONS (révision R17, 26 décembre 2026)
+
+`[DÉCLARÉ]` **Le BLOC 3 est officiellement ouvert.** Ce paragraphe est un **AJOUT SEUL** :
+aucun contenu historique des §0 à §33 n'est supprimé ni raccourci.
+
+**Référence Git de départ :** `3d4f685d973cee7dea2df7e382048d5fafa379c7`
+(TREE `f80517e42d4583efc56d723d748dd40d94004f78`), branche `main`, 8 975 tests réussis,
+3 skips historiques, 0 échec, 0 erreur, 0 warning.
+
+**Livrable unique du LOT 1 :**
+`docs/BLOC3_LOT1_ETAT_REEL_OBLIGATIONS_20261226.md` — inventaire exhaustif, qualification
+réelle justifiée, preuves, travaux restants, répartition dans les 10 LOTS, dépendances,
+validations physiques, décisions utilisateur, compteurs exacts.
+
+### §34.1 — Règle de non-subdivision
+
+`[DÉCIDÉ]` Le BLOC 3 comporte **10 LOTS**, énoncés par le mandat. **Il est strictement interdit de
+les subdiviser en sous-lots, phases intermédiaires, tranches ou nouveaux chantiers autonomes.**
+Chaque LOT s'exécute intégralement, du début à sa clôture. **Aucun LOT supplémentaire n'est créé.**
+
+| LOT | Intitulé | Obligations |
+|---|---|---|
+| 1 | État réel et exhaustif des obligations du BLOC 3 | 1 |
+| 2 | Identités, dates et acquisition des données | 17 |
+| 3 | Profil, écrans et navigation | 20 |
+| 4 | Notifications et Android natif | 10 |
+| 5 | Sauvegardes, persistance et stabilité | 16 |
+| 6 | Performances, sécurité et nettoyage technique | 4 |
+| 7 | Affichage adaptatif global | 1 |
+| 8 | Zoom tactile global | 1 |
+| 9 | Widget Android et compatibilité universelle | 16 |
+| 10 | Validation globale et clôture du BLOC 3 | 4 |
+| | **TOTAL** | **90** |
+
+### §34.2 — Compteurs exacts (mesurés au 26/12/2026)
+
+| Statut | Nombre |
+|---|---|
+| **TERMINÉ ET VALIDÉ** | **7** |
+| **VALIDATION PHYSIQUE RESTANTE** | **7** |
+| **PARTIELLEMENT RÉALISÉ** | **15** |
+| **À RÉALISER** | **57** |
+| **EN ATTENTE D'UNE DÉCISION UTILISATEUR** | **3** |
+| **NON APPLICABLE** (justification : BT-9, blocage **externe** + contournement **interdit par D9**) | **1** |
+| **TOTAL** | **90** |
+
+Par provenance : 49 anomalies BL3 distinctes (A20 fusionné dans A19) · 11 points hors blocs ·
+9 blocs techniques du §8 · 15 obligations du chantier 64 · chantier 57 (2) · §24.11 (1) ·
+chantier 58 (1) · clôture (1) · LOT 1 (1) = **90**.
+
+### §34.3 — Rectifications d'état apportées par la vérification du code courant
+
+`[MESURÉ]` Conformément à **R0.10**, aucun statut n'a été repris du seul registre d'audit :
+
+1. **BL3-A42** : le registre `RAPPORT_BLOC3.md` le donne « À RÉALISER » — **faux**.
+   Le code courant contient la correction (`backup_service.dart` l.1330-1356 : `if (ecrite)
+   nbRestaurees++ else refus?.add(key)`, + seconde boucle l.1358-1412) et un test dédié
+   (`test/mandat2312_tg68_refus_restauration_json_test.dart`). ⇒ **TERMINÉ ET VALIDÉ**.
+2. **BL3-A30** : « `PmuProvider` charge un 2ᵉ programme » — **0** occurrence de
+   `chargerProgramme` / `ZoneTurfService.` dans `lib/providers/pmu_provider.dart`.
+   ⇒ statut **À RÉALISER après re-mesure par exécution** avant toute action (LOT 2).
+3. **BL3-A49** : les 3 `.bak` existent toujours (`build.gradle.kts.bak`,
+   `AndroidManifest.xml.bak`, `RacePredictorWidget.kt.bak`) ⇒ confirmé **À RÉALISER** (LOT 6).
+4. **BL3-A11, A26, A32, A34** : « TERMINÉ TECHNIQUEMENT » ⇒ traduit dans la nomenclature du
+   BLOC 3 en **VALIDATION PHYSIQUE RESTANTE** (aucun appareil disponible, limite L-05).
+5. **BL3-A22, A27, A42, H-03, H-07, H-11** : **TERMINÉ ET VALIDÉ** — ne **pas** rouvrir.
+6. **A07→A18** : A11 seul est traité ; **11** paramètres Profil restent sans effet (LOT 3).
+
+### §34.4 — Chantier 57 et chantier 64 : état mesuré
+
+`[MESURÉ]` **Chantier 57 NON commencé** : `OrientationBuilder` **0** occurrence dans `lib/`,
+`InteractiveViewer` **0** occurrence, `SystemChrome`/`setPreferredOrientations` **0** occurrence,
+`Matrix4` seulement `photo_crop_screen.dart:120`, `Transform.scale` isolé
+`home_screen.dart:3236`. Sept occurrences de `LayoutBuilder`/`textScaler` existent déjà
+(`ia_calendrier_tab.dart:731,1149`, `ia_speech_widget.dart:64`, `main.dart:1603`).
+`AndroidManifest.xml:43` déclare déjà `configChanges` orientation / `screenSize` /
+`smallestScreenSize` / `fontScale` / `screenLayout` / `density` / `uiMode`.
+⇒ **LOT 7 (affichage adaptatif)** et **LOT 8 (zoom tactile)** demeurent **À RÉALISER**.
+
+`[MESURÉ]` **Chantier 64** : infrastructure présente (provider `.RacePredictorWidget` exporté,
+`race_predictor_widget_info.xml` minWidth 180dp / minHeight 110dp / minResize 140-90dp / 2×2 /
+`updatePeriodMillis` 1800000 / resizeMode horizontal|vertical, `race_predictor_widget.xml`,
+`strings.xml:4`, `RacePredictorWidget.kt` 162 l., canal `com.racepredictor.predict/widget`).
+**Mais** : `widget_service.dart` n'utilise **pas** `projection_pronostics_pmu.dart`, ne porte
+**ni** les auras jaunes/rouges **ni** le verrouillage T−10, contient le stub
+`updateFromOpportunities` (l.255-265 = BL3-A28), et `DateTime.fromMillisecondsSinceEpoch(ms)`
+l.397 **sans `.toLocal()`** (= BL3-A46). Les **15 obligations** du §30.3 sont réparties
+**C64-01 → C64-15** au **LOT 9** (11 À RÉALISER, 3 PARTIELLEMENT RÉALISÉ, 1 VALIDATION PHYSIQUE).
+
+### §34.5 — Dépendances signalées (périmètre inchangé)
+
+```
+LOT 2 (A05/A29) ─► A35, A45 · LOT 2 (A30 re-mesuré) ─► A05/A29
+LOT 4 (BT-0 décision 28 canaux) ─► A33, BLOC 4, LOT 9 (C64-11 T−10)
+LOT 5 : BT-5 ─► BT-6 (SQLite V5) ─► H-06 ; BT-5 ─► BT-7 ; A40/A41 ─► A43
+LOT 7 ─► LOT 9 (C64-13/14 dimensions) ; LOT 8 ─► LOT 9 (zoom)
+LOT 2..9 ─► LOT 10 (C58 audit TOTAL ─► L10-01 clôture)
+```
+
+### §34.6 — Validations physiques et décisions
+
+`[NON MESURABLE]` **7 obligations exigent un appareil Android réel** : A11 (Mode Sommeil),
+A26 (recommandation affichée = enregistrée), A32 (préfixe `flutter.`), A34 (file native),
+C64-15 (widget), BT-2 (D18), BT-8 (BLOC 8 : manifeste fusionné, Worker, WorkManager, canal,
+SQLite WAL / `busy_timeout`). Aucun appareil n'est disponible dans le sandbox (limite L-05).
+
+**3 décisions utilisateur bloquantes** : **D-A** 28 canaux Android (BLOC 0, bloque A33 et le
+BLOC 4) · **D-B** `take(200)` garder les plus récents ? (`alert_service.dart:1126`) ·
+**D-C** exécuter la purge 90 jours (`ia_memory_service.dart:183`).
+**Décisions de cadrage** : D-D (L-08 premier témoin conservé) · D-E (L-04 artefact
+`problems-report.html` versionné) · D-F (chantier 55 / M7-a) · D-G (P5 surface ≠ état).
+
+### §34.7 — Protections et clôture du LOT 1
+
+| Contrôle | Valeur |
+|---|---|
+| `git diff 3d4f685 -- lib/ test/ android/ pubspec.yaml pubspec.lock` | **vide** |
+| Fichiers supprimés | **0** |
+| APK compilée | **non** |
+| Push GitHub | **aucun** |
+| Acquis BLOCS 1 et 2, formules IA, poids, seuils, TOP3, ELO | **intacts** |
+
+`[DÉCLARÉ]` **LOT 1 clos.** Aucune correction de production. Aucun sous-lot.
+**Le LOT 2 peut commencer directement** — 17 obligations, priorités absolues **A05/A29** (P0) et
+**A21** (P0). **Ne pas commencer le LOT 2 avant validation utilisateur.**
+
+**Fin §34.**
