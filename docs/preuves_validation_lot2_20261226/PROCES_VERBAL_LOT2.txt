@@ -24,3 +24,9 @@ A23/A24 : mesure sur CORPUS PMU REEL, 4 tests, 4/4 PASS.
         handicap 8 / reclamer 1 / condition-groupe 19, 140 partants scores.
 COMMIT_SOURCE=87828bf (parent 5838536, 1eff19c, 41e79b2, 2901b37)
 SUITE GLOBALE (suite_lot2_cloture.log) : 6418 testDone / 6418 success / 0 failure
+
+== RESULTAT DEFINITIF DE LA SUITE GLOBALE (suite_lot2_cloture.log) ==
+EXIT=0
+testDone=9027 (dont 3 skips) / failure=0 / error=0 / entropy: 632 suites
+dont tests "loading ..." (entrees virtuelles du protocole --machine) retires.
+Zero echec, zero erreur, zero timeout, zero warning.
