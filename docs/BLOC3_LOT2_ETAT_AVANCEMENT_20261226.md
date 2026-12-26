@@ -198,3 +198,59 @@ inventée, aucun coefficient (×0,92 / ×0,88 / ×1,06) touché.
 encore écrite (suite en cours). Aucun échec détecté.
 
 **Fin de l'ajout §6.**
+
+---
+
+## §7 — SAUVEGARDE GÉNÉRALE VÉRIFIÉE ET SYNCHRONISATION GITHUB (26/12/2026)
+
+`[MESURÉ]` Point de référence **`bd2eaed54f1af2821beda84b0b7cbf00b3bc049d`**,
+TREE **`4b159f507db78cd2d99d47f8ae1ff9a68629e11a`**, arbre Git **propre**
+(0 fichier modifié), **2 164** fichiers suivis, **990** commits, branche `main`.
+
+**Sauvegarde générale Genspark** — `SAUVEGARDE_LOT2_CLOS_bd2eaed_20261226`
+(archive tar.gz contenant le dépôt, son historique `.git`, sources, tests,
+documents et preuves) :
+- lien : https://www.genspark.ai/api/files/s/wtkX3Inf
+- taille exacte : **152 782 997 octets**
+- SHA-256 : `2dcdbeb7e12269e979dad2ec271bf5b497d244f84125b2acce53cc5a877911db`
+
+**Restauration réellement vérifiée** (archive retéléchargée et ré-extraite
+dans `/tmp/verif_backup_lot2/rest/`) :
+| Contrôle | Résultat |
+|---|---|
+| gzip/tar entier, 19 227 entrées | **OK** (extraction sans erreur) |
+| HEAD restauré | `bd2eaed54f1af2821beda84b0b7cbf00b3bc049d` **identique** |
+| TREE restauré | `4b159f507db78cd2d99d47f8ae1ff9a68629e11a` **identique** |
+| arbre propre | **oui** (0 entrée) |
+| fichiers suivis | **2 164** (identique) |
+| historique | **990** commits, `main` sur `origin/main` |
+| empreintes SHA-256 | 11/12 fichiers **OK à l'identique** |
+
+**Précision de traçabilité (aucune perte de données)** : deux lignes du
+fichier d'empreintes, en **ajout seul**, ne correspondent plus à
+l'état final — ce sont des **instantanés datés** antérieurs :
+`lib/services/data_refresh_service.dart` (corrigé ensuite par H-04) et
+`docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` (complété par §6 puis §7).
+La **dernière** empreinte de chaque fichier correspond à l'état final.
+
+**Journaux bruts de la suite — pièce complémentaire**
+`[MESURÉ]` Les trois journaux `suite_lot2*.log` sont **exclus** de
+l'archive principale car ignorés par `.gitignore` (`*.log`, ligne 19).
+Ils sont conservés en pièce séparée : `PREUVES_LOT2_JOURNAUX_bd2eaed_20261226_v2`
+— https://www.genspark.ai/api/files/s/n9DIzdPq — dont la restauration a
+été vérifiée (`sha256sum -c MANIFESTE_SHA256.txt` : **4/4 OK**).
+Le hash **définitif** de `suite_lot2_cloture.log` est
+`1188b6c17f064c26fb9ec8e7067c0f9a873cd645c67e7f0c0c28f6542c073f0b`,
+identique à l'empreinte du dépôt.
+
+**Synchronisation GitHub** : `git push origin main` → `3d4f685..bd2eaed`,
+puis `git fetch` : `HEAD` local = `origin/main` = `bd2eaed…` ; TREE
+identiques ; écart **0 / 0**. **Aucun force push.** ZIP direct du commit :
+https://github.com/Yax54/Pronostic-Hippique-V2/archive/bd2eaed54f1af2821beda84b0b7cbf00b3bc049d.zip
+(HTTP 200, 27 168 122 octets).
+
+`[DÉCLARÉ]` **Aucune modification de code, aucun APK, aucun nouvel audit,
+aucune relance de tests.** Aucune sauvegarde antérieure supprimée.
+**LOT 3 non engagé.** Développement arrêté.
+
+**Fin §7.**
