@@ -1825,12 +1825,12 @@ class ProfileBackupSectionState extends State<ProfileBackupSection> {
                     '${tc.heureDepart.year}'),
               );
           final matching = widget.provider.predictions.where((p) {
-            final identitePari = IdentiteCourse(
+            final identiteCandidat = IdentiteCourse(
               numReunion: p.numReunion,
               numCourse: p.numCourse,
               jour: jjmmaaaaDepuisDateStr(p.dateStr),
             );
-            return identitesCompatibles(identitePari, identiteSuivi) &&
+            return identitesCompatibles(identiteCandidat, identiteSuivi) &&
                 p.isCorrect == null;
           }).toList();
           for (final pred in matching) {

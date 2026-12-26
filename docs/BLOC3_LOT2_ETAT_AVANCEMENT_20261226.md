@@ -84,3 +84,47 @@ descent, TOP3 learning et mécanismes ELO sont **intacts** (`git status` vide).
 `paris_detail_screen.dart` n'a pas été touché. Aucun APK compilé, aucun push, aucune suppression.
 
 **Fin du relevé LOT 2 (non clôturé).**
+
+---
+
+## §5 — AJOUT AU 26/12/2026 (2e passe du LOT 2) — état après corrections
+
+**Référence de départ :** `6ad62731b8d38155456c28f5c99677b18eaeb579`
+**Référence intermédiaire :** `2901b3705379195b2d5dd059531c29de74a24ef8`
+**Référence de cette passe :** `41e79b2` (branche `main`, aucun push)
+
+### Corrections appliquées dans cette passe (ajout seul, aucune suppression)
+
+| Obligation | Fichier(s) | Correction |
+|---|---|---|
+| **A21** (rescriture UI) | `races_screen.dart` | `_messageIssueSansCourse()` : une liste vide n'est plus « aucune course » quand l'issue publiée est un échec (`reseauIndisponible`, `erreurServeur`, `reponseInvalide`). La garde de synchronisation `svc.lastError == null` (l.163) est levée : l'erreur du service devient l'état de l'écran. |
+| **A21** | `home_screen.dart` | `_buildVide()` n'est plus affiché quand `error != null` (une panne n'est plus présentée sous « Aucune course disponible »). `_buildError()` n'affiche plus un encadré muet quand `lastError` est nul. |
+| **A37** | `pmu_provider.dart` | `viderCacheEquidia()` + `dispose()` + libération au changement de journée. Les clés `R{r}C{c}` non datées ne sont **pas** réécrites : la libération en est la parade. |
+| **H-04** (D7) | `data_refresh_service.dart` | `if (_loading) return;` → `_demandeEnAttente = true; return;` ; la demande est rejouée **une seule fois** dans le `finally`, après libération de `_loading`, et jamais pendant un reset. |
+| **A39** | `ia_memory_service.dart`, `main.dart` | Sentinelles de diagnostic `DateTime(2026, 5, 21)` retirées (sans `dateVerif`, le rapport couvre toutes les journées) ; le diagnostic au démarrage est conditionné à `kDebugMode`. **Les trois dates de départ des migrations (`quasi_gros_paris_service.dart:468/521/573`) sont PRÉSERVÉES à l'identique.** |
+| **A46** | *(aucun fichier)* | **Non-défaut démontré** : `DateTime.fromMillisecondsSinceEpoch(ms)` sans `isUtc` rend déjà une date LOCALE (`isUtc == false`, `== .toLocal()`). Aucune conversion ajoutée, conformément à la consigne de ne pas ajouter une conversion redondante. |
+| **A47** | `zt_models.dart`, `ia_performance_screen.dart` | `dateDuProgrammeConnue` nomme la sentinelle an 2000 ; le constructeur de clé l'écarte au lieu de forger `R1C5_01012000`. **Aucune règle de purge modifiée** (`_maxPronosticsAge = 90`, `_maxPronostics = 600` intacts). |
+| **BT-4bis** | `pmu_models.dart` | `PmuReunion.statut` lu tel quel (`null` si absent), `statutReunion`, `estAnnulee`, `estTerminee`. |
+| **A30** | *(aucun fichier)* | **Re-mesuré** : les deux sources portent des modèles différents (`ZtReunion` / `PmuReunion`) et ne produisent pas de requête dupliquée (garde `_loadingState`). Le 2ᵉ `fetchProgramme` reste un **repli** à consommateur unique (`mes_paris_screen.dart:315`). |
+| **H-02** | *(aucun fichier)* | Confirmé : aucun lecteur natif de `cote_mouvements_live_v1` (TG86-d). |
+
+### Témoins de test ajoutés (3 fichiers, 41 tests, tous PASS)
+
+| Fichier | Tests | Objet |
+|---|---|---|
+| `test/bloc3_lot2_a45_datation_identite_test.dart` | 18 | formats acceptés, dates invalides, années bissextiles, `R1C1`/`R1C10`, jours différents, jour inconnu |
+| `test/bloc3_lot2_a29_provider_identite_test.dart` | 11 | filtrage strict par jour, ambiguïté prouvée sans date, comportement historique préservé |
+| `test/bloc3_lot2_a37_h04_bt4bis_a47_test.dart` | 12 | statuts de réunion, sentinelle an 2000, clés Equidia |
+
+### Validation
+
+- `flutter analyze lib/` → **No issues found**.
+- Tests ciblés : **41/41 PASS**.
+- Suite globale (`flutter test --machine --concurrency=2`) : **EN COURS au moment de la clôture de cette passe** — 977 tests `success`, **0 échec** au relevé intermédiaire. Le résultat final reste à consigner.
+
+### Obligations du LOT 2 restant non soldées
+
+- **A23 / A24** : validation sur corpus PMU réel — non exécutée (exige le corpus, pas de modification IA).
+- **Suite globale** : résultat final non consigné ; archivage des preuves SHA-256 non réalisé.
+
+**Fin de l'ajout §5.**

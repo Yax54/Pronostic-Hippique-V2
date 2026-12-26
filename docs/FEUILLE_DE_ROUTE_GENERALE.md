@@ -5747,3 +5747,36 @@ BLOC 4) · **D-B** `take(200)` garder les plus récents ? (`alert_service.dart:1
 **A21** (P0). **Ne pas commencer le LOT 2 avant validation utilisateur.**
 
 **Fin §34.**
+
+
+---
+
+## §35 — AJOUT DOCUMENTAIRE DU 26/12/2026 (BLOC 3 / LOT 2) — ordre des LOTS et moteurs de sauvegarde
+
+**§35.1 — Ordre définitif d'exécution des LOTS (décision utilisateur).**
+
+`LOT 1 → LOT 2 → LOT 3 → LOT 4 → LOT 6 → LOT 7 → LOT 8 → LOT 9 → LOT 5 → LOT 10`
+
+- Aucune renumérotation des LOTS existants.
+- Aucun sous-lot, aucune phase autonome.
+- Le **LOT 5** (« Sauvegardes, restauration, persistance et stabilité ») est traité **après toutes
+  les fonctionnalités du BLOC 3**, immédiatement avant la validation finale (LOT 10).
+- Le LOT 2 (17 obligations) reste la priorité ; le LOT 3 ne commence pas avant la validation
+  utilisateur.
+
+**§35.2 — Décision : deux moteurs de sauvegarde indépendants (à prévoir, non développé).**
+
+Quatre éléments sont retenus pour la conception future :
+
+1. **Moteur de sauvegarde/restauration propre à l'application hippique** (périmètre courses,
+   paris, pronostics, mémoire IA, préférences) ;
+2. **Moteur indépendant pour le futur agent IA**, développé **après la finalisation** de celui-ci ;
+3. **Interface commune** permettant des sauvegardes/restaurations **indépendantes ou générales** ;
+4. **Sauvegarde générale** regroupant les deux périmètres, avec contrôle
+   d'**intégrité**, de **version** et de **compatibilité**.
+
+**Aucun développement** relatif aux sauvegardes ou à l'agent IA n'est engagé à ce stade.
+La politique de conservation et de purge existante (`_maxPronostics = 600`,
+`_maxPronosticsAge = 90`, compatibilité des sauvegardes, archives T0) reste **inchangée**.
+
+**Fin §35.**

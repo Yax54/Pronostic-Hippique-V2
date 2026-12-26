@@ -1893,12 +1893,12 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
                     '${course.heureDepart.year}'),
               );
           final matchingPred = pmuProvider.predictions.where((p) {
-            final identitePari = IdentiteCourse(
+            final identiteCandidat = IdentiteCourse(
               numReunion: p.numReunion,
               numCourse: p.numCourse,
               jour: jjmmaaaaDepuisDateStr(p.dateStr),
             );
-            return identitesCompatibles(identitePari, identiteSuivi);
+            return identitesCompatibles(identiteCandidat, identiteSuivi);
           }).toList();
           for (final pred in matchingPred) {
             // ★ LOT A-0 : Gagnant+Placé = 2 composantes financières.
