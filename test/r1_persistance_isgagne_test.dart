@@ -175,16 +175,35 @@ Map<String, Object> _prefs({
             tracked.map((TrackedCourse t) => json.encode(t.toJson())).toList(),
     };
 
+/// ★ BLOC 3 / LOT 2 — CLÔTURE (27/12/2026) : DATE DE LA FIXTURE ALIGNÉE SUR LE
+/// JOUR RÉEL DE LA COURSE TESTÉE, dans un format RECONNU par l'application.
+///
+/// DÉFAUT MESURÉ : le pari portait `dateStr: '20/11/2026'` — format à barres,
+/// que `jjmmaaaaDepuisDateStr()` REJETTE (jour inconnu) — tandis que la course
+/// suivie porte la clé `R1C10_<jour de dep>`. Depuis le durcissement A05
+/// (`mes_paris_screen.dart:1878+`), une écriture exige une identité DÉMONTRÉE
+/// (`IdentiteCourse.memeQue`) : jour connu ET égal. La contradiction venait
+/// donc EXCLUSIVEMENT de la fixture (`R1C10_27122026` vs `R1C10_?`).
+///
+/// L'application écrit `UserPrediction.dateStr` en ISO `AAAA-MM-JJ`
+/// (`bet_bottom_sheet.dart:3361`) : c'est ce format qui est utilisé ici.
+/// AUCUNE assertion n'est modifiée : seul le jour déclaré par la fixture est
+/// rendu cohérent avec celui de la course testée.
+String _dateStrIsoDe(DateTime d) => '${d.year}-'
+    '${d.month.toString().padLeft(2, '0')}-'
+    '${d.day.toString().padLeft(2, '0')}';
+
 Map<String, dynamic> _predJson({
   required String id,
   required String typePari,
   double cote = kCote,
   double mise = kMise,
   int numC = kNumC,
+  DateTime? jourCourse,
 }) =>
     <String, dynamic>{
       'id': id,
-      'dateStr': '20/11/2026',
+      'dateStr': _dateStrIsoDe(jourCourse ?? kDepart),
       'numReunion': kNumR,
       'numCourse': numC,
       'nomCourse': 'PRIX R1 C$numC',
@@ -604,7 +623,11 @@ void main() {
 
     await _reset(
       predictions: <Map<String, dynamic>>[
-        _predJson(id: 'gp_r1', typePari: 'Gagnant+Placé'),
+        _predJson(
+            id: 'gp_r1',
+            typePari: 'Gagnant+Placé',
+            jourCourse: dep,
+          ),
       ],
       tracked: <TrackedCourse>[
         _suivi(storageKey: sk, typePari: 'Gagnant+Placé', depart: dep),
@@ -690,7 +713,11 @@ void main() {
 
     await _reset(
       predictions: <Map<String, dynamic>>[
-        _predJson(id: 'sg_r1', typePari: 'Simple Gagnant'),
+        _predJson(
+            id: 'sg_r1',
+            typePari: 'Simple Gagnant',
+            jourCourse: dep,
+          ),
       ],
       tracked: <TrackedCourse>[_suivi(storageKey: sk, depart: dep)],
     );

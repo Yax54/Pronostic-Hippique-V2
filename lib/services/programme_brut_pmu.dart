@@ -9,7 +9,16 @@
 //  `ZoneTurfService.chargerProgramme`, modèle `ZtReunion`). Chacune émettait
 //  SA requête HTTP vers le MÊME endpoint pour la MÊME date :
 //
-//      https://turfinfo.api.pmu.fr/rest/client/7/programme/27122026?specialisation=INTERNET
+//      {base d'acquisition}/programme/{JJMMAAAA}?specialisation=INTERNET
+//
+//  ⚠️ L'URL LITTÉRALE N'EST PAS RECOPIÉE ICI : la garde structurelle U-1
+//     (`test/data/connaissances/acquisition_pmu_test.dart`) impose qu'UNE
+//     SEULE autorité d'URL existe dans `lib/` — `AcquisitionPmu.base`
+//     (`lib/data/connaissances/_acquisition/acquisition_pmu.dart`). Ce module
+//     ne construit AUCUNE URL : il reçoit l'URL déjà assemblée par ses deux
+//     appelants et n'en fait que la mutualisation du transport. Recopier le
+//     domaine ici, même en commentaire, ferait échouer cette garde (défaut
+//     mesuré le 27/12/2026 : U-1 « 2 porteurs »).
 //
 //  MESURÉ (`test/bloc3_lot2_a30_mesure_http_programme_test.dart`, A30-3) :
 //  au démarrage, `PmuProvider()` et `DataRefreshService.init()` partent en

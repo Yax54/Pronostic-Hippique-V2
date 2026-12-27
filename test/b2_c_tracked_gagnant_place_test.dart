@@ -65,6 +65,7 @@ import 'package:pronostic_hippique/services/ia_badges_service.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/ia_personality_service.dart';
 import 'package:pronostic_hippique/services/ia_user_prefs_service.dart';
+import 'package:pronostic_hippique/services/programme_brut_pmu.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 
 import 'support/double_canal_file_notifs.dart';
@@ -538,6 +539,24 @@ Future<void> _demonter(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// ★ BLOC 3 / LOT 2 — CLÔTURE (27/12/2026) : CONSTRUIRE LE PROVIDER DANS LA
+/// ZONE D'INTERCEPTION, et attendre la fin du chargement qu'il déclenche.
+///
+/// Le constructeur `PmuProvider()` part en `loadProgramme()`
+/// (`pmu_provider.dart:157`). Construit hors de `http.runWithClient`, il émet
+/// une requête RÉELLE qui reste « en vol » dans `ProgrammeBrutPmu._enVol` et
+/// empoisonne l'appel simulé du formulaire (même URL). Appelé ICI, dans la
+/// zone, il est intercepté comme tout le reste.
+Future<PmuProvider> _creerPmuDansLaZone(WidgetTester tester) async {
+  final PmuProvider p = PmuProvider();
+  // Attente (bornée) de la fin du chargement déclenché par le constructeur.
+  for (var i = 0; i < 200; i++) {
+    if (p.loadingState != LoadingState.loading) break;
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+  return p;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -563,13 +582,30 @@ void main() {
 
     await _resetServices();
     await _fermerSuivis();
-    pmu = PmuProvider();
+    //
+    // ★ BLOC 3 / LOT 2 — CLÔTURE (27/12/2026) : `PmuProvider()` N'EST PLUS
+    //   CONSTRUIT ICI. DÉFAUT MESURÉ : le constructeur déclenche
+    //   `loadProgramme()` (`pmu_provider.dart:157`), donc une requête HTTP
+    //   RÉELLE — `setUp` s'exécute HORS de la zone `http.runWithClient`.
+    //   Comme `ProgrammeBrutPmu` mutualise par URL
+    //   (`programme_brut_pmu.dart:80`), cette requête réelle restait « en vol »
+    //   sous la MÊME URL que celle que le test croit simuler : l'appel de
+    //   `ZoneTurfService.chargerProgramme()` du formulaire réel rejoignait la
+    //   requête réelle et recevait son HTTP 400. Les deux témoins T6/T7
+    //   échouaient donc sur « Choisissez une course à venir : » — cause
+    //   démontrée, imputable au MONTAGE DE TEST, pas à la production.
+    //   ⇒ Le provider est désormais construit DANS la zone (voir
+    //     `_creerPmuDansLaZone`) et les requêtes en vol sont contrôlées
+    //     après chaque test (`_verifierAucuneRequeteEnVol`).
   });
 
   // `AlertService` est un singleton `ChangeNotifier` : `dispose()` est
   // irréversible, on nettoie donc par `retirerSuivi`.
   tearDown(() async {
     await _fermerSuivis();
+    expect(ProgrammeBrutPmu.nbRequetesEnVol, 0,
+        reason: 'MONTAGE : aucune requête ne doit rester EN VOL entre les '
+            'tests (la table de mutualisation est vidée dans un `finally`)');
   });
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -904,6 +940,7 @@ void main() {
     final FlutterExceptionHandler? gestionnaireAvant = FlutterError.onError;
 
     await _sansReseau(() async {
+      pmu = await _creerPmuDansLaZone(tester);
       await _monterMesParis(tester, pmu);
       await _ouvrirSheetAjout(tester);
       await _choisirCourse(tester);
@@ -996,6 +1033,7 @@ void main() {
     final FlutterExceptionHandler? gestionnaireAvant = FlutterError.onError;
 
     await _sansReseau(() async {
+      pmu = await _creerPmuDansLaZone(tester);
       await _monterMesParis(tester, pmu);
       await _ouvrirSheetAjout(tester);
       await _choisirCourse(tester);
