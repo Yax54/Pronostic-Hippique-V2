@@ -741,6 +741,22 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
     if (widget.overrideKey != null) return widget.overrideKey!;
     // ★ Fix écran gris : inclure la date pour éviter les collisions entre journées
     // Format identique à buildCourseKey() : R3C5_23042026 (ddmmyyyy)
+    //
+    // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3) : LE JOUR VIENT DU PROGRAMME.
+    //   DÉFAUT MESURÉ AVANT CORRECTION : la clé dérivait le jour de
+    //   `course.heureDateTime`, c'est-à-dire de l'INSTANT de départ. Pour une
+    //   course du programme du 27/12 partant le 28/12 à 00h15, la clé devenait
+    //   `R1C3_28122026` — le LENDEMAIN — et ne retrouvait ni le programme
+    //   (`dateStr = '27122026'`), ni l'arrivée officielle rangée sous
+    //   `R1C3_27122026`, ni le pronostic IA. Le ticket était donc créé sous
+    //   une identité que RIEN d'autre ne portait.
+    //   APRÈS : `jourProgrammeJjmmaaaa` (issu de `dateStr`) est prioritaire ;
+    //   l'instant de départ ne sert que de repli quand le jour du programme
+    //   n'est pas établi — comportement historique, aucune régression.
+    final jourProgramme = widget.course.jourProgrammeJjmmaaaa;
+    if (jourProgramme != null) {
+      return 'R${_numReunion}C${widget.course.numCourse}_$jourProgramme';
+    }
     final d = widget.course.heureDateTime;
     final dateStr = '${d.day.toString().padLeft(2,'0')}${d.month.toString().padLeft(2,'0')}${d.year}';
     return 'R${_numReunion}C${widget.course.numCourse}_$dateStr';
@@ -3214,12 +3230,21 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
 
     // ── Construire la clé mémoire IA (identique à celle du résultat) ────────
     // Format : R{numReunion}C{numCourse}_{JJ}{MM}{AAAA} — padding 0 pour cohérence
+    //
+    // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3) : LA CLÉ MÉMOIRE IA PORTE LE JOUR
+    //   DU PROGRAMME. C'est la MÊME identité que `_courseKey` du ticket et que
+    //   la clé sous laquelle `IaMemoryService` enregistre le pronostic
+    //   (`enregistrerPronostic` → `_dateReelleDeLaCourse` → `dateStr`). Avant,
+    //   cette clé dérivait le jour de `heureDateTime` : pour une course de J
+    //   partant à J+1, le pronostic était enregistré sous `…_28122026` alors
+    //   que la course, son arrivée et le ticket portaient `…_27122026`.
     final dep = c.heureDateTime;
     final bj = dep.day.toString().padLeft(2, '0');
     final bm = dep.month.toString().padLeft(2, '0');
+    final jourProgramme = c.jourProgrammeJjmmaaaa;
     final iaMemKey = widget.overrideKey != null
         ? '${widget.overrideKey}_ia'
-        : 'R${numR}C${numC}_$bj$bm${dep.year}';
+        : 'R${numR}C${numC}_${jourProgramme ?? '$bj$bm${dep.year}'}';
 
     // ── Enregistrer le pronostic IA avec les scores par critère ─────────────
     // C'est ici que l'IA « mémorise » ce qu'elle a prédit AVANT la course,
@@ -3308,6 +3333,13 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
       nomCourse: c.nom.isNotEmpty ? c.nom : 'Course ${c.numCourse}',
       hippodrome: r.lieu,
       heureDepart: c.heureDateTime,
+      // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3) : le JOUR DU PROGRAMME est
+      //   transmis au ticket, séparé de l'instant de départ (`heureDepart`).
+      //   Sans cette ligne, `key` retomberait sur le jour civil du départ :
+      //   une course du programme du 27/12 partant le 28/12 à 00h15 serait
+      //   rangée sous `R1C3_28122026` et ne rejoindrait ni le programme, ni
+      //   l'arrivée officielle, ni le pronostic IA (tous en `_27122026`).
+      jourProgramme: c.jourProgrammeJjmmaaaa,
       nomCheval: partant.nom.isNotEmpty ? partant.nom : 'Favori IA',
       numeroCheval: numPrincipal,
       miseEngagee: _mise,
@@ -3358,8 +3390,16 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
     // C'est ce qui alimente les statistiques du tableau de bord.
     try {
       final dep = c.heureDateTime;
-      final dateStr =
-          '${dep.year}-${dep.month.toString().padLeft(2, '0')}-${dep.day.toString().padLeft(2, '0')}';
+      // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3) : `UserPrediction.dateStr` est
+      //   l'AUTORITÉ D'IDENTITÉ du pari (c'est elle que compare `memeQue` lors
+      //   du rapprochement des résultats). Elle porte donc le JOUR DU PROGRAMME,
+      //   comme la clé du ticket et la clé mémoire IA — jamais le jour civil de
+      //   l'instant de départ. Repli : calcul historique, si le jour du
+      //   programme n'est pas établi.
+      final jp = c.jourProgrammeJjmmaaaa;
+      final dateStr = jp != null
+          ? '${jp.substring(4, 8)}-${jp.substring(2, 4)}-${jp.substring(0, 2)}'
+          : '${dep.year}-${dep.month.toString().padLeft(2, '0')}-${dep.day.toString().padLeft(2, '0')}';
 
       // Identifiant unique : courseKey + timestamp pour éviter les doublons
       // ★ B1-T12 : `predId` est désormais fabriqué PLUS HAUT, avec le même

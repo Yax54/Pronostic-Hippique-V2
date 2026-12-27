@@ -134,6 +134,11 @@ extension TrackedCourseCopy on TrackedCourse {
     Object? idTicketLie = _inchangeSuivi,
     // ── CHANTIER 1/3 — remboursement officiel, distinct du gain ───────────
     Object? remboursementPmu = _inchangeSuivi,
+    // ── BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3) : jour du PROGRAMME ─────────
+    //  Sentinelle obligatoire, même raison que `montantGainManuel` : une
+    //  copie doit pouvoir CONSERVER le jour du programme sans jamais
+    //  l'inventer (une valeur absente reste `null`).
+    Object? jourProgramme = _inchangeSuivi,
   }) {
     return TrackedCourse(
       numReunion: numReunion ?? this.numReunion,
@@ -141,6 +146,9 @@ extension TrackedCourseCopy on TrackedCourse {
       nomCourse: nomCourse ?? this.nomCourse,
       hippodrome: hippodrome ?? this.hippodrome,
       heureDepart: heureDepart ?? this.heureDepart,
+      jourProgramme: identical(jourProgramme, _inchangeSuivi)
+          ? this.jourProgramme
+          : jourProgramme as String?,
       nomCheval: identical(nomCheval, _inchangeSuivi)
           ? this.nomCheval
           : nomCheval as String?,

@@ -1631,6 +1631,10 @@ class AlertService extends ChangeNotifier {
       nomCourse: course.nomCourse,
       hippodrome: course.hippodrome,
       heureDepart: course.heureDepart,
+      // ★ MANDAT CORRECTIF (§3) : le jour du PROGRAMME doit survivre au
+      //   ré-ajout au suivi. Sans cette ligne, `key` retomberait sur le jour
+      //   de l'instant de départ — l'identité changerait à l'entrée du suivi.
+      jourProgramme: course.jourProgramme,
       nomCheval: course.nomCheval,
       numeroCheval: course.numeroCheval,
       miseEngagee: course.miseEngagee,
@@ -3937,10 +3941,11 @@ class AlertService extends ChangeNotifier {
             //   si la date est inexploitable, la clé historique (non datée)
             //   est conservée et le `getPronostic` rend `null` comme avant :
             //   aucune donnée n'est inventée.
-            final jourTc = jjmmaaaaDepuisDateStr(
-                '${tc.heureDepart.day.toString().padLeft(2, '0')}'
-                '${tc.heureDepart.month.toString().padLeft(2, '0')}'
-                '${tc.heureDepart.year}');
+            final jourTc = jjmmaaaaDepuisDateStr(tc.jourProgramme) ??
+                jjmmaaaaDepuisDateStr(
+                    '${tc.heureDepart.day.toString().padLeft(2, '0')}'
+                    '${tc.heureDepart.month.toString().padLeft(2, '0')}'
+                    '${tc.heureDepart.year}');
             final courseKey = tc.iaMemKey ??
                 (jourTc != null
                     ? 'R${tc.numReunion}C${tc.numCourse}_$jourTc'
@@ -3988,10 +3993,11 @@ class AlertService extends ChangeNotifier {
           } else {
             // ★ BLOC 3 / LOT 2 — A05/A29 (famille F1, site 5) : même correction
             //   que le site 4 — la clé mémoire doit porter la date.
-            final jourTcD = jjmmaaaaDepuisDateStr(
-                '${tc.heureDepart.day.toString().padLeft(2, '0')}'
-                '${tc.heureDepart.month.toString().padLeft(2, '0')}'
-                '${tc.heureDepart.year}');
+            final jourTcD = jjmmaaaaDepuisDateStr(tc.jourProgramme) ??
+                jjmmaaaaDepuisDateStr(
+                    '${tc.heureDepart.day.toString().padLeft(2, '0')}'
+                    '${tc.heureDepart.month.toString().padLeft(2, '0')}'
+                    '${tc.heureDepart.year}');
             final courseKeyD = tc.iaMemKey ??
                 (jourTcD != null
                     ? 'R${tc.numReunion}C${tc.numCourse}_$jourTcD'
@@ -4295,11 +4301,25 @@ class AlertService extends ChangeNotifier {
   Future<void> _fetchResultatAuto(TrackedCourse tc, String resultKey) async {
     try {
       // Formater la date au format PMU : JJMMAAAA
+      //
+      // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3) : L'ACQUISITION DES DONNÉES
+      //   PMU SE FAIT SUR LE JOUR DU PROGRAMME, jamais sur le jour civil de
+      //   l'instant de départ.
+      //
+      //   DÉFAUT MESURÉ AVANT CORRECTION : `dateStr` était construit depuis
+      //   `tc.heureDepart`. Pour une course du programme du 27/12 partant le
+      //   28/12 à 00h15, la requête partait sur `programme/28122026/…` — une
+      //   journée où la course n'existe PAS : le PMU répond « pas de donnée »
+      //   et le résultat officiel n'est JAMAIS récupéré. C'est le troisième
+      //   site de la famille PC-02 / NA-02.
+      //
+      //   Repli : calcul historique (instant de départ) quand le jour du
+      //   programme n'est pas établi — aucun ticket historique ne change.
       final d = tc.heureDepart;
-      final dateStr =
+      final dateStr = jjmmaaaaDepuisDateStr(tc.jourProgramme) ??
           '${d.day.toString().padLeft(2, '0')}'
-          '${d.month.toString().padLeft(2, '0')}'
-          '${d.year}';
+              '${d.month.toString().padLeft(2, '0')}'
+              '${d.year}';
 
       // ── ★ ACQUISITION CANONIQUE ────────────────────────────────────────
       //  Plus d'URL ni de délai construits ici : point de passage unique.
@@ -5180,8 +5200,21 @@ class AlertService extends ChangeNotifier {
         }
 
         if (resultatOfficiel != null) {
-          final jourCourse = DateTime(tc.heureDepart.year,
-              tc.heureDepart.month, tc.heureDepart.day);
+          // ★ MANDAT CORRECTIF (§3) : L'IDENTITÉ EST LE JOUR DU PROGRAMME.
+          //   `p.dateStr` porte désormais le jour du PROGRAMME (écrit par
+          //   `bet_bottom_sheet`). Comparer au jour civil de `heureDepart`
+          //   ferait échouer la correspondance pour une course du 27/12
+          //   partie le 28/12 à 00h15 : le verdict ne serait jamais écrit.
+          //   Repli historique (ticket sans `jourProgramme`).
+          final jourProgTc = jjmmaaaaDepuisDateStr(tc.jourProgramme);
+          final jourCourse = jourProgTc != null
+              ? DateTime(
+                  int.parse(jourProgTc.substring(4, 8)),
+                  int.parse(jourProgTc.substring(2, 4)),
+                  int.parse(jourProgTc.substring(0, 2)),
+                )
+              : DateTime(tc.heureDepart.year,
+                  tc.heureDepart.month, tc.heureDepart.day);
           // Instantané pris AVANT la boucle : la boucle relit l'état frais
           // ticket par ticket (méthode `appliquerVerdictGainPredictionSecurise`).
           final candidats = _pmuProvider!.predictions.where((p) {
@@ -5310,10 +5343,20 @@ class AlertService extends ChangeNotifier {
       // On utilise iaMemKey si disponible (clé précise depuis le pari),
       // sinon on construit la clé standard pour rétrocompatibilité.
       if (arriveeRetenue.isNotEmpty) {
-        final aj = tc.heureDepart.day.toString().padLeft(2, '0');
-        final am = tc.heureDepart.month.toString().padLeft(2, '0');
+        // ★ MANDAT CORRECTIF (§3) : la clé de mémoire IA porte le JOUR DU
+        //   PROGRAMME — c'est le format canonical de `IaMemoryService`
+        //   (`R{nR}C{nC}_JJMMAAAA`). L'ancienne construction recollait le
+        //   jour civil de l'instant de départ (faux de 24 h pour une course
+        //   partie après minuit) et produisait une clé à double date.
+        final jourMem = jjmmaaaaDepuisDateStr(tc.jourProgramme) ??
+            jjmmaaaaDepuisDateStr(
+                '${tc.heureDepart.day.toString().padLeft(2, '0')}'
+                '${tc.heureDepart.month.toString().padLeft(2, '0')}'
+                '${tc.heureDepart.year}');
         final memKey = tc.iaMemKey ??
-            '${tc.key}_$aj$am${tc.heureDepart.year}';
+            (jourMem != null
+                ? 'R${tc.numReunion}C${tc.numCourse}_$jourMem'
+                : tc.key);
         await IaMemoryService.instance.enregistrerResultat(
           courseKey: memKey,
           arriveeReelle: arriveeRetenue,
@@ -5644,6 +5687,28 @@ class TrackedCourse {
   final DateTime addedAt;
   // ★ Clé de stockage unique (avec timestamp) — persiste entre redémarrages
   final String? storageKey;
+
+  /// ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3) : JOUR DU PROGRAMME (JJMMAAAA)
+  ///   — l'AUTORITÉ D'IDENTITÉ du ticket.
+  ///
+  /// SÉPARATION IMPOSÉE PAR LE MANDAT :
+  ///   • identité officielle de la course → jour du programme + R + C ;
+  ///   • heure réelle du départ            → instant officiel (`heureDepart`) ;
+  ///   • échéances T0 / T−10              → instant réel du départ.
+  ///
+  /// DÉFAUT MESURÉ AVANT CETTE CORRECTION : `key` dérivait le jour de
+  /// `heureDepart` (l'INSTANT). Pour une course du programme du 27/12 partant
+  /// le 28/12 à 00h15, la clé devenait `R1C3_28122026` — le LENDEMAIN — et ne
+  /// retrouvait plus ni le programme (`dateStr = '27122026'`), ni l'arrivée
+  /// officielle rangée sous `R1C3_27122026` (`zone_turf_service.dart:925`), ni
+  /// le pronostic (`iaMemKey` construit de la même façon). C'est la famille de
+  /// défauts PC-02 / NA-02 réintroduite sur l'identité.
+  ///
+  /// `null` ⇒ comportement HISTORIQUE INTACT : la clé continue d'être dérivée
+  /// de `heureDepart`, exactement comme avant. Aucune clé historique n'est
+  /// réécrite, aucune migration, aucun remplissage rétroactif.
+  final String? jourProgramme;
+
   // ── Nouveaux champs (rétrocompatibles) ──────────────────────────
   final String typePari;            // 'Simple Gagnant','Simple Placé','Gagnant+Placé','Couplé Gagnant','Couplé Placé','Tiercé','Quarté+','Quinté+'
   final List<int> numerosJoues;     // tous les numéros joués (ex: [7,4,2,10,3] pour Quinté)
@@ -6006,6 +6071,7 @@ class TrackedCourse {
     required this.nomCourse,
     required this.hippodrome,
     required this.heureDepart,
+    this.jourProgramme,
     this.storageKey,
     this.nomCheval,
     this.numeroCheval,
@@ -6061,6 +6127,11 @@ class TrackedCourse {
     nomCourse: nomCourse,
     hippodrome: hippodrome,
     heureDepart: heureDepart,
+    // ★ MANDAT CORRECTIF (§3) : le jour du PROGRAMME survit à la copie.
+    //   Sans cette ligne, enregistrer un résultat ferait retomber `key` sur le
+    //   jour de l'instant de départ — l'identité changerait au moment même où
+    //   le résultat est écrit. Même piège que `storageKey` (R1).
+    jourProgramme: jourProgramme,
     nomCheval: nomCheval,
     numeroCheval: numeroCheval,
     miseEngagee: miseEngagee,
@@ -6168,6 +6239,9 @@ class TrackedCourse {
     scoreIA: scoreIA,
     cote: cote,
     isGagne: isGagne ?? true,
+    // ★ MANDAT CORRECTIF (§3) : le jour du PROGRAMME survit aussi à
+    //   `withDividende` (même classe de défaut que `storageKey` / R1).
+    jourProgramme: jourProgramme,
     arriveeFinale: arriveeFinale,
     messageResultat: messageResultat,
     dividendePmuReel: dividende,
@@ -6208,11 +6282,32 @@ class TrackedCourse {
 
   /// Clé unique incluant la date du jour → évite les collisions entre journées
   /// Format identique à buildCourseKey() : R3C5_23042026  (ddmmyyyy)
+  ///
+  /// ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3) : LE JOUR VIENT DU PROGRAMME.
+  ///
+  /// Quand [jourProgramme] est connu (`JJMMAAAA` validé), c'est LUI qui porte
+  /// l'identité — une course du programme du 27/12 partant le 28/12 à 00h15
+  /// reste `R1C3_27122026`, comme le programme, l'arrivée officielle et le
+  /// pronostic IA. L'INSTANT réel du départ reste `heureDepart`, inchangé.
+  ///
+  /// `jourProgramme == null` (ticket historique, ou jour non établi) ⇒ calcul
+  /// HISTORIQUE sur `heureDepart`, au caractère près : aucune clé existante ne
+  /// change et aucune donnée n'est réécrite.
   String get key {
+    final jp = jjmmaaaaDepuisDateStr(jourProgramme);
+    if (jp != null) return 'R${numReunion}C${numCourse}_$jp';
     final d = heureDepart;
     final dateStr = '${d.day.toString().padLeft(2,'0')}${d.month.toString().padLeft(2,'0')}${d.year}';
     return 'R${numReunion}C${numCourse}_$dateStr';
   }
+
+  /// Le jour du PROGRAMME est-il établi pour ce ticket ?
+  ///
+  /// `true` seulement si [jourProgramme] porte une date calendaire valide.
+  /// `false` = identité dérivée de l'instant de départ (comportement
+  /// historique) : un consommateur qui a besoin de l'identité officielle doit
+  /// le savoir plutôt que de croire que le jour du programme est connu.
+  bool get jourProgrammeConnu => jjmmaaaaDepuisDateStr(jourProgramme) != null;
 
   String get statutLabel {
     final diff = heureDepart.difference(DateTime.now());
@@ -6239,6 +6334,14 @@ class TrackedCourse {
     'nomCourse': nomCourse,
     'hippodrome': hippodrome,
     'heureDepart': heureDepart.toIso8601String(),
+    // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3) : le JOUR DU PROGRAMME.
+    //   ÉCRITURE CONDITIONNELLE, ET C'EST VOLONTAIRE : un ticket historique
+    //   (ou une course dont le jour du programme n'est pas établi) ne doit
+    //   PAS gagner de clé — le verrou de forme `expect(json.length, 28)` est
+    //   respecté, et la forme des sauvegardes historiques reste identique.
+    ...?jourProgramme == null
+        ? null
+        : <String, dynamic>{'jourProgramme': jourProgramme},
     'nomCheval': nomCheval,
     'numeroCheval': numeroCheval,
     'miseEngagee': miseEngagee,
@@ -6342,6 +6445,10 @@ class TrackedCourse {
     nomCourse:    j['nomCourse']    as String,
     hippodrome:   j['hippodrome']   as String,
     heureDepart:  DateTime.parse(j['heureDepart'] as String),
+    // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3) : lecture TOLÉRANTE du jour du
+    //   programme. Clé absente (ticket historique) ⇒ `null` ⇒ identité dérivée
+    //   de `heureDepart`, exactement comme avant. Aucune date n'est inventée.
+    jourProgramme: j['jourProgramme'] as String?,
     storageKey:   j['storageKey']   as String?,
     nomCheval:    j['nomCheval']    as String?,
     numeroCheval: j['numeroCheval'] as int?,

@@ -14,7 +14,7 @@ import '../../services/ia_badges_service.dart';       // ★ v9.85
 import '../../services/ia_user_prefs_service.dart';   // ★ v9.85
 import '../../services/reprise_restauration_service.dart';
 import '../../utils/format_euros.dart';
-import '../../utils/date_utils.dart' show identiteDepuisCourseKey, identiteDepuisInstant, identiteDepuisDateStr; // ★ BLOC 3 / LOT 2 — A05/A45
+import '../../utils/date_utils.dart' show identiteDepuisCourseKey, identiteDepuisDateStr, jjmmaaaaDepuisDateStr, IdentiteCourse; // ★ BLOC 3 / LOT 2 — A05/A45
 import '../../utils/type_pari_utils.dart'; // ★ A-0 — reconnaissance Gagnant+Placé
 import '../../screens/widget_setup_screen.dart';
 
@@ -1821,8 +1821,31 @@ class ProfileBackupSectionState extends State<ProfileBackupSection> {
           //           connus et ÉGAUX (`IdentiteCourse.memeQue`). Un jour
           //           inconnu ou invalide ne produit jamais de correspondance.
           //   AUCUNE clé persistée n'est réécrite : seule la comparaison change.
-          final identiteSuivi = identiteDepuisCourseKey(tc.key) ??
-              identiteDepuisInstant(tc.numReunion, tc.numCourse, tc.heureDepart);
+          //
+          //   ★ MANDAT CORRECTIF (§3, §4) : L'IDENTITÉ EST LE JOUR DU PROGRAMME,
+          //   et aucun repli ne doit présenter une date incertaine comme une
+          //   identité démontrée.
+          //   AVANT : `identiteDepuisCourseKey(tc.key) ??
+          //           identiteDepuisInstant(..., tc.heureDepart)` — le repli
+          //           reconstruisait le jour civil de l'INSTANT de départ : pour
+          //           une course du 27/12 partie le 28/12 à 00h15, il forgeait
+          //           `28122026` et écrivait `isCorrect` + `montantMise` sur le
+          //           pari d'une AUTRE journée.
+          //   APRÈS : jour du programme → jour porté par la clé → rien. Sans
+          //           jour démontré, `jour == null` et `memeQue` rend `false` :
+          //           aucune écriture, aucune date inventée.
+          final jourProgramme = jjmmaaaaDepuisDateStr(tc.jourProgramme);
+          final identiteSuivi = jourProgramme != null
+              ? IdentiteCourse(
+                  numReunion: tc.numReunion,
+                  numCourse: tc.numCourse,
+                  jour: jourProgramme,
+                )
+              : IdentiteCourse(
+                  numReunion: tc.numReunion,
+                  numCourse: tc.numCourse,
+                  jour: identiteDepuisCourseKey(tc.key)?.jour,
+                );
           final matching = widget.provider.predictions.where((p) {
             final identiteCandidat =
                 identiteDepuisDateStr(p.numReunion, p.numCourse, p.dateStr);

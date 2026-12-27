@@ -21,7 +21,7 @@ import '../services/zone_turf_service.dart';
 import '../services/pmu_api_service.dart';
 import '../services/gain_calculator.dart';
 import '../utils/format_euros.dart';
-import '../utils/date_utils.dart' show dateDepuisCourseKey; // ★ BLOC 3 / LOT 2 — A29 (date transmise)
+import '../utils/date_utils.dart' show dateDepuisCourseKey, jjmmaaaaDepuisDateStr; // ★ BLOC 3 / LOT 2 — A29 (date transmise) + MANDAT CORRECTIF (§3) jour du programme
 import '../services/referentiel_paris_pmu.dart'; // ★ ÉTAPE 3 — codes API centraux
 import '../services/branchement_verdict_course.dart'; // ★ B-4.5 — verdict officiel
 import '../services/affichage_gain_structure.dart'; // ★ B-4.5 — affichage structuré
@@ -629,7 +629,12 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
     setState(() => _chargementRapports = true);
     try {
       final dep = tc.heureDepart;
-      final dateStr =
+      // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3) : les rapports officiels se
+      //   demandent sur le JOUR DU PROGRAMME. Pour une course du 27/12 partie
+      //   le 28/12 à 00h15, `programme/28122026/...` ne porte aucune donnée :
+      //   le gain resterait indéterminé pour toujours. Repli historique sur
+      //   l'instant de départ si le jour du programme n'est pas établi.
+      final dateStr = jjmmaaaaDepuisDateStr(tc.jourProgramme) ??
           '${dep.day.toString().padLeft(2, '0')}${dep.month.toString().padLeft(2, '0')}${dep.year}';
       // ✅ Fix spinner infini : timeout 15s, jamais de spinner bloqué
       final rapports = await PmuApiService.fetchRapportsDefinitifs(
@@ -707,7 +712,8 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
       //           filtre alors STRICTEMENT : un jour inconnu ne correspond pas.
       final predictions = provider.getAllPredictionsForCourse(
           tc.numReunion, tc.numCourse,
-          dateStr: dateDepuisCourseKey(tc.key) ??
+          dateStr: jjmmaaaaDepuisDateStr(tc.jourProgramme) ??
+              dateDepuisCourseKey(tc.key) ??
               '${tc.heureDepart.day.toString().padLeft(2, '0')}'
                   '${tc.heureDepart.month.toString().padLeft(2, '0')}'
                   '${tc.heureDepart.year}');
@@ -1547,7 +1553,8 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
           final dd   = dep.day.toString().padLeft(2, '0');
           final mm   = dep.month.toString().padLeft(2, '0');
           final yyyy = dep.year.toString();
-          final dateStr = '$dd$mm$yyyy';
+          final dateStr = jjmmaaaaDepuisDateStr(tc.jourProgramme) ??
+              '$dd$mm$yyyy';
           final rr = tc.numReunion.toString().padLeft(2, '0');
           final cc = tc.numCourse.toString().padLeft(2, '0');
           final url = 'https://www.pmu.fr/turf/$dateStr/R$rr/C$cc';

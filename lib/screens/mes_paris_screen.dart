@@ -10,7 +10,7 @@ import '../services/data_refresh_service.dart';
 import 'course_detail_screen.dart';
 import '../providers/pmu_provider.dart';
 import '../utils/format_euros.dart';
-import '../utils/date_utils.dart' show identiteDepuisCourseKey, identiteDepuisInstant, identiteDepuisDateStr, jjmmaaaaDepuisDateStr; // ★ BLOC 3 / LOT 2 — A05/A45
+import '../utils/date_utils.dart' show identiteDepuisCourseKey, identiteDepuisDateStr, jjmmaaaaDepuisDateStr, dateDepuisCourseKey, IdentiteCourse; // ★ BLOC 3 / LOT 2 — A05/A45
 import '../models/pmu_models.dart';
 import '../models/zt_models.dart';
 import '../services/alert_service.dart';
@@ -296,6 +296,9 @@ class _MesPariScreenState extends State<MesPariScreen>
               discipline: course.typeIcon,
               isQuinte: course.isQuinte,
               partantsIA: course.partants,
+              // ★ MANDAT CORRECTIF (§3) : le jour du programme accompagne la
+              //   course jusqu'au ticket, séparé de l'instant de départ.
+              jourProgramme: course.jourProgrammeJjmmaaaa,
             ));
           }
         }
@@ -331,6 +334,9 @@ class _MesPariScreenState extends State<MesPariScreen>
             discipline: '🏇',
             isQuinte: false,
             partantsIA: [],
+            // ★ MANDAT CORRECTIF (§3) : `PmuCourse.dateStr` EST le jour du
+            //   programme (il vient de la clé de la réunion PMU chargée).
+            jourProgramme: jjmmaaaaDepuisDateStr(c.dateStr),
           );
         }).toList();
       } catch (_) {}
@@ -438,6 +444,11 @@ class _CourseSuivi {
   final bool isQuinte;
   final List<ZtPartant> partantsIA;
 
+  /// ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3) : JOUR DU PROGRAMME (`JJMMAAAA`).
+  /// Séparé de `heureDepart` (l'instant officiel du départ). `null` = jour du
+  /// programme non établi ⇒ repli historique sur l'instant.
+  final String? jourProgramme;
+
   const _CourseSuivi({
     required this.numReunion,
     required this.numCourse,
@@ -447,6 +458,7 @@ class _CourseSuivi {
     required this.discipline,
     required this.isQuinte,
     required this.partantsIA,
+    this.jourProgramme,
   });
 
   String get heureStr {
@@ -460,7 +472,12 @@ class _CourseSuivi {
   }
 
   /// Clé avec date (format ddmmyyyy) — même format que TrackedCourse.key et buildCourseKey()
+  ///
+  /// ★ MANDAT CORRECTIF (§3) : le JOUR DU PROGRAMME prime sur le jour civil de
+  ///   l'instant de départ — c'est l'identité officielle de la course.
   String get key {
+    final jp = jjmmaaaaDepuisDateStr(jourProgramme);
+    if (jp != null) return 'R${numReunion}C${numCourse}_$jp';
     final d = heureDepart;
     final ds = '${d.day.toString().padLeft(2,'0')}${d.month.toString().padLeft(2,'0')}${d.year}';
     return 'R${numReunion}C${numCourse}_$ds';
@@ -470,6 +487,39 @@ class _CourseSuivi {
     if (partantsIA.isEmpty) return null;
     return partantsIA.reduce((a, b) => a.scoreIA >= b.scoreIA ? a : b);
   }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  ★ MANDAT CORRECTIF (§3, §4) — IDENTITÉ D'UN TICKET SUIVI, JOUR DU PROGRAMME
+// ══════════════════════════════════════════════════════════════════════════════
+//
+//  Ordre STRICT des sources, aucune invention de date :
+//    1. `jourProgramme` du ticket (écrit par les producteurs à partir du
+//       programme PMU / Zone-Turf) — c'est l'identité OFFICIELLE ;
+//    2. le jour porté par la clé du ticket (`R{nR}C{nC}_JJMMAAAA`), qui est
+//       elle-même construite sur `jourProgramme` quand il est connu ;
+//    3. RIEN (`jour == null`).
+//
+//  ⚠️ AUCUN repli sur le jour civil de `heureDepart` : pour une course du
+//     programme du 27/12 partant le 28/12 à 00h15, ce repli forgeait
+//     `28122026` et « présentait une date incertaine comme une identité
+//     démontrée ». `IdentiteCourse.memeQue` rend alors `false` et aucune
+//     écriture financière n'a lieu — c'est le comportement voulu.
+IdentiteCourse _identiteDuTicket(TrackedCourse tc) {
+  final jourProgramme = jjmmaaaaDepuisDateStr(tc.jourProgramme);
+  if (jourProgramme != null) {
+    return IdentiteCourse(
+      numReunion: tc.numReunion,
+      numCourse: tc.numCourse,
+      jour: jourProgramme,
+    );
+  }
+  final depuisCle = identiteDepuisCourseKey(tc.key);
+  return IdentiteCourse(
+    numReunion: tc.numReunion,
+    numCourse: tc.numCourse,
+    jour: depuisCle?.jour,
+  );
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -1490,12 +1540,22 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
       //   transmise ; la garde d'identité du provider filtre STRICTEMENT.
       //   `course.key` porte `R{nR}C{nC}_JJMMAAAA` : la date vient de
       //   `heureDepart`, source déjà utilisée par `TrackedCourse.key`.
+      //
+      //   ★ MANDAT CORRECTIF (§3) : L'IDENTITÉ EST LE JOUR DU PROGRAMME.
+      //   Pour une course du programme du 27/12 partant le 28/12 à 00h15, le
+      //   pronostic IA est enregistré en `R1C3_27122026` (jour du programme).
+      //   Transmettre `28122026` (jour civil de l'instant) ne rapprocherait
+      //   AUCUN pari : le verdict officiel ne serait jamais écrit.
+      //   Ordre : jour du programme → date portée par la clé → repli historique
+      //   sur l'instant de départ (ticket ancien sans `jourProgramme`).
       final predictions = provider.getAllPredictionsForCourse(
           course.numReunion, course.numCourse,
-          dateStr: jjmmaaaaDepuisDateStr(
-              '${course.heureDepart.day.toString().padLeft(2, '0')}'
-              '${course.heureDepart.month.toString().padLeft(2, '0')}'
-              '${course.heureDepart.year}'));
+          dateStr: jjmmaaaaDepuisDateStr(course.jourProgramme) ??
+              dateDepuisCourseKey(course.key) ??
+              jjmmaaaaDepuisDateStr(
+                  '${course.heureDepart.day.toString().padLeft(2, '0')}'
+                  '${course.heureDepart.month.toString().padLeft(2, '0')}'
+                  '${course.heureDepart.year}'));
       for (final pred in predictions) {
         if (pred.etatGain != null) continue; // verdict déjà écrit : ne pas rejouer
         // ★ B1-T12 / LOT 2-C — ÉCRITURE SÉCURISÉE ET CONFIRMÉE.
@@ -1891,9 +1951,21 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
           //           connus et ÉGAUX (`IdentiteCourse.memeQue`). Un jour
           //           inconnu ou invalide ne produit JAMAIS de correspondance.
           //   `course.key` est déjà datée (`R1C5_23042026`).
-          final identiteSuivi = identiteDepuisCourseKey(course.key) ??
-              identiteDepuisInstant(
-                  course.numReunion, course.numCourse, course.heureDepart);
+          //
+          //   ★ MANDAT CORRECTIF (§3, §4) : L'IDENTITÉ EST LE JOUR DU PROGRAMME,
+          //   et un repli ne doit JAMAIS présenter une date incertaine comme une
+          //   identité démontrée.
+          //   AVANT : `identiteDepuisCourseKey(course.key) ??
+          //           identiteDepuisInstant(..., course.heureDepart)` — le repli
+          //           reconstruisait le jour civil de l'INSTANT de départ. Pour
+          //           une course du 27/12 partie le 28/12 à 00h15, il forgeait
+          //           `28122026` et pouvait écrire un verdict financier sur un
+          //           pari d'une AUTRE journée. C'est exactement « présenter une
+          //           date incertaine comme une identité démontrée ».
+          //   APRÈS : jour du programme → jour porté par la clé → rien. Si
+          //           aucune des deux sources n'établit le jour, `jour` reste
+          //           `null` et `memeQue` rend `false` : AUCUNE écriture.
+          final identiteSuivi = _identiteDuTicket(course);
           final matchingPred = pmuProvider.predictions.where((p) {
             final identiteCandidat =
                 identiteDepuisDateStr(p.numReunion, p.numCourse, p.dateStr);
@@ -4197,6 +4269,11 @@ class _AjouterCourseSheetState extends State<_AjouterCourseSheet> {
                           nomCourse: c.nomCourse,
                           hippodrome: c.hippodrome,
                           heureDepart: c.heureDepart,
+                          // ★ MANDAT CORRECTIF (§3) : le jour du PROGRAMME est
+                          //   transmis au ticket — l'identité ne glisse pas au
+                          //   jour civil du départ pour une course partie
+                          //   après minuit.
+                          jourProgramme: c.jourProgramme,
                           nomCheval: _nomCheval,
                           numeroCheval: _numCheval,
                           miseEngagee: miseSaisie,

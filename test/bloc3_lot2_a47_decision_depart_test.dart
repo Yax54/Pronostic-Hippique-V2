@@ -58,7 +58,18 @@ List<ZtPartant> _partants() {
 }
 
 /// Course réelle telle que la construit le programme, avec l'heure voulue.
-ZtCourse _course({required String dateStr, required String heure}) => ZtCourse(
+///
+/// ★ MANDAT CORRECTIF — [departEpochMs] est l'INSTANT OFFICIEL du départ,
+///   celui que `zone_turf_service` transmet depuis `heureDepart` du JSON PMU
+///   (`departEpochMs: ts > 0 ? ts : null`, zt_models.dart). Le fournir est
+///   INDISPENSABLE pour un départ après minuit : sans lui, l'instant serait
+///   RECONSTRUIT sur le jour du programme et donc faux de 24 heures (PC-02).
+ZtCourse _course({
+  required String dateStr,
+  required String heure,
+  int? departEpochMs,
+}) =>
+    ZtCourse(
       numCourse: 3,
       anchor: 'R1C3',
       nom: 'PRIX A47 DECISION',
@@ -73,6 +84,7 @@ ZtCourse _course({required String dateStr, required String heure}) => ZtCourse(
       pronosticZt: const <int>[],
       partants: _partants(),
       dateStr: dateStr,
+      departEpochMs: departEpochMs,
     );
 
 ZtReunion _reunion(String dateStr, ZtCourse course) => ZtReunion(
@@ -147,15 +159,73 @@ void main() {
             'un départ établi — il ne faut PAS le neutraliser');
   });
 
-  test('A47-D3 — TÉMOIN : un départ APRÈS minuit reste correctement daté', () {
-    final DateTime maintenant = DateTime.now();
-    final String hier = _ddmmyyyy(maintenant.subtract(const Duration(days: 1)));
-    final String aujourdhui = _ddmmyyyy(maintenant);
+  // ────────────────────────────────────────────────────────────────────────
+  //  ★ MANDAT CORRECTIF — A47-D3 RÉÉCRIT SUR LE CONTRAT PC-02.
+  //
+  //  DÉFAUT DU MONTAGE PRÉCÉDENT (mesuré) : le test ne fournissait PAS
+  //  `departEpochMs`, et ses assertions exigeaient `depart.day == hier.day` —
+  //  c'est-à-dire précisément la RECONSTRUCTION FAUTIVE (programme 27/12 +
+  //  « 00:15 » ⇒ 27/12 00:15) que PC-02 / NA-02 avait corrigée dans les
+  //  BLOCS 1 et 2. Le test validait donc le défaut : il était vert pour la
+  //  mauvaise raison.
+  //
+  //  DONNÉES DU MANDAT, à l'identique : programme du 27/12/2026, départ
+  //  officiel le 28/12/2026 à 00h15, `dateStr = '27122026'`, `heure = '00:15'`,
+  //  `departEpochMs` = instant réel du 28/12 00h15.
+  // ────────────────────────────────────────────────────────────────────────
+  test('A47-D3 — TÉMOIN PC-02 : programme J, départ officiel J+1 à 00h15 ⇒ '
+      'l\'instant officiel est conservé, l\'identité reste le jour du programme',
+      () {
+    // Instant OFFICIEL du départ : le 28/12/2026 à 00h15 (J+1).
+    final DateTime departOfficiel = DateTime(2026, 12, 28, 0, 15);
+    final int departEpochMs = departOfficiel.millisecondsSinceEpoch;
 
-    // Course du programme d'hier, départ publié à 00:15 (après minuit).
-    final ZtCourse course = _course(dateStr: hier, heure: '00:15');
-    final ZtReunion reunion = _reunion(hier, course);
+    final ZtCourse course = _course(
+      dateStr: '27122026',
+      heure: '00:15',
+      departEpochMs: departEpochMs,
+    );
+    final ZtReunion reunion = _reunion('27122026', course);
 
+    // ignore: avoid_print
+    print('[MESURE A47-D3] heure="${course.heure}" '
+        'departEpochMs=$departEpochMs '
+        'instantDepartEtabli=${course.instantDepartEtabli} '
+        'jourDuProgramme=${course.jourDuProgramme}');
+
+    // ① L'INSTANT est celui de la SOURCE, à la microseconde près.
+    final DateTime? depart = course.instantDepartEtabli;
+    expect(depart, isNotNull, reason: 'un horodatage officiel est publié');
+    expect(depart, departOfficiel,
+        reason: '★ le départ officiel J+1 00h15 est CONSERVÉ tel quel');
+    expect(depart!.day, 28,
+        reason: '★ le 28 — et NON le 27 : la reconstruction du jour du '
+            'programme rendrait 27/12 00h15, soit 24 h d\'erreur (PC-02)');
+    expect(depart.month, 12);
+    expect(depart.year, 2026);
+    expect(depart.hour, 0);
+    expect(depart.minute, 15);
+
+    // ② Le JOUR DU PROGRAMME reste le 27 : l'IDENTITÉ ne glisse pas au J+1.
+    expect(course.jourDuProgramme, DateTime(2026, 12, 27),
+        reason: '★ identité officielle = jour du programme (27/12)');
+    expect(course.jourProgrammeJjmmaaaa, '27122026',
+        reason: '★ la clé d\'identité porte le jour du PROGRAMME');
+
+    // ③ L'instant et le jour du programme sont BIEN deux informations
+    //    distinctes (le lendemain n\'est pas le jour du programme).
+    expect(course.jourProgrammeJjmmaaaa,
+        isNot(_ddmmyyyy(depart)),
+        reason: '★ une course de J partant à J+1 : jour du programme ≠ jour '
+            'civil du départ');
+
+    // ④ Décisions temporelles : elles suivent l'INSTANT RÉEL.
+    expect(course.instantDepartEtabli!.isAfter(DateTime(2026, 12, 28, 0, 10)),
+        isTrue);
+    expect(course.instantDepartEtabli!.isBefore(DateTime(2026, 12, 28, 0, 20)),
+        isTrue);
+
+    // ⑤ Le signal de gros pari porte la même séparation.
     final GrosPariSurveiller? signal =
         QuasiGrosParisService.instance.detecterGrosPariPourCourse(
       course: course,
@@ -163,19 +233,24 @@ void main() {
       type: TypeGrosPari.tierce,
     );
     expect(signal, isNotNull);
-    expect(signal!.estTermineeAu(maintenant), isTrue,
-        reason: '★ un départ réellement publié à 00:15, donc passé, est bien '
-            'établi — et hier est bien antérieur à maintenant');
+    expect(signal!.instantDepart, departOfficiel,
+        reason: '★ le signal porte l\'instant officiel, pas une reconstruction');
+    expect(signal.courseKey, 'R1C3_27122026',
+        reason: '★ la clé du signal est le jour du PROGRAMME');
 
-    final DateTime? depart = course.instantDepartEtabli;
-    expect(depart, isNotNull);
-    expect(depart!.day, maintenant.subtract(const Duration(days: 1)).day,
-        reason: '★ le départ reste rattaché au jour du PROGRAMME (hier)');
-    expect(depart.hour, 0);
-    expect(depart.minute, 15);
+    // Avant le départ officiel : la course n'est pas terminée.
+    expect(signal.estTermineeAu(DateTime(2026, 12, 28, 0, 10)), isFalse,
+        reason: '★ 5 min avant le départ officiel ⇒ pas terminée');
+    // Après le départ officiel : elle l'est.
+    expect(signal.estTermineeAu(DateTime(2026, 12, 28, 0, 20)), isTrue,
+        reason: '★ 5 min après le départ officiel ⇒ terminée');
 
-    // Et il ne se confond pas avec le jour courant.
-    expect(_ddmmyyyy(depart), isNot(aujourdhui));
+    // ⑥ CONTRÔLE À J, 23h50 : le départ n'est pas encore atteint, alors que
+    //    le jour du programme (le 27) est déjà commencé depuis 23h50.
+    expect(signal.estTermineeAu(DateTime(2026, 12, 27, 23, 50)), isFalse,
+        reason: '★ à 23h50 le 27/12, le départ officiel du 28/12 00h15 n\'a '
+            'PAS encore eu lieu : la reconstruction du jour du programme '
+            '(27/12 00h15) aurait conclu l\'inverse');
   });
 
   test('A47-D4 — CONTRE-ÉPREUVE : un jour impossible ne produit AUCUN signal '

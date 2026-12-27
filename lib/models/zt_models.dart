@@ -1944,7 +1944,46 @@ class ZtCourse {
   /// ⚠️ NE MODIFIE aucun autre accesseur : `heureDateTime`,
   ///    `heureSurDateProgramme`, `heure` et `dateCourseFiable` gardent
   ///    exactement leur contrat et leurs consommateurs existants.
+  ///
+  /// ─────────────────────────────────────────────────────────────────────────
+  /// ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF : RÉINTÉGRATION DE PC-02 / NA-02.
+  ///
+  /// DÉFAUT MESURÉ (contre-épreuve `bloc3_lot2_a47_decision_depart_test`,
+  /// A47-D3, et jeu de données du mandat) :
+  ///   programme du 27/12/2026 ; départ officiel le 28/12/2026 à 00h15 ;
+  ///   `dateStr = '27122026'` ; `heure = '00:15'` ; `departEpochMs` = instant
+  ///   réel du 28/12 00h15.
+  ///   La version précédente de ce getter RECONSTRUISAIT l'instant à partir du
+  ///   jour du programme et de `HH:mm` et rendait donc le 27/12 à 00h15 — une
+  ///   erreur de 24 HEURES. C'était exactement le défaut PC-02 / NA-02 déjà
+  ///   corrigé dans les BLOCS 1 et 2 (`heureDateTime`) : la correction avait
+  ///   été RÉINTRODUITE par le nouvel accesseur.
+  ///
+  /// SOLUTION (mandat, à l'identique) : l'instant officiel déjà disponible
+  /// (`departEpochMs`) est PRIORITAIRE. Aucune reconstruction quand la source
+  /// a publié l'instant ; aucun mécanisme temporel concurrent n'est créé — on
+  /// réutilise le contrat existant de `heureDateTime` (PC-02).
+  ///
+  /// Repli (source muette, cache antérieur) : uniquement ce qui est
+  /// effectivement établi par la source — le jour du programme et une heure
+  /// lisible. Ni J, ni J+1 ne sont jamais supposés.
+  ///
+  /// DISTINCTIONS MAINTENUES :
+  ///   • jour du programme    → `jourDuProgramme` / `dateDuProgrammeConnue` ;
+  ///   • instant officiel    → ce getter, prioritairement `departEpochMs` ;
+  ///   • heure inconnue      → `heure == ''` / `'?'` ou illisible ⇒ `null` ;
+  ///   • date inconnue       → `dateStr` invalide ⇒ `null` ;
+  ///   • contradiction       → jamais résolue arbitrairement : l'instant publié
+  ///     fait foi, aucune heure n'est recollée sur une autre journée.
   DateTime? get instantDepartEtabli {
+    // 1) L'INSTANT OFFICIEL, quand la source l'a publié. Priorité absolue :
+    //    c'est la seule valeur qui traverse correctement minuit.
+    final int? ms = departEpochMs;
+    if (ms != null && ms > 0) {
+      return DateTime.fromMillisecondsSinceEpoch(ms);
+    }
+
+    // 2) Repli : jour du programme + heure lisible. Aucune autre hypothèse.
     final jour = jourDuProgramme;
     if (jour == null) return null;
     final parts = heure.split(':');
@@ -1954,6 +1993,20 @@ class ZtCourse {
     if (h == null || h < 0 || h > 23) return null;
     if (m == null || m < 0 || m > 59) return null;
     return DateTime(jour.year, jour.month, jour.day, h, m);
+  }
+
+  /// ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF : LE JOUR DU PROGRAMME AU FORMAT CLÉ
+  ///   (`JJMMAAAA`), ou `null` s'il n'est pas établi.
+  ///
+  /// C'est l'AUTORITÉ D'IDENTITÉ d'une course. Elle ne se confond JAMAIS avec
+  /// le jour civil de l'instant de départ : une course du programme du 27/12
+  /// partant le 28/12 à 00h15 porte l'identité `…_27122026`, et son instant de
+  /// départ est le 28/12 00h15. Les deux informations sont distinctes et le
+  /// restent (mandat correctif, §3).
+  String? get jourProgrammeJjmmaaaa {
+    if (!dateDuProgrammeConnue) return null;
+    // `dateStr` est déjà `JJMMAAAA` et calendairement validé ci-dessus.
+    return dateStr;
   }
 
   DateTime get heureSurDateProgramme {
