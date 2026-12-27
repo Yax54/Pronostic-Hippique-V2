@@ -5025,15 +5025,63 @@ class IaMemoryService extends ChangeNotifier {
       tauxReussite:  tauxRInval ?? 50.0,
     );
 
+    // ★ BLOC 3 / LOT 2 — §4 A47 — LA DATE DU PRONOSTIC N'EST JAMAIS UNE
+    //   SENTINELLE.
+    //
+    //   DÉFAUT MESURÉ (contre-épreuve `bloc3_lot2_a47_date_pronostic_test`,
+    //   A47-I1) : pour un pronostic ABSENT de la mémoire (`idx < 0`),
+    //   `datePronostic` recevait `course.heureSurDateProgramme`, qui vaut
+    //   `DateTime(2000,1,1,h,m)` quand `dateStr` est vide. [MESURÉ] avant
+    //   correction : datePronostic = 2000-01-01 13:45 → `_purgerVieuxPronostics`
+    //   le juge « > 90 jours sans résultat » et le SUPPRIME IMMÉDIATEMENT
+    //   (`🧹 Purge : 1 pronostics supprimés`), avant même que la sauvegarde ne
+    //   le rende visible. Une connaissance réelle était donc détruite par une
+    //   date fabriquée.
+    //
+    //   CORRECTION : on réutilise le mécanisme EXISTANT de datation
+    //   (`_dateReelleDeLaCourse`, A-3) — celui-là même qu'emploie
+    //   `enregistrerPronostic` — et on applique la règle « ne rien écrire
+    //   plutôt que d'inventer » : si la date n'est pas déterminable sans
+    //   invention, le recalcul ne crée AUCUNE fiche. Aucune règle de purge ni
+    //   de conservation n'est modifiée : `_maxPronosticsAge = 90` et
+    //   `_maxPronostics = 600` restent intacts.
+    //
+    //   ORDRE DE RÉSOLUTION (aucune invention, aucun changement de mécanisme
+    //   IA, réemploi strict de l'existant) :
+    //     1. `idx >= 0` : la date d'origine de la fiche est conservée telle
+    //        quelle (un recalcul ne réécrit pas une date historique) ;
+    //     2. sinon, la date PUBLIÉE PAR LA COURSE elle-même :
+    //        `instantDepartEtabli` (jour certain + heure lisible) ou, à défaut,
+    //        `jourDuProgramme` (jour certain, minuit = jour seul, aucune heure
+    //        prétendue). Ces deux accesseurs A47 rendent `null` là où
+    //        `heureSurDateProgramme` rendait la sentinelle 2000-01-01 ;
+    //     3. sinon seulement, la date d'identité portée par la clé via
+    //        `_dateReelleDeLaCourse` (A-3) ;
+    //     4. si tout est `null` : refus local, aucune fiche créée.
+    DateTime? datePronosticReel;
+    if (idx >= 0) {
+      // La date d'origine est conservée telle quelle.
+      datePronosticReel = _pronostics[idx].datePronostic;
+    } else {
+      datePronosticReel =
+          course.instantDepartEtabli ?? course.jourDuProgramme;
+      datePronosticReel ??= _dateReelleDeLaCourse(courseKey, course);
+      if (datePronosticReel == null) {
+        if (kDebugMode) {
+          debugPrint('[IaMemory][A47] recalcul REFUSÉ — date de course '
+              'indéterminable : $courseKey (dateStr="${course.dateStr}") '
+              '— aucune date inventée, aucune fiche créée');
+        }
+        return; // aucun calcul écrit, aucune insertion, aucune purge induite
+      }
+    }
+
     final nouveauPronostic = IaPronostic(
       courseKey: courseKey,
       nomCourse: course.nom.isNotEmpty ? course.nom : 'Course ${course.numCourse}',
       hippodrome: hippoI,
       discipline: course.type,
-      // Conserver la date originale si possible, sinon maintenant
-      datePronostic: idx >= 0
-          ? _pronostics[idx].datePronostic
-          : course.heureSurDateProgramme,
+      datePronostic: datePronosticReel,
       scoresIA: scores,
       scoresCriteres: scoresCriteres,
       varianceScores: variance,
