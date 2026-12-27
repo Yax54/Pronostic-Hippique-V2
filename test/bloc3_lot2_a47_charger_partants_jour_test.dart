@@ -155,10 +155,18 @@ void main() {
   });
 
   // ── 3 ────────────────────────────────────────────────────────────────────
-  //  Même question quand le jour est établi par l'INSTANT DE DÉPART publié
-  //  (`departEpochMs`) — source fiable, déjà consommée par cette même méthode.
-  test('A47-P3 CONTRE-ÉPREUVE — `dateStr` vide, jour établi par '
-      '`departEpochMs` ⇒ quel jour est réellement demandé ?', () async {
+  //  FRONTIÈRE N° 1 (consigne de reprise) : LE JOUR CIVIL D'UN DÉPART N'EST
+  //  PAS LE JOUR DU PROGRAMME. Une course du programme du 24/12 peut partir le
+  //  25/12 à 00:15. Utiliser le jour civil de `departEpochMs` comme identité
+  //  de PROGRAMME serait donc faux d'un jour dans ce cas — et, en l'absence de
+  //  toute autre source, ce serait une date SUPPOSÉE.
+  //
+  //  MESURE : `dateStr` vide, `reunion.dateStr` vide, seul `departEpochMs`
+  //  présent ⇒ l'ancien code demandait le jour du départ (ou le jour courant
+  //  avant la 3ᵉ passe). Aucune identité de programme n'est démontrée.
+  test('A47-P3 TÉMOIN — `dateStr` ET `reunion.dateStr` vides, seul '
+      '`departEpochMs` présent ⇒ aucune acquisition (aucune date supposée)',
+      () async {
     // Instant de départ publié : 3 jours plus tôt, milieu de journée UTC.
     final int departMs =
         DateTime.utc(autreJour.year, autreJour.month, autreJour.day, 12)
@@ -173,29 +181,29 @@ void main() {
 
     // ignore: avoid_print
     print('[MESURE A47-P3] urls=${urls.map((u) => u.path).toList()} '
-        'attendu=$autreJourStr jourCourant=$aujourdhuiStr');
+        'depart=$autreJourStr jourCourant=$aujourdhuiStr');
 
-    final bool demandeLeBonJour =
-        urls.any((u) => u.path.contains('/$autreJourStr/'));
-    final bool demandeAujourdhui =
-        urls.any((u) => u.path.contains('/$aujourdhuiStr/'));
-
-    // ignore: avoid_print
-    print('[MESURE A47-P3] bonJour=$demandeLeBonJour '
-        'jourCourant=$demandeAujourdhui');
-
-    expect(demandeLeBonJour, isTrue,
-        reason: '★ l\'instant de départ publié établit le jour : c\'est lui '
-            'qui doit être demandé');
-    expect(demandeAujourdhui, isFalse,
-        reason: '★ aucune attribution au jour courant quand le jour est connu');
+    expect(urls, isEmpty,
+        reason: '★ le jour civil du DÉPART ne démontre pas le jour du '
+            'PROGRAMME : aucune requête ne doit partir');
+    expect(urls.any((u) => u.path.contains('/$autreJourStr/')), isFalse,
+        reason: '★ le jour du départ n\'est pas une identité de programme');
+    expect(urls.any((u) => u.path.contains('/$aujourdhuiStr/')), isFalse,
+        reason: '★ et le jour courant n\'est pas une identité démontrée');
   });
 
   // ── 4 ────────────────────────────────────────────────────────────────────
-  //  NON-RÉGRESSION : jour réellement INCONNU ⇒ le jour courant reste le
-  //  repli historique (aucune régression du chemin d'ouverture directe).
-  test('A47-P4 TÉMOIN — jour INCONNU partout ⇒ repli sur le jour courant '
-      'conservé', () async {
+  //  FRONTIÈRE N° 2 (consigne de reprise) : « lorsque toute date est inconnue,
+  //  vérifier que le repli `_todayStr()` ne peut pas attribuer les participants
+  //  d'une autre course à une course historique non identifiée. Une date
+  //  supposée ne constitue pas une identité démontrée. »
+  //
+  //  MESURE : quand AUCUNE source ne porte de jour, l'acquisition était
+  //  attribuée au jour COURANT. Pour une course historique dont la date a été
+  //  perdue (cache antérieur, objet construit sans date), les partants
+  //  d'AUJOURD'HUI étaient donc rattachés à cette course d'un AUTRE jour.
+  test('A47-P4 CONTRE-ÉPREUVE — toutes dates INCONNUES ⇒ aucune acquisition '
+      'ne peut être attribuée à un jour SUPPOSÉ', () async {
     final List<Uri> urls = await _avecJournal(() async {
       await ZoneTurfService.chargerPartantsCourse(
         _course(dateStr: ''),
@@ -204,9 +212,51 @@ void main() {
     });
 
     // ignore: avoid_print
-    print('[MESURE A47-P4] urls=${urls.map((u) => u.path).toList()}');
+    print('[MESURE A47-P4] urls=${urls.map((u) => u.path).toList()} '
+        'jourCourant=$aujourdhuiStr');
 
-    expect(urls.any((u) => u.path.contains('/$aujourdhuiStr/')), isTrue,
-        reason: '★ sans aucune information de jour, le repli est le jour courant');
+    expect(urls.any((u) => u.path.contains('/$aujourdhuiStr/')), isFalse,
+        reason: '★ le jour courant est une date SUPPOSÉE : il n\'identifie pas '
+            'une course historique non datée — aucune requête ne doit partir');
+    expect(urls, isEmpty,
+        reason: '★ « ne rien acquérir plutôt que d\'inventer une identité »');
+  });
+
+  // ── 5 ────────────────────────────────────────────────────────────────────
+  //  FRONTIÈRE N° 1 (consigne de reprise) : « programme du jour J avec départ
+  //  réel à J+1 après minuit : conserver la bonne identité de programme pour
+  //  les acquisitions PMU. »
+  //
+  //  L'instant publié tombe le LENDEMAIN (J+1 à 00:15) mais la course
+  //  appartient au PROGRAMME de J. L'identité de programme doit primer :
+  //  c'est `dateStr` de la course, pas le jour civil du départ.
+  test('A47-P5 TÉMOIN — programme du 24/12 partant le 25/12 à 00:15 ⇒ '
+      'l\'acquisition reste celle du PROGRAMME (24/12)', () async {
+    final DateTime jourProgramme = autreJour;
+    final String jourProgrammeStr = _ddmmyyyy(jourProgramme);
+    final DateTime lendemain = jourProgramme.add(const Duration(days: 1));
+    final String lendemainStr = _ddmmyyyy(lendemain);
+
+    // Départ publié : J+1 à 00:15 (heure locale).
+    final int departMs =
+        DateTime(lendemain.year, lendemain.month, lendemain.day, 0, 15)
+            .millisecondsSinceEpoch;
+
+    final List<Uri> urls = await _avecJournal(() async {
+      await ZoneTurfService.chargerPartantsCourse(
+        _course(dateStr: jourProgrammeStr, departEpochMs: departMs, heure: '00:15'),
+        _reunion(jourProgrammeStr),
+      );
+    });
+
+    // ignore: avoid_print
+    print('[MESURE A47-P5] urls=${urls.map((u) => u.path).toList()} '
+        'programme=$jourProgrammeStr lendemain=$lendemainStr');
+
+    expect(urls.any((u) => u.path.contains('/$jourProgrammeStr/')), isTrue,
+        reason: '★ l\'identité de PROGRAMME (24/12) est celle de l\'acquisition');
+    expect(urls.any((u) => u.path.contains('/$lendemainStr/')), isFalse,
+        reason: '★ le jour civil du DÉPART (25/12) n\'est pas le jour du '
+            'programme — il ne doit pas piloter l\'acquisition');
   });
 }

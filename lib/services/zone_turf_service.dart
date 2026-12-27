@@ -2854,24 +2854,39 @@ class ZoneTurfService {
     //   ORDRE DE RÉSOLUTION (aucune date inventée, aucune secondaire ajoutée) :
     //     1. `course.dateStr` — le jour porté par la course ;
     //     2. `reunion.dateStr` — le jour porté par SA réunion ;
-    //     3. le jour civil de `departEpochMs` — l'instant publié par la source,
-    //        déjà consommé par cette même méthode (`instantDepartReel`) ;
-    //     4. `_todayStr()` — repli historique, quand le jour est réellement
-    //        INCONNU partout (comportement d'origine préservé).
-    //   Chaque candidat n'est retenu que s'il est CALENDAIREMENT VALIDE
-    //   (`estDateCourseCalendaireValide`), donc jamais `'32022026'`.
+    //     3. sinon : AUCUNE IDENTITÉ DE JOUR ÉTABLIE ⇒ AUCUNE ACQUISITION.
+    //
+    //   FRONTIÈRE N° 1 — PROGRAMME DE J, DÉPART RÉEL À J+1 APRÈS MINUIT :
+    //   le jour du PROGRAMME (`dateStr`) prime toujours. Le jour civil de
+    //   l'instant de départ n'est PAS le jour du programme ; il ne doit donc
+    //   jamais servir à choisir l'identité de l'acquisition. Témoin A47-P5.
+    //
+    //   FRONTIÈRE N° 2 — TOUTE DATE INCONNUE : l'ancien repli `_todayStr()`
+    //   attribuait au jour COURANT les partants d'une course historique non
+    //   identifiée. [MESURÉ] contre-épreuve A47-P4 : `/programme/27122026/...`
+    //   partait pour une course dont AUCUNE date n'était connue. Une date
+    //   SUPPOSÉE n'est pas une identité démontrée : on ne rapporte donc plus
+    //   « aucun partant » comme une réponse — on rend une liste VIDE, sans
+    //   aucune requête réseau. Motif identique à A47-I3 / A-3 : « ne rien
+    //   écrire plutôt que d'inventer ».
+    //
+    //   Non-régression du chemin d'ouverture directe : une fiche course
+    //   construite en production porte TOUJOURS `dateStr` (programme chargé,
+    //   `ZtReunion.fromJson` propage la date, coordonnateur date ses courses) ;
+    //   le seul cas où elle est vide est précisément une identité perdue.
     String jourValide(String brut) =>
         estDateCourseCalendaireValide(brut) ? brut : '';
 
     String dateStr = jourValide(course.dateStr);
     if (dateStr.isEmpty) dateStr = jourValide(reunion.dateStr);
     if (dateStr.isEmpty) {
-      final int? ms = course.departEpochMs;
-      if (ms != null && ms > 0) {
-        dateStr = _dateToStr(DateTime.fromMillisecondsSinceEpoch(ms));
+      if (kDebugMode) {
+        debugPrint('[ZoneTurf][A47] partants NON ACQUIS — identité de jour '
+            'indéterminée : R$numR/C$numC (dateStr="${course.dateStr}", '
+            'reunion.dateStr="${reunion.dateStr}") — aucune date supposée');
       }
+      return [];
     }
-    if (dateStr.isEmpty) dateStr = _todayStr();
     final partants =
         await _chargerPartants(dateStr, numR, numC, course.heureDateTime,
             discipline: course.type,
