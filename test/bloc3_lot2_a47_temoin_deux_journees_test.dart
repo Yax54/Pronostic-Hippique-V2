@@ -42,6 +42,7 @@
 //     construire la clé ici autrement que pour la RELIRE.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -50,6 +51,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart'; // InMemorySharedPreferencesStore (comptage des ecritures)
 
 import 'package:pronostic_hippique/main.dart' show NavigationNotifier;
 import 'package:pronostic_hippique/providers/pmu_provider.dart';
@@ -201,6 +203,40 @@ String _programme(DateTime dep) => json.encode(<String, dynamic>{
 final List<String> _datesRapports = <String>[];
 void _viderJournal() => _datesRapports.clear();
 
+// ───────── PORTES DE SYNCHRONISATION (démonstration des DEUX ordres) ────────
+//
+//  ★ MANDAT CORRECTIF §3 (8ᵉ passe). Aucune réponse n'est PRÉREMPLIE ni
+//    fabriquée : les corps servis restent ceux de la journée demandée. Seul
+//    l'INSTANT DE LIBÉRATION de la réponse est décidé par le test, au moyen
+//    d'un `Completer`. C'est ce qui permet d'imposer l'ordre de réception des
+//    deux sources — arrivée officielle et rapports — et de le démontrer.
+//
+//  Sans porte armée (`null`), le comportement est strictement celui d'avant.
+
+/// Porte bloquant la réponse `/participants` (donc l'arrivée officielle).
+Completer<void>? _porteParticipants;
+
+/// Porte bloquant la réponse `/rapports-definitifs`.
+Completer<void>? _porteRapports;
+
+/// La requête est-elle RÉELLEMENT partie (le handler a-t-il été atteint) ?
+bool _participantsAtteints = false;
+bool _rapportsAtteints = false;
+
+void _armerLesPortes({Completer<void>? participants, Completer<void>? rapports}) {
+  _porteParticipants = participants;
+  _porteRapports = rapports;
+  _participantsAtteints = false;
+  _rapportsAtteints = false;
+}
+
+void _desarmerLesPortes() {
+  _porteParticipants = null;
+  _porteRapports = null;
+  _participantsAtteints = false;
+  _rapportsAtteints = false;
+}
+
 String? _dateDansUrl(Uri url) {
   final m = RegExp(r'/programme/(\d{8})').firstMatch(url.path);
   return m?.group(1);
@@ -217,6 +253,11 @@ Future<T> _avecPmu<T>(Future<T> Function() action) {
 
     if (p.contains('rapports-definitifs')) {
       _datesRapports.add(date ?? '?');
+      // ★ PORTE : la requête est partie. La réponse ne part que quand le test
+      //   l'autorise — c'est ce qui impose l'ORDRE de réception.
+      _rapportsAtteints = true;
+      final porte = _porteRapports;
+      if (porte != null) await porte.future;
       if (date == _jourProgramme) {
         return http.Response(_rapportsDeLaJourneeA(), 200, headers: entetes);
       }
@@ -226,6 +267,10 @@ Future<T> _avecPmu<T>(Future<T> Function() action) {
       return http.Response('[]', 404, headers: entetes);
     }
     if (p.contains('participants')) {
+      // ★ PORTE : idem pour l'arrivée officielle.
+      _participantsAtteints = true;
+      final porte = _porteParticipants;
+      if (porte != null) await porte.future;
       if (date == _jourProgramme) {
         return http.Response(
             _participantsDeLaJournee(_arriveeProgramme), 200,
@@ -358,6 +403,270 @@ Future<void> _viderSuivi() async {
   for (final k in AlertService.instance.trackedCourses.keys.toList()) {
     await AlertService.instance.retirerSuivi(k);
   }
+}
+
+/// Comptage des ÉCRITURES RÉELLES du magasin de préférences.
+///
+/// ★ POURQUOI CE COMPTEUR : la démonstration exige « le gain est persisté UNE
+///   SEULE FOIS ». Lire l'état final ne le prouve pas — une écriture doublée
+///   laisse le même état final. On compte donc les appels à `setValue` du
+///   magasin, c'est-à-dire les écritures qui atteignent réellement le support.
+///
+///   ⚠️ Ce n'est PAS un mécanisme de production : c'est un magasin de test.
+class _MagasinCompteur extends InMemorySharedPreferencesStore {
+  _MagasinCompteur() : super.empty();
+
+  /// Clés écrites, dans l'ordre, avec leur contenu décodé au moment de
+  /// l'écriture (pour prouver le CONTENU à chaque écriture, pas seulement la
+  /// dernière).
+  final List<String> journalEcritures = <String>[];
+
+  /// Nombre d'écritures de la liste des tickets suivis qui portaient DÉJÀ un
+  /// verdict (`etatGain`) sur le ticket du jour du programme.
+  int ecrituresAvecVerdict = 0;
+
+  /// Nombre d'écritures de la liste des tickets suivis.
+  int ecrituresTickets = 0;
+
+  /// Nombre d'écritures de verdict sur le ticket du jour du programme.
+  int ecrituresVerdictTicketProgramme = 0;
+
+  /// `true` une fois le marqueur de comptage activé (après le montage et la
+  /// stabilisation du harnais : les écritures du harnais lui-même ne sont pas
+  /// comptées).
+  bool compter = false;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (compter && key == 'flutter.tracked_courses_v1' && value is List) {
+      ecrituresTickets++;
+      journalEcritures.add('tracked_courses_v1');
+      final liste = value.cast<String>();
+      var verdictSurProgramme = 0;
+      for (final brut in liste) {
+        final m = jsonDecode(brut) as Map<String, dynamic>;
+        if (m['etatGain'] != null) {
+          if (m['jourProgramme'] == _jourProgramme) {
+            verdictSurProgramme++;
+          }
+        }
+      }
+      if (verdictSurProgramme > 0) {
+        ecrituresAvecVerdict++;
+        if (verdictSurProgramme > 0) ecrituresVerdictTicketProgramme++;
+      }
+    }
+    return super.setValue(valueType, key, value);
+  }
+}
+
+late _MagasinCompteur _magasin;
+
+/// Attente à base de `pump` — OBLIGATOIRE sous `testWidgets`.
+///
+/// ⚠️ MESURÉ : `Future.delayed(...)` (donc `_attendreQue` et
+/// `_attendreFinDesTraitements`) NE REND JAMAIS LA MAIN sous `testWidgets` :
+/// la zone est en FakeAsync, aucune horloge n'avance sans `pump`. Le test
+/// restait donc suspendu indéfiniment (mesuré : 600 s sans sortie, puis
+/// processus `flutter_tester` orphelin). Ce n'est PAS un défaut de production.
+/// Ici on avance l'horloge simulée par `tester.pump`, ce qui est exactement
+/// la manière prévue par `flutter_test`.
+Future<bool> _pomperJusquA(
+  WidgetTester tester,
+  bool Function() condition, {
+  int maxPumps = 600,
+}) async {
+  for (var i = 0; i < maxPumps; i++) {
+    if (condition()) return true;
+    await tester.pump(const Duration(milliseconds: 25));
+  }
+  return condition();
+}
+
+/// Laisse tourner les microtâches et les continuations.
+Future<void> _pomper(WidgetTester tester, {int pumps = 20}) async {
+  for (var i = 0; i < pumps; i++) {
+    await tester.pump(const Duration(milliseconds: 25));
+  }
+}
+
+/// Le témoin des DEUX ORDRES, avec l'ordre de réception IMPOSÉ par `Completer`.
+///
+///  • `rapportsEnPremier == true`  : les rapports sont libérés d'abord, et
+///    l'arrivée officielle ensuite — c'est l'ordre qui PERDAIT le verdict
+///    avant la correction ;
+///  • `rapportsEnPremier == false` : l'arrivée officielle est libérée d'abord,
+///    les rapports ensuite.
+///
+///  Aucune réponse n'est fabriquée : les corps servis sont ceux de la journée
+///  demandée. Aucun `arriveeGroupes` n'est prérempli sur le ticket.
+Future<void> _jouerLesDeuxOrdres(
+  WidgetTester tester, {
+  required bool rapportsEnPremier,
+}) async {
+  final String cleProg = 'R1C1_$_jourProgramme';
+
+  // ── ① TICKET RÉEL : ni `arriveeGroupes`, ni verdict. C'est la production
+  //   qui les produira, par la requête HTTP.
+  final TrackedCourse ticketProg = _ticketAPrendre(
+    jourProgramme: _jourProgramme,
+    heureDepart: _depart,
+    storageKey: '${cleProg}_ticket',
+    iaMemKey: cleProg,
+  );
+  expect(ticketProg.arriveeGroupes, isNull,
+      reason: 'HARNAIS : aucun `arriveeGroupes` n\'est prérempli');
+  expect(ticketProg.etatGain, isNull,
+      reason: 'HARNAIS : aucun verdict n\'est prérempli');
+
+  // ── ② Double de canal installé AVANT le reset.
+  //   ★ MESURÉ : sans lui, `AlertService.recharger()` (appelé par `_reset`)
+  //   NE REND JAMAIS la main sous `testWidgets` (zone FakeAsync) — le test
+  //   restait suspendu. C'est le même préalable que `_resetSuivi`, et il est
+  //   nécessaire ici parce que ce chemin appelle `_reset` directement.
+  installerDoubleCanalFileNotifs(null);
+
+  await _reset(tracked: <TrackedCourse>[ticketProg]);
+
+  // ── ② bis Magasin compteur installé APRÈS le reset.
+  //   ★ MESURÉ : `_reset` appelle `SharedPreferences.setMockInitialValues`, qui
+  //   REMPLACE `SharedPreferencesStorePlatform.instance` par un magasin neuf.
+  //   Un compteur posé avant était donc écrasé, et le comptage lisait 0 alors
+  //   que le verdict était bien écrit (`etatGain=attribue`, `totalRetour=360`).
+  //   On l'installe donc APRÈS, sans `resetStatic()` : le cache de
+  //   `SharedPreferences` reste celui du reset, et toutes les écritures de la
+  //   production passent désormais par le compteur.
+  _magasin = _MagasinCompteur();
+  SharedPreferencesStorePlatform.instance = _magasin;
+
+  // ── ③ PORTES ARMÉES : les deux réponses sont RETENUES côté serveur simulé.
+  final Completer<void> porteRapports = Completer<void>();
+  final Completer<void> porteParticipants = Completer<void>();
+  _armerLesPortes(participants: porteParticipants, rapports: porteRapports);
+
+  _viderJournal();
+  late PmuProvider pmu;
+  try {
+    await _avecPmu(() async {
+      pmu = PmuProvider();
+      await pmu.reloadPredictions();
+      await _monterEcran(tester, pmu);
+
+      // ── ④ LES DEUX REQUÊTES SONT PARTIES, ET AUCUNE RÉPONSE N'EST ENCORE
+      //   DONNÉE. C'est l'état « les deux sont en vol » : rien ne doit être
+      //   écrit, et surtout pas un verdict.
+      await _pomperJusquA(
+          tester, () => _participantsAtteints && _rapportsAtteints);
+      expect(_participantsAtteints, isTrue,
+          reason: 'TÉMOIN : la requête d\'arrivée officielle est bien partie');
+      expect(_rapportsAtteints, isTrue,
+          reason: 'TÉMOIN : la requête de rapports est bien partie');
+
+      final prefs0 = await SharedPreferences.getInstance();
+      final avant =
+          prefs0.getStringList('tracked_courses_v1') ?? const <String>[];
+      final avantMap = avant
+          .map((s) => jsonDecode(s) as Map<String, dynamic>)
+          .firstWhere((m) => m['storageKey'] == '${cleProg}_ticket');
+      expect(avantMap['etatGain'], isNull,
+          reason: '① AUCUNE réponse n\'est arrivée ⇒ AUCUN verdict écrit');
+
+      // ── ⑤ ON LIBÈRE DANS L'ORDRE VOULU, PUIS ON ATTEND L'AUTRE.
+      _magasin.compter = true;
+      if (rapportsEnPremier) {
+        porteRapports.complete();
+        // Les rapports sont LÀ ; l'arrivée ne l'est pas encore.
+        await _pomper(tester);
+        // ① bis : UNE SEULE source est arrivée ⇒ TOUJOURS aucun verdict.
+        final prefs1 = await SharedPreferences.getInstance();
+        final etat1 =
+            (prefs1.getStringList('tracked_courses_v1') ?? const <String>[])
+                .map((s) => jsonDecode(s) as Map<String, dynamic>)
+                .firstWhere((m) => m['storageKey'] == '${cleProg}_ticket');
+        expect(etat1['etatGain'], isNull,
+            reason: '① les rapports seuls ne suffisent PAS : le verdict attend '
+                'l\'arrivée officielle');
+        porteParticipants.complete();
+      } else {
+        porteParticipants.complete();
+        await _pomper(tester);
+        porteRapports.complete();
+      }
+
+      // ── ⑥ ATTENTE DÉTERMINISTE DE FIN DES TRAITEMENTS (aucun délai
+      //   arbitraire : on attend les futurs réellement en vol).
+      await _pomperJusquA(tester, () {
+        final tc = AlertService.instance.trackedCourses['${cleProg}_ticket'];
+        return tc?.etatGain != null;
+      });
+      await _pomper(tester, pumps: 40);
+    });
+    await pmu.sauvegardeTerminee();
+  } finally {
+    _desarmerLesPortes();
+  }
+
+  // ── ⑦ MESURES ─────────────────────────────────────────────────────────
+  final prefs = await SharedPreferences.getInstance();
+  final bruts = prefs.getStringList('tracked_courses_v1') ?? const <String>[];
+  final suivis =
+      bruts.map((s) => jsonDecode(s) as Map<String, dynamic>).toList();
+  final Map<String, dynamic>? suiviProg =
+      suivis.where((m) => m['storageKey'] == '${cleProg}_ticket').firstOrNull;
+
+  final rapportsAttribues =
+      (suiviProg?['rapportsAttribues'] as List?) ?? const <dynamic>[];
+  final double totalRetour = rapportsAttribues.fold<double>(
+    0.0,
+    (acc, e) =>
+        acc + (((e as Map)['montantRetour'] as num?)?.toDouble() ?? 0.0),
+  );
+
+  // ignore: avoid_print
+  print('[MESURE T-DJ-2${rapportsEnPremier ? "b" : "c"}] ordre='
+      '${rapportsEnPremier ? "RAPPORTS d abord" : "ARRIVEE d abord"} '
+      'datesRapportsDemandees=$_datesRapports '
+      'etatGain=${suiviProg?['etatGain']} '
+      'jourProgramme=${suiviProg?['jourProgramme']} '
+      'totalRetour=$totalRetour '
+      'ecrituresTickets=${_magasin.ecrituresTickets} '
+      'ecrituresAvecVerdict=${_magasin.ecrituresAvecVerdict}');
+
+  // ② LE VERDICT ET LE GAIN SONT PERSISTÉS.
+  expect(suiviProg, isNotNull);
+  expect(suiviProg!['etatGain'], 'attribue',
+      reason: '② le verdict est écrit dès que les DEUX sources sont là — '
+          'quel que soit l\'ordre de réception');
+  expect(suiviProg['jourProgramme'], _jourProgramme,
+      reason: 'identité conservée : jour du programme');
+
+  // ④ LE GAIN EST CELUI DE LA JOURNÉE DU PROGRAMME.
+  expect(rapportsAttribues, isNotEmpty,
+      reason: '④ un rapport officiel est attribué au ticket');
+  expect(totalRetour, closeTo(20.0 * 18.0, 0.01),
+      reason: '④ mise 20 € × dividende officiel 18,00 € de la journée du '
+          'programme = 360,00 €');
+  expect(totalRetour, isNot(closeTo(20.0 * 40.0, 0.01)),
+      reason: '④ jamais le dividende 40,00 € de l\'autre journée');
+
+  // ③ UNE SEULE ÉCRITURE PORTANT VERDICT.
+  expect(_magasin.ecrituresAvecVerdict, 1,
+      reason: '③ le verdict est persisté UNE SEULE FOIS : ni l\'arrivée en '
+          'second, ni l\'ordre inverse ne déclenchent une seconde écriture');
+
+  // ⑤ LA JOURNÉE DU DÉPART NE REÇOIT AUCUN VERDICT.
+  expect(_datesRapports.every((d) => d == _jourProgramme), isTrue,
+      reason: '⑤ les rapports sont demandés sur le jour du programme seulement');
+
+  // RELECTURE : le verdict relu depuis le disque ne change pas.
+  await AlertService.instance.recharger();
+  final tcRelu = AlertService.instance.trackedCourses['${cleProg}_ticket'];
+  expect(tcRelu?.etatGain?.name, 'attribue',
+      reason: '④ après rechargement, le verdict relu est le même');
+  expect(tcRelu?.jourProgramme, _jourProgramme);
+
+  await _demonterEcran(tester);
+  _magasin.compter = false;
 }
 
 /// Prépare un état où des tickets suivis SONT PERSISTÉS, comme la production
@@ -822,5 +1131,43 @@ void main() {
     } finally {
       await _viderSuivi();
     }
+  });
+  // ══════════════════════════════════════════════════════════════════════
+  //  T-DJ-2b / T-DJ-2c — LES DEUX ORDRES DE RÉCEPTION, PROUVÉS
+  //
+  //  ★ MANDAT CORRECTIF §3 (8ᵉ passe).
+  //
+  //  DÉFAUT CORRIGÉ (mesuré au commit 79885bb) : les rapports et l'arrivée
+  //  officielle sont acquis EN PARALLÈLE par `initState`. Quand les rapports
+  //  arrivaient en PREMIER, `_majGainReelDansProfil` lisait
+  //  `course.arriveeGroupes` (encore `null`) et sortait au garde : le verdict
+  //  n'était JAMAIS écrit. L'ordre inverse fonctionnait — par hasard.
+  //
+  //  ICI, l'ordre n'est PAS laissé au hasard du réseau : il est IMPOSÉ par
+  //  deux `Completer` qui retiennent la réponse tant que le test ne la libère
+  //  pas. Aucune réponse n'est préremplie : les corps servis sont ceux de la
+  //  journée demandée, exactement comme en production.
+  //
+  //  Ce qui est vérifié dans CHAQUE ordre :
+  //    ① rien n'est écrit tant que les DEUX sources ne sont pas là ;
+  //    ② dès qu'elles le sont, le verdict ET le gain sont persistés ;
+  //    ③ le gain est persisté UNE SEULE FOIS (comptage des écritures réelles
+  //       du magasin de préférences) ;
+  //    ④ le gain relu est celui de la journée du programme (mise 20 ×
+  //       dividende 18,00 € = 360,00 €), jamais celui de l'autre journée
+  //       (40,00 €) ;
+  //    ⑤ aucune écriture de verdict sur la journée du départ.
+  // ══════════════════════════════════════════════════════════════════════
+
+  testWidgets('T-DJ-2b — ORDRE A : les RAPPORTS arrivent en premier, '
+      "l'arrivée officielle ensuite : le verdict est écrit dès que les deux "
+      'sont là, une seule fois', (WidgetTester tester) async {
+    await _jouerLesDeuxOrdres(tester, rapportsEnPremier: true);
+  });
+
+  testWidgets('T-DJ-2c — ORDRE B : l\'ARRIVÉE OFFICIELLE arrive en premier, '
+      'les rapports ensuite : le verdict est écrit dès que les deux sont là, '
+      'une seule fois', (WidgetTester tester) async {
+    await _jouerLesDeuxOrdres(tester, rapportsEnPremier: false);
   });
 }

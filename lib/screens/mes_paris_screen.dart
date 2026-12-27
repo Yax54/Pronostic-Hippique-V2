@@ -1211,6 +1211,23 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
   TrackedCourse get course => widget.course;
   AlertService get alertSvc => widget.alertSvc;
 
+  /// ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF §3 (7ᵉ passe) — LE TICKET RÉELLEMENT
+  ///   ACTUALISÉ.
+  ///
+  ///   `widget.course` est un INSTANTANÉ figé au moment où la carte a été
+  ///   construite. Or `enregistrerResultatPari` remplace l'entrée DANS
+  ///   `AlertService.trackedCourses` (`_trackedCourses[key] = tc.withResultat(…)`)
+  ///   et notifie ses auditeurs, qui reconstruisent la carte avec le NOUVEL
+  ///   instantané. Entre les deux, une continuation asynchrone (celle qui vient
+  ///   d'écrire l'arrivée, par exemple) lirait encore l'ANCIEN instantané —
+  ///   sans `arriveeGroupes`, donc sans verdict.
+  ///
+  ///   Cette lecture-ci interroge l'état VIVANT du service : c'est la donnée
+  ///   réellement persistée, jamais une copie. Si la clé n'y est plus (ticket
+  ///   retiré), on retombe sur l'instantané — aucune invention.
+  TrackedCourse get _ticketActuel =>
+      alertSvc.trackedCourses[widget.storageKey] ?? widget.course;
+
   // ═══════════════════════════════════════════════════════════════════════
   //  ★ B-4.7 — LE VERDICT OFFICIEL PILOTE LE BANDEAU DE RÉSULTAT
   // ═══════════════════════════════════════════════════════════════════════
@@ -1393,6 +1410,91 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
     );
   }
 
+  // ═══════════════════════════════════════════════════════════════════════
+  //  ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF §3 (PC-02/NA-02), 7ᵉ passe.
+  //  ORDONNANCEMENT DE L'ARRIVÉE ET DES RAPPORTS — INDÉPENDANT DU RÉSEAU
+  //
+  //  ── DÉFAUT MESURÉ (témoin T-DJ-2, commit 79885bb) ──────────────────────
+  //  L'acquisition portait enfin sur le bon jour, l'arrivée officielle ET les
+  //  5 rapports étaient reçus — et pourtant le verdict n'était PAS écrit :
+  //      [MESURE T-DJ-2a] etatGain=null
+  //  CAUSE (dérivée des traces, puis mesurée) : les DEUX acquisitions sont
+  //  lancées en parallèle par `initState` et arrivent dans un ORDRE DE RÉSEAU
+  //  quelconque. Les rapports arrivaient EN PREMIER ; `_majGainReelDansProfil`
+  //  lit alors `_arriveeGroupesOfficiels` (donc `course.arriveeGroupes`), qui
+  //  n'existe pas encore : elle SORTAIT au garde `if (groupes == null) return;`.
+  //  Quand l'arrivée écrivait enfin les groupes sur le ticket, plus rien ne
+  //  relançait le calcul. Le verdict était perdu pour toujours — sauf si le
+  //  hasard donnait l'ordre inverse (ce que la fixture de T12-1b masquait en
+  //  PRÉ-REMPLISSANT `arriveeGroupes`, ce qui n'arrive jamais en production).
+  //
+  //  ── CE QUI EST FAIT ICI, ET RIEN DE PLUS ────────────────────────────────
+  //  Les deux réponses sont CONSERVÉES, puis le calcul EXISTANT est déclenché
+  //  DÈS QUE les deux sont disponibles — que les rapports arrivent en premier
+  //  ou que l'arrivée arrive en premier.
+  //
+  //    • aucun délai arbitraire : la disponibilité, elle, est un ÉVÉNEMENT ;
+  //    • aucune nouvelle formule financière : `_majGainReelDansProfil`,
+  //      `construireResultatOfficiel`, `resoudreSuivi`,
+  //      `appliquerVerdictGainSuivi` et `appliquerVerdictGainPredictionSecurise`
+  //      sont appelés TELLS QUELS ;
+  //    • aucun mécanisme de calcul concurrent : UNE SEULE évaluation à la fois
+  //      (garde `_evaluationVerdictEnVol`) ;
+  //    • aucune double écriture : `_majGainReelDansProfil` conserve ses gardes
+  //      (`pred.etatGain != null` → continue ; `course.etatGain == null`),
+  //      et `resoudreSuivi` / les enregistreurs restent idempotents.
+  /// Rapports officiels reçus pour CETTE carte, conservés jusqu'à ce que
+  //  l'arrivée officielle (donc les groupes) soit disponible.
+  //  NON PERSISTÉ : c'est une donnée de la session d'affichage, jamais écrite.
+  List<RapportPmu> _rapportsRecus = const <RapportPmu>[];
+
+  /// Une évaluation de verdict est déjà en cours : on n'en lance pas une seconde.
+  bool _evaluationVerdictEnVol = false;
+
+  /// Les DEUX sources sont-elles disponibles pour cette carte ?
+  bool get _arriveeOfficielleDisponible => _arriveeGroupesOfficiels != null;
+
+  bool get _rapportsDisponibles => _rapportsRecus.isNotEmpty;
+
+  /// Point d'entrée UNIQUE du verdict officiel de cette carte. Déclenchable
+  /// par n'importe lequel des deux arrivées : si l'autre moitié manque encore,
+  /// elle ne fait RIEN (la donnée est conservée, l'autre arrivée la rappel- lera).
+  Future<void> _tenterVerdictOfficiel() async {
+    if (!mounted) return;
+    if (!_arriveeOfficielleDisponible || !_rapportsDisponibles) return;
+    if (_evaluationVerdictEnVol) return;
+    if (!_verdictEncoreApplicable()) return; // idempotence : rien à écrire
+    _evaluationVerdictEnVol = true;
+    try {
+      await _majGainReelDansProfil(_rapportsRecus);
+    } finally {
+      _evaluationVerdictEnVol = false;
+    }
+  }
+
+  /// Existe-t-il encore au moins une écriture à faire ? Les MÊMES gardes que
+  /// `_majGainReelDansProfil` — aucune règle nouvelle : on ne fait ici que
+  /// constater qu'il n'y a plus rien à écrire, pour ne pas rappeler le calcul
+  /// inutilement.
+  bool _verdictEncoreApplicable() {
+    final ticket = _ticketActuel;
+    final jourProgramme = jjmmaaaaDepuisDateStr(ticket.jourProgramme);
+    if (jourProgramme == null) return false; // identité non démontrée
+    if (ticket.etatGain == null) return true; // le ticket suivi reste à écrire
+    try {
+      final pmu = context.read<PmuProvider>();
+      return pmu
+          .getAllPredictionsForCourse(course.numReunion, course.numCourse,
+              dateStr: jourProgramme)
+          .any((p) => p.etatGain == null);
+    } catch (_) {
+      // Provider absent : on laisse le calcul décider (les gardes internes
+      // restent seules juges). On ne déclare jamais « rien à faire » sur une
+      // impossibilité de lire.
+      return true;
+    }
+  }
+
   Future<void> _chargerRapportsPmu() async {
     // ✅ Fix: si _chargementRapports est bloqué (timeout précédent), on le réinitialise
     if (_rapportsPmu.isNotEmpty) return;
@@ -1462,11 +1564,19 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
       });
       // ✅ Fix audit : appliquer le dividende réel au profil si rapports disponibles
       if (rapports.isNotEmpty && mounted) {
-        // ★ B1-T12 / LOT 2-C — l'écriture du verdict est désormais ASYNCHRONE
-        //   et CONFIRMÉE : elle attend la sauvegarde puis relit le disque.
-        //   On l'attend réellement — sinon un message de réussite pourrait
+        // ★ MANDAT CORRECTIF §3 (7ᵉ passe) — ORDONNANCEMENT.
+        //   Les rapports sont d'abord CONSERVÉS pour cette carte. Le calcul
+        //   n'est déclenché que si l'arrivée officielle est déjà là ; sinon
+        //   il ne se fait RIEN ici, et c'est l'arrivée (voir
+        //   `_verifierResultatAuto`) qui rappellera le point d'entrée unique.
+        //   Aucun délai, aucune supposition : la disponibilité est un événement.
+        //
+        // ★ B1-T12 / LOT 2-C — l'écriture du verdict est ASYNCHRONE et
+        //   CONFIRMÉE : elle attend la sauvegarde puis relit le disque. On
+        //   l'attend réellement — sinon un message de réussite pourrait
         //   précéder un échec d'écriture.
-        await _majGainReelDansProfil(rapports);
+        _rapportsRecus = rapports;
+        await _tenterVerdictOfficiel();
       }
     } catch (e) {
       // ✅ Fix: toujours remettre _chargementRapports à false en cas d'erreur
@@ -1517,7 +1627,9 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
   /// levé plus tard. Or un `nonDetermine` est DÉFINITIF pour B-4.3 (transition
   /// refusée) : on refuse donc de l'écrire, et le ticket reste en attente.
   List<List<int>>? get _arriveeGroupesOfficiels {
-    final groupes = course.arriveeGroupes;
+    // ★ 7ᵉ passe : lecture de l'état VIVANT (`_ticketActuel`), pas de
+    //   l'instantané figé — c'est le ticket réellement actualisé.
+    final groupes = _ticketActuel.arriveeGroupes;
     if (groupes == null || groupes.isEmpty) return null;
     return groupes;
   }
@@ -1529,9 +1641,12 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
     if (groupes == null) return;
     if (rapports.isEmpty) return;
 
+    // ★ 7ᵉ passe : le ticket lu ici est le ticket ACTUALISÉ (état vivant du
+    //   service), celui qui vient de recevoir l'arrivée officielle.
+    final ticketActuel = _ticketActuel;
     final resultat = construireResultatOfficiel(
       arriveeGroupes: groupes,
-      arriveeDefinitive: course.arriveeDefinitive,
+      arriveeDefinitive: ticketActuel.arriveeDefinitive,
       rapports: rapports,
     );
 
@@ -1570,7 +1685,7 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
       //   (`pmu_provider.dart:2796`) et écrirait le verdict sur TOUTE
       //   prédiction de mêmes numéros, quelle que soit la journée.
       //   ⇒ Sans jour de programme démontré, on N'ÉCRIT RIEN.
-      final jourProgramme = jjmmaaaaDepuisDateStr(course.jourProgramme);
+      final jourProgramme = jjmmaaaaDepuisDateStr(ticketActuel.jourProgramme);
       if (jourProgramme != null) {
       final predictions = provider.getAllPredictionsForCourse(
           course.numReunion, course.numCourse,
@@ -1600,9 +1715,9 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
       //   ⇒ Même règle que pour les prédictions : sans jour de programme
       //   établi, AUCUNE écriture sur le ticket suivi. La donnée est conservée
       //   intacte ; le ticket reste en attente, récupérable.
-      if (course.etatGain == null && jourProgramme != null) {
+      if (ticketActuel.etatGain == null && jourProgramme != null) {
         final resolution = resoudreSuivi(
-          ticket: course,
+          ticket: ticketActuel,
           resultat: resultat,
         );
         if (resolution.enregistrement != null &&
@@ -1798,7 +1913,7 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
           // ★ LOT B-2 bis : mêmes règles que le chemin principal. Une arrivée
           //   provisoire n'est jamais enregistrée comme définitive, et les
           //   groupes ne sont jamais déduits de la liste plate.
-          alertSvc.enregistrerResultatPari(
+          await alertSvc.enregistrerResultatPari(
             widget.storageKey,
             isGagne: false,
             arrivee: arrivee,
@@ -1806,6 +1921,11 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
             arriveeGroupes: definitive == false ? null : groupes,
             arriveeDefinitive: definitive,
           );
+          // ★ MANDAT CORRECTIF §3 (7ᵉ passe) — même déclencheur que le chemin
+          //   principal : l'arrivée (donc les groupes) vient d'être écrite.
+          //   Si les rapports étaient déjà là, le verdict est calculé ici,
+          //   sinon il le sera à leur arrivée. Aucune autre modification.
+          await _tenterVerdictOfficiel();
           _autoRetryTimer?.cancel();
           return;
         }
@@ -1967,7 +2087,7 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
         //   Si `definitive == null` (API muette), les groupes sont transmis —
         //   ce sont des données factuelles — et le drapeau reste `null`.
         final groupesAEnregistrer = definitive == false ? null : groupes;
-        alertSvc.enregistrerResultatPari(
+        await alertSvc.enregistrerResultatPari(
           widget.storageKey,
           isGagne: gagnant,
           arrivee: arrivee,
@@ -1975,6 +2095,23 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
           arriveeGroupes: groupesAEnregistrer,
           arriveeDefinitive: definitive,
         );
+
+        // ★ MANDAT CORRECTIF §3 (7ᵉ passe) — SECONDAIRE DÉCLENCHEUR DU VERDICT.
+        //
+        //   L'arrivée officielle vient d'être écrite sur le ticket, donc
+        //   `course.arriveeGroupes` est désormais disponible. Si les rapports
+        //   étaient DÉJÀ arrivés (cas où l'ARRIVÉE arrive en second), la
+        //   carte n'a encore rien calculé : on rappelle le point d'entrée
+        //   unique. Symétriquement, si les rapports arrivent APRÈS l'arrivée,
+        //   c'est `_chargerRapportsPmu` qui l'appellera.
+        //
+        //   `await` : la persistance de l'arrivée est terminée AVANT toute
+        //   lecture des groupes, donc aucune course entre les deux écritures.
+        //   Les gardes internes (identité démontrée, `etatGain == null`,
+        //   `_evaluationVerdictEnVol`) garantissent qu'il n'y a JAMAIS plus
+        //   d'une écriture de verdict.
+        await _tenterVerdictOfficiel();
+        if (!mounted) return;
 
         // ★ Synchroniser le résultat dans PmuProvider (Profil/Stats)
         // Sans ça, le Profil affiche tous les paris comme perdus
