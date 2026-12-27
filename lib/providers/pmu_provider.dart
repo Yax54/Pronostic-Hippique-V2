@@ -450,12 +450,16 @@ class PmuProvider extends ChangeNotifier {
       return;
     }
 
-    // ★ A37 — le contexte journalier est rebasculé AVANT la requête : une
-    //   course ancienne ne doit pas recevoir les participants de la nouvelle
-    //   journée (l'URL porte `_dateStr`).
+    // ★ A37 — le contexte journalier est rebasculé AVANT la requête.
     _rafraichirDateDuJour();
     final generation = _generationEquidia;
-    final dateDemandee = _dateStr;
+    // ★ A37 (contre-épreuve A37-8) : l'URL porte le JOUR DE LA COURSE quand il
+    //   est connu. Le contexte du provider n'est qu'un repli pour une course
+    //   dont le programme n'a pas publié de date. Sans cela, une course du 27
+    //   demandée après minuit partait sur `/programme/28122026/...` : les
+    //   participants de la NOUVELLE journée pour une course de la veille.
+    final dateDemandee =
+        course.dateStr.isNotEmpty ? course.dateStr : _dateStr;
 
     // NE PAS appeler notifyListeners() ici — évite les rebuilds intermédiaires
     // qui afficheraient une liste vide pendant le fetch
@@ -547,8 +551,10 @@ class PmuProvider extends ChangeNotifier {
         if (forceReload || !c.participantsLoaded || c.participants.isEmpty) {
           c.participantsLoaded = false;
           try {
+            // ★ A37 — jour de la course d'abord, contexte courant en repli.
             final participants = await PmuApiService.fetchParticipants(
-                dateDemandee, c.numReunion, c.numOrdre);
+                c.dateStr.isNotEmpty ? c.dateStr : dateDemandee,
+                c.numReunion, c.numOrdre);
             // ★ A37 — la réponse d'un jour révolu n'est pas écrite.
             if (_dispose || generation != _generationEquidia) return;
             c.participants = participants;
@@ -579,10 +585,22 @@ class PmuProvider extends ChangeNotifier {
     _rafraichirDateDuJour();
     final generation = _generationEquidia;
     final key = 'R${course.numReunion}C${course.numOrdre}';
-    if (_equidiaCache.containsKey(key)) return _equidiaCache[key];
+    // ★ A37 (contre-épreuve A37-7) : L'IDENTITÉ DE LA REQUÊTE EST CELLE DE LA
+    //   COURSE, pas celle du jour où la demande est engagée. Le contexte
+    //   journalier n'est qu'un repli pour une course dont le programme n'a pas
+    //   publié de date.
+    final dateCourse = course.dateStr.isNotEmpty ? course.dateStr : _dateStr;
+    // Le cache `R{r}C{c}` ne porte AUCUNE date : il ne décrit donc QUE la
+    // journée courante. Une course d'un autre jour ne doit ni le lire (elle
+    // prendrait le pronostic du jour pour le sien) ni l'écrire (elle
+    // contaminerait le jour avec la donnée de la veille).
+    final bool estDuJourCourant = dateCourse == _dateStr;
+    if (estDuJourCourant && _equidiaCache.containsKey(key)) {
+      return _equidiaCache[key];
+    }
     try {
       final prono = await PmuApiService.fetchPronostics(
-          _dateStr, course.numReunion, course.numOrdre,
+          dateCourse, course.numReunion, course.numOrdre,
           // ★ L'heure de départ vient du PROGRAMME DÉJÀ CHARGÉ, pas de
           //   l'endpoint pronostics qui ne la publie pas.
           //
@@ -602,8 +620,13 @@ class PmuProvider extends ChangeNotifier {
         //   On rend donc `null` : la donnée est du jour révolu, le contrat
         //   public « pronostic du jour » n'est pas rempli.
         if (_dispose || generation != _generationEquidia) return null;
-        _equidiaCache[key] = prono;
-        _notifier();
+        // ★ A37 — le cache « du jour » n'est alimenté que par une course DU
+        //   JOUR : la clé `R{r}C{c}` ne porte pas de date, elle ne peut donc
+        //   pas représenter un autre jour sans mélanger deux journées.
+        if (estDuJourCourant) {
+          _equidiaCache[key] = prono;
+          _notifier();
+        }
         // ★ PRODUCTEUR DE LA TABLE `pronostics` (défaut mesuré : zéro
         //   producteur en production ; la conservation était en RAM seule et
         //   un redémarrage perdait tout).
@@ -612,9 +635,14 @@ class PmuProvider extends ChangeNotifier {
         //   du nom de la méthode : c'est ce qui permet de constater que
         //   `source == signature == 'DATAHIPPIQUE'` alors que le code
         //   prétendait interroger Equidia.
+        //
+        //   ★ A37 — la date conservée est celle de la COURSE (celle qui a
+        //     réellement été demandée), pas le jour où la demande a été
+        //     engagée : une course du 27 acquise après minuit reste une
+        //     connaissance du 27.
         unawaited(_conserverPronostic(
           prono,
-          dateStr: _dateStr,
+          dateStr: dateCourse,
           numR: course.numReunion,
           numC: course.numOrdre,
           hippodrome: reunion?.hippodrome ?? '',

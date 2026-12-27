@@ -110,7 +110,8 @@ class PmuReunion {
   factory PmuReunion.fromJson(Map<String, dynamic> json, String dateStr) {
     final hippo = json['hippodrome'] as Map<String, dynamic>? ?? {};
     final coursesList = (json['courses'] as List<dynamic>? ?? [])
-        .map((c) => PmuCourse.fromJson(c as Map<String, dynamic>))
+        .map((c) =>
+            PmuCourse.fromJson(c as Map<String, dynamic>, dateStr: dateStr))
         .toList();
     return PmuReunion(
       numOfficiel: json['numOfficiel'] as int? ?? 0,
@@ -168,6 +169,22 @@ class PmuCourse {
   /// true si les participants actuels sont des données de démo (pas réelles)
   bool participantsAreDemo;
 
+  /// ★ BLOC 3 / LOT 2 — §3 A37 : JOUR DU PROGRAMME D'ORIGINE (`ddmmyyyy`).
+  ///
+  ///   DÉFAUT MESURÉ (contre-épreuve `bloc3_lot2_a37_ancienne_course_apres_
+  ///   minuit_test.dart`, A37-7/A37-8) : `loadEquidiaPronostics` et
+  ///   `loadParticipants` construisaient leur URL avec le seul `_dateStr` du
+  ///   provider — le jour COURANT — parce que `PmuCourse` ne portait aucune
+  ///   date. Une course du 27 demandée APRÈS MINUIT partait donc sur
+  ///   `/programme/28122026/R2/C3/pronostics` : les données de la NOUVELLE
+  ///   journée, pour une course de la veille. Le contrôle d'identité refusait
+  ///   l'ÉCRITURE, mais la REQUÊTE elle-même était mal dirigée.
+  ///
+  ///   La date est désormais portée par la course, telle que publiée par la
+  ///   réunion qui la contient (`ddmmyyyy`). Vide = inconnue : dans ce cas
+  ///   seulement le contexte journalier du provider sert de repli.
+  final String dateStr;
+
   PmuCourse({
     required this.numReunion,
     required this.numOrdre,
@@ -184,9 +201,11 @@ class PmuCourse {
     this.participants = const [],
     this.participantsLoaded = false,
     this.participantsAreDemo = false,
+    this.dateStr = '',
   });
 
-  factory PmuCourse.fromJson(Map<String, dynamic> json) {
+  factory PmuCourse.fromJson(Map<String, dynamic> json,
+      {String dateStr = ''}) {
     final ts = (json['heureDepart'] as num?)?.toInt() ?? 0;
     // ⚠️ NI `.toLocal()`, NI DÉCALAGE CONSTANT : voir [heureParis].
     //
@@ -245,6 +264,9 @@ class PmuCourse {
       montantPrix: json['montantPrix'] as int? ?? 0,
       nombrePartants: json['nombreDeclaresPartants'] as int? ?? 0,
       statut: json['statut'] as String? ?? 'PROGRAMME',
+      // ★ A37 : le jour du programme, transmis par la réunion qui contient
+      //   cette course. Vide si le parseur n'a pas été mis au courant.
+      dateStr: dateStr,
     );
   }
 
