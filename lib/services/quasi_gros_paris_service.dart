@@ -1050,6 +1050,11 @@ class QuasiGrosParisService {
       niveau:               niveau,
       createdAt:            DateTime.now(),
       classementCompletIA:  classementComplet, // ★ v10.74
+      // ★ A47 — l'INSTANT de départ, établi seulement s'il est publié.
+      //   `dateCourse` reste une DATE de rattachement (elle vaut minuit quand
+      //   l'heure est illisible) : elle ne doit pas servir à décider si la
+      //   course est terminée. `null` = indéterminé, jamais « terminée ».
+      instantDepart:        course.instantDepartEtabli,
     );
   }
 

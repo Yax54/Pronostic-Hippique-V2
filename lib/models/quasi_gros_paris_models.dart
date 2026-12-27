@@ -581,6 +581,18 @@ class GrosPariSurveiller {
   // ★ v10.74 : snapshot du classement IA complet au moment du signal
   final List<ChevalScoreIA> classementCompletIA;
 
+  /// ★ BLOC 3 / LOT 2 — §4 A47 : INSTANT DE DÉPART RÉELLEMENT ÉTABLI.
+  ///
+  /// `dateCourse` est une DATE de rattachement : elle vaut minuit du jour
+  /// lorsque l'heure publiée est illisible. Elle ne doit donc JAMAIS servir à
+  /// décider « la course est-elle terminée ? ».
+  ///
+  /// Ce champ porte l'instant de départ SEULEMENT s'il a été réellement établi
+  /// (`ZtCourse.instantDepartEtabli`). `null` = l'instant n'est pas établi :
+  /// la décision reste INDÉTERMINÉE — aucune heure n'est inventée, aucun
+  /// statut n'est affirmé.
+  final DateTime? instantDepart;
+
   final DateTime createdAt;
 
   const GrosPariSurveiller({
@@ -600,7 +612,20 @@ class GrosPariSurveiller {
     required this.niveau,
     required this.createdAt,
     this.classementCompletIA = const [], // ★ v10.74 : défaut vide pour compat anciens objets
+    this.instantDepart, // ★ A47 : null = instant de départ non établi
   });
+
+  /// La course est-elle terminee a l'instant [maintenant] ?
+  ///
+  /// ★ A47 — LA SEULE decision d'anteriorite autorisee sur un signal.
+  ///   Elle exige un INSTANT de depart etabli : un minuit de substitution
+  ///   (jour civil connu, heure inconnue) rend `false`, c'est-a-dire
+  ///   « indetermine », jamais « terminee ».
+  bool estTermineeAu(DateTime maintenant) {
+    final d = instantDepart;
+    if (d == null) return false;
+    return d.isBefore(maintenant);
+  }
 
   Map<String, dynamic> toJson() => {
     'id':                   id,
@@ -620,6 +645,10 @@ class GrosPariSurveiller {
     'createdAt':            createdAt.toIso8601String(),
     // ★ v10.74 : snapshot classement
     'classementCompletIA':  classementCompletIA.map((e) => e.toJson()).toList(),
+    // ★ A47 — écrit seulement s'il est établi : aucun instant inventé, et un
+    //   signal historique garde exactement sa forme.
+    if (instantDepart != null)
+      'instantDepart': instantDepart!.toIso8601String(),
   };
 
   factory GrosPariSurveiller.fromJson(Map<String, dynamic> json) {
@@ -656,6 +685,10 @@ class GrosPariSurveiller {
           .whereType<Map>()
           .map((e) => ChevalScoreIA.fromJson(Map<String, dynamic>.from(e)))
           .toList(),
+      // ★ A47 : absent d'un signal historique → `null` = instant non établi.
+      //   On n'invente pas un instant à partir de `dateCourse` (qui peut être
+      //   un minuit de substitution).
+      instantDepart: DateTime.tryParse(json['instantDepart'] as String? ?? ''),
     );
   }
 }

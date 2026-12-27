@@ -1918,6 +1918,44 @@ class ZtCourse {
     return jour;
   }
 
+  /// ★ BLOC 3 / LOT 2 — §4 A47 : L'INSTANT DE DÉPART RÉELLEMENT ÉTABLI, ou
+  ///   `null` s'il n'est pas établi.
+  ///
+  /// ── DÉFAUT MESURÉ (contre-épreuve `bloc3_lot2_a47_decision_depart_test`,
+  ///    A47-D1) ─────────────────────────────────────────────────────────────
+  ///   `dateCourseFiable` rend MINUIT DU JOUR quand `heure` est illisible
+  ///   (`''`, `'?'`). C'est correct pour ce qu'il est — une DATE de
+  ///   rattachement — mais un consommateur qui en déduit « la course est-elle
+  ///   terminée ? » lit alors minuit comme une HEURE DE DÉPART.
+  ///   [MESURÉ] avant correction : `heure='?'` ⇒ `dateCourse = 2026-12-27
+  ///   00:00` ⇒ `courseTerminee = true` dans `best_bet_screen`, donc bouton
+  ///   « Parier » désactivé et mention « Course terminée » sur une course dont
+  ///   l'heure n'a JAMAIS été publiée.
+  ///
+  /// ── CE QUE CE GETTER SERT À DISTINGUER ────────────────────────────────
+  ///   Le JOUR CIVIL peut être connu sans que l'HEURE le soit. Une décision
+  ///   d'antériorité (« est-ce passé ? ») exige l'INSTANT, pas le jour :
+  ///     · heure lisible (`HH:mm`, y compris `00:00` et après minuit)
+  ///         → `DateTime(jour + h:m)` : l'instant est établi ;
+  ///     · heure absente ou illisible → `null` : l'instant n'est PAS établi.
+  ///       Aucune heure n'est inventée, et le minuit de `dateCourseFiable`
+  ///       n'est JAMAIS réutilisé ici.
+  ///
+  /// ⚠️ NE MODIFIE aucun autre accesseur : `heureDateTime`,
+  ///    `heureSurDateProgramme`, `heure` et `dateCourseFiable` gardent
+  ///    exactement leur contrat et leurs consommateurs existants.
+  DateTime? get instantDepartEtabli {
+    final jour = jourDuProgramme;
+    if (jour == null) return null;
+    final parts = heure.split(':');
+    if (parts.length != 2) return null;
+    final h = int.tryParse(parts[0].trim());
+    final m = int.tryParse(parts[1].trim());
+    if (h == null || h < 0 || h > 23) return null;
+    if (m == null || m < 0 || m > 59) return null;
+    return DateTime(jour.year, jour.month, jour.day, h, m);
+  }
+
   DateTime get heureSurDateProgramme {
     try {
       final parts = heure.split(':');

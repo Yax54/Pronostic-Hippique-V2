@@ -1678,7 +1678,13 @@ class _BestBetScreenState extends State<BestBetScreen>
   Widget _carteGrosPari(GrosPariSurveiller signal) {
     final color = QuasiGrosParisService.couleurFiabilite(signal.niveau);
     final label = QuasiGrosParisService.labelType(signal.type);
-    final courseTerminee = signal.dateCourse.isBefore(DateTime.now());
+    // ★ A47 — la décision d'antériorité exige un INSTANT de départ ÉTABLI.
+    //   `signal.dateCourse` est une DATE de rattachement : elle vaut MINUIT
+    //   quand l'heure publiée est illisible, et ce minuit ne doit jamais être
+    //   lu comme une heure de départ (défaut mesuré : heure='?' ⇒ « Course
+    //   terminée » et bouton « Parier » désactivé). Instant non établi ⇒
+    //   indéterminé, donc `false`.
+    final courseTerminee = signal.estTermineeAu(DateTime.now());
     final nbChevaux = QuasiGrosParisService.nbChevauxPourType(signal.type);
 
     return InkWell(
@@ -1922,7 +1928,9 @@ class _FicheDetailGrosPari extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = QuasiGrosParisService.couleurFiabilite(signal.niveau);
     final label = QuasiGrosParisService.labelType(signal.type);
-    final courseTerminee = signal.dateCourse.isBefore(DateTime.now());
+    // ★ A47 — même règle que la carte : l'instant de départ établi, jamais le
+    //   minuit de rattachement du jour civil.
+    final courseTerminee = signal.estTermineeAu(DateTime.now());
     final nbChevaux = QuasiGrosParisService.nbChevauxPourType(signal.type);
 
     // Cheval suivant = le premier hors sélection dans le classement complet
