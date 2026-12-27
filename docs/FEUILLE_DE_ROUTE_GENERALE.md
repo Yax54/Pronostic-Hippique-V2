@@ -5943,3 +5943,101 @@ ENGAGÉ.**
 Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§10**.
 
 **Fin §38. — MANDAT CORRECTIF A05/A29/A47 DÉFINITIVEMENT CLOS.**
+
+---
+
+## §39 — AJOUT DOCUMENTAIRE DU 27/12/2026 (BLOC 3 / LOT 2) — 4ᵉ PASSE : ORDONNANCEMENT ET CLÔTURE DÉFINITIVE (2)
+
+Ajout seul. Aucun texte antérieur n'est modifié, déplacé ni supprimé.
+
+### §39.1 — Objet
+
+Poursuite du mandat correctif A05/A29/A47 (PC-02 / NA-02, datation et
+identité) sans rouvrir aucune correction acquise. Deuxième clôture, après
+`§38`.
+
+Rappel de la règle, inchangée : **jour officiel du programme** pour
+l'identité de course, la clé mémoire, l'acquisition PMU et la correspondance
+ticket/résultat ; **instant réel du départ** pour l'heure de départ, T0,
+T−10, compte à rebours et toute comparaison d'instants.
+
+### §39.2 — Correctif d'ordonnancement (arrivée officielle / rapports)
+
+**[DÉMONTRÉ]** `lib/screens/mes_paris_screen.dart`, commit `2add5aa` :
+`_rapportsRecus` conserve les rapports ; `_tenterVerdictOfficiel()` est le
+**point d'entrée unique** appelé par les DEUX arrivées ; `_evaluationVerdictEnVol`
+interdit tout calcul concurrent ; `_verdictEncoreApplicable()` conserve les
+gardes d'idempotence existantes ; `_ticketActuel` lit l'état vivant du service
+au lieu de l'instantané `widget.course`. **Aucun délai arbitraire, aucune
+nouvelle formule financière, aucun mécanisme de calcul concurrent.**
+
+Témoins T-DJ-2b (rapports d'abord) et T-DJ-2c (arrivée d'abord) : l'ordre est
+imposé par `Completer`, `arriveeGroupes` n'est jamais pré-rempli,
+`ecrituresAvecVerdict = 1` dans les DEUX ordres, `totalRetour = 360,0 €`.
+
+### §39.3 — Réactions de la suite globale (tests uniquement)
+
+**[MESURÉ]** Première suite globale sur `2add5aa` : `EXIT=1`, 6 échecs +
+1 erreur, tous causés par la correction acquise, **aucune régression de
+production**. Deux causes, corrigées dans 4 fichiers de TEST (0 ligne de `lib/`) :
+
+1. fixtures sans `jourProgramme` (`a6_fiabilite_arrivees_pmu_test::_suivi`,
+   `a0_05_p2_profil_restauration_fonctionnel_test::_suiviGagne`/`suiviPerdu`) ;
+2. ancres structurelles déplacées, intention conservée (`a0_03 :: T3b`,
+   `b1_t12_lot2c :: H4`) — l'appel est `await _majGainReelDansProfil(_rapportsRecus);`
+   via `_tenterVerdictOfficiel()`. Aucune assertion supprimée ni affaiblie.
+
+### §39.4 — Validation globale définitive (SHA figé `736c57f`)
+
+| Compteur | Valeur |
+|---|---|
+| fichiers `*_test.dart` | **645** |
+| suites annoncées / vues / distinctes | **645 / 645 / 645** |
+| testDone bruts | **9 122** |
+| réussites visibles | **8 253** |
+| internes hors chargement | **221** |
+| événements de chargement | **645** |
+| skipped | **3** |
+| **échecs** | **0** |
+| **erreurs** | **0** |
+| distribution | `{'success': 9122}` |
+| `done.success` | **true** |
+| ligne EXIT | **EXIT=0** |
+| somme des 4 catégories == testDone | **OUI** |
+
+Delta vs `3ed029f` : +1 suite, +8 testDone, +7 visibles, +1 chargement,
+0 interne, 0 skipped, 0 échec — **exactement la seule suite nouvelle**
+(`bloc3_lot2_a47_temoin_deux_journees_test.dart`, 7 tests visibles + 1
+chargement). Aucune suite disparue. Multiensemble des noms de test
+`2add5aa` vs `736c57f` : 9 122 == 9 122, aucun nom apparu ni disparu.
+
+`flutter analyze --no-fatal-infos` → **87 issues, 0 erreur, 0 warning**.
+
+### §39.5 — Preuves archivées
+
+`/home/user/PREUVES_CLOTURE_DEFINITIVE_736c57f/` : `suite_machine.jsonl`
+`03d061f90ffd18be8a15e05741db85b96e9c5a5e64c422af62e410c4db14ec5d`,
+`suite_machine.err` `e3b0c442…b855` (vide), `suite.globale.log`
+`b4c70bf3a32b1b9c6de976642bc1b877b84a10e328fdcea1fbf06575c79f2823`,
+`RECONCILIATION_COMPTEURS.txt`
+`c877a48ee79bbbdca7456faf4eda604e875f9e1bfda86af287d487454243ecb3`,
+`INVENTAIRE_FICHIERS_TEST.txt`
+`168ef1e00e8b77b71cec5518a77704667867d04248d52bc62caf749cb60da1ec`,
+`INVENTAIRE_SUITES_ANNONCEES.txt`
+`1b43c2d20a63b1bb1c289dc9f63097f1337f67aebea398c29cc9bef3de897525`,
+`MANIFESTE_SHA256.txt` (10 lignes, `sha256sum -c` → 10/10 OK) ; la suite en
+échec sur `2add5aa` y est conservée à titre de mesure
+(`suite_SHA-2add5aa_ECHEC.jsonl`
+`4fc32265e0584afabfc0e1e43806cf7dd734deec16e625fca834396aeba59b7c`).
+
+### §39.6 — Chaîne des commits
+
+`79885bb` (propagation `dateStrProgramme`, 14 fichiers) → `2add5aa`
+(ordonnancement + 2 témoins d'ordre) → `736c57f` (4 fichiers de TEST).
+
+**Aucune correction acquise rouverte. Aucun nouvel audit, aucun sous-lot,
+aucune APK, aucun push.**
+
+Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§11**.
+
+**Fin §39. — MANDAT CORRECTIF A05/A29/A47 DÉFINITIVEMENT CLOS (clôture 2).**

@@ -568,3 +568,150 @@ Preuves et manifeste SHA-256 hors dépôt :
 aucune assertion affaiblie, aucune APK, aucun push, **LOT 3 non engagé**.
 
 **Fin §10. — MANDAT CORRECTIF A05/A29/A47 CLOS.**
+
+---
+
+## §11 — 4ᵉ PASSE (27/12/2026) : ORDONNANCEMENT, ENCHAÎNEMENT DES CORRECTIONS ET CLÔTURE DÉFINITIVE
+
+Ajout seul. Aucun texte antérieur n'est modifié, déplacé ni supprimé.
+
+### 11.1 — Correctif d'ordonnancement (arrivée officielle / rapports)
+
+**[DÉMONTRÉ / MESURÉ]** Défaut mesuré au témoin T-DJ-2 (commit `79885bb`) :
+l'acquisition portait sur le bon jour et les 5 rapports ET l'arrivée officielle
+étaient reçus, et pourtant le verdict n'était jamais écrit
+(`etatGain=null`). Cause : les deux acquisitions partent en parallèle de
+`initState` et arrivent dans un **ordre réseau quelconque**. Les rapports
+arrivaient en premier ; `_majGainReelDansProfil` lisait alors
+`_arriveeGroupesOfficiels` (donc `course.arriveeGroupes`), encore `null`, et
+SORTAIT au garde `if (groupes == null) return;`. Quand l'arrivée écrivait
+enfin les groupes, plus rien ne relançait le calcul.
+
+Correctif (`lib/screens/mes_paris_screen.dart`, commit `2add5aa`) — **aucun
+délai arbitraire, aucune formule nouvelle, aucun mécanisme concurrent** :
+
+| Élément | Rôle |
+|---|---|
+| `_rapportsRecus` | conserve les rapports reçus jusqu'à disponibilité de l'arrivée officielle (donnée de session, jamais persistée) |
+| `_tenterVerdictOfficiel()` | **point d'entrée UNIQUE**, appelé par les DEUX arrivées (`_chargerRapportsPmu` et `_verifierResultatAuto`, chemin principal ET chemin DQ) |
+| `_evaluationVerdictEnVol` | une seule évaluation à la fois (aucun calcul concurrent) |
+| `_verdictEncoreApplicable()` | idempotence : mêmes gardes que `_majGainReelDansProfil`, aucune règle nouvelle |
+| `_ticketActuel` | lit l'état VIVANT du service (`alertSvc.trackedCourses[storageKey]`), plus l'instantané périmé `widget.course` |
+
+Si une seule des deux moitiés est disponible, le point d'entrée ne fait RIEN
+(la donnée est conservée, l'autre arrivée rappellera). Dès que les deux sont
+là, le calcul EXISTANT est déclenché, dans n'importe quel ordre d'arrivée.
+
+### 11.2 — Témoins des DEUX ordres de réception (T-DJ-2b / T-DJ-2c)
+
+**[DÉMONTRÉ]** `test/bloc3_lot2_a47_temoin_deux_journees_test.dart` — l'ordre
+d'arrivée est **imposé par `Completer`** (aucun `Future.delayed`, aucune
+pré-alimentation de `arriveeGroupes` : témoin `arriveeGroupes == null` posé
+avant montage du contrôleur).
+
+```
+[MESURE T-DJ-2]  datesRapportsDemandees=[26122026]
+[MESURE T-DJ-2a] suiviProg.etatGain=attribue jourProgramme=26122026 gainRealise=null
+[MESURE T-DJ-2b] ordre=RAPPORTS d abord dates=[26122026] etatGain=attribue
+                 totalRetour=360.0 ecrituresTickets=2 ecrituresAvecVerdict=1
+[MESURE T-DJ-2c] ordre=ARRIVEE d abord  dates=[26122026] etatGain=attribue
+                 totalRetour=360.0 ecrituresTickets=2 ecrituresAvecVerdict=1
+```
+
+`ecrituresAvecVerdict = 1` dans les DEUX ordres (compteur
+`InMemorySharedPreferencesStore` sous-classé, comptage réel des `setValue`
+sur `flutter.tracked_courses_v1`) : le gain est persisté **une seule fois**
+sur le bon ticket, puis relu correctement. `totalRetour = 360,0 € = 20 × 18,00`.
+
+5/5 tests verts dans cette suite : T-DJ-1, T-DJ-2, T-DJ-3, T-DJ-2b, T-DJ-2c.
+
+### 11.3 — Les sept réactions de la suite globale (`2add5aa` → `736c57f`)
+
+**[MESURÉ]** La première suite globale sur `2add5aa` a rendu `EXIT=1` :
+**6 échecs + 1 erreur**, tous provoqués par la correction acquise — **aucune
+régression de production**. Deux causes, toutes deux dans des **fichiers de
+TEST** (aucune ligne de `lib/` touchée par le correctif) :
+
+1. **Fixtures sans identité** (`a6_fiabilite_arrivees_pmu_test.dart :: _suivi`,
+   `a0_05_p2_profil_restauration_fonctionnel_test.dart :: _suiviGagne` et
+   `suiviPerdu`). Depuis la 3ᵉ passe, toute écriture exige le **jour du
+   programme** démontré : `jourProgramme == null` ⇒ aucune acquisition, aucune
+   écriture. Le comportement est **voulu** ; c'est le fixture qui ne portait
+   pas l'identité de la course qu'il simule. Les fixtures portent désormais
+   `jourProgramme` (jour civil du départ — aucun scénario n'est une course
+   d'après-minuit).
+
+2. **Ancres structurelles déplacées, intention conservée**
+   (`a0_03_gardes_structurelles_test.dart :: T3b`,
+   `b1_t12_lot2c_ecriture_securisee_test.dart :: H4`). L'appel est devenu
+   `await _majGainReelDansProfil(_rapportsRecus);` (rapports conservés) et le
+   déclenchement passe par le point d'entrée unique
+   `_tenterVerdictOfficiel()`. Les gardes vérifient la **même** propriété :
+   rapports posés AVANT l'écriture financière ; méthode `async` ET appelée
+   avec `await`. **Aucune assertion supprimée, aucune affaiblie.**
+
+### 11.4 — Suite globale complète sur SHA figé `736c57fa285cbdacff7153e148b766f591284fc6`
+
+**[MESURÉ]**
+
+| Compteur | Valeur |
+|---|---|
+| fichiers `*_test.dart` sous `test/` | **645** |
+| suites annoncées / vues / distinctes | **645 / 645 / 645** |
+| testDone bruts | **9 122** |
+| réussites visibles | **8 253** |
+| internes hors chargement | **221** |
+| événements virtuels de chargement | **645** |
+| skipped | **3** |
+| **échecs** | **0** |
+| **erreurs** | **0** |
+| distribution `resultat` | `{'success': 9122}` |
+| `done.success` | **true** |
+| ligne EXIT | **EXIT=0** |
+| somme des 4 catégories == testDone | **OUI (9 122)** |
+| durée | 22:12:48 → 22:27:52 (15 min 04 s) |
+
+Delta vs clôture précédente (`3ed029f`) : **+1 suite, +8 testDone, +7 visibles,
++1 chargement, 0 interne, 0 skipped, 0 échec, 0 erreur** — soit
+**exactement** la seule suite nouvelle, `bloc3_lot2_a47_temoin_deux_journees_test.dart`
+(7 tests visibles + 1 événement de chargement). Aucune suite disparue.
+Multiensemble des noms de test comparé entre `2add5aa` et `736c57f` :
+9 122 == 9 122, **aucun nom apparu ni disparu** (les 4 fichiers de test
+touchés n'ont ajouté ni retiré aucun test).
+
+**Analyse statique** : `flutter analyze --no-fatal-infos` → **87 issues,
+0 erreur, 0 warning** — niveau identique à la référence.
+
+### 11.5 — Preuves archivées et vérifiées (hors dépôt)
+
+`/home/user/PREUVES_CLOTURE_DEFINITIVE_736c57f/` — `sha256sum -c` : **10/10 OK**.
+
+| Fichier | SHA-256 |
+|---|---|
+| `suite_machine.jsonl` | `03d061f90ffd18be8a15e05741db85b96e9c5a5e64c422af62e410c4db14ec5d` |
+| `suite_machine.err` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` (vide) |
+| `suite.globale.log` | `b4c70bf3a32b1b9c6de976642bc1b877b84a10e328fdcea1fbf06575c79f2823` |
+| `RECONCILIATION_COMPTEURS.txt` | `c877a48ee79bbbdca7456faf4eda604e875f9e1bfda86af287d487454243ecb3` |
+| `INVENTAIRE_FICHIERS_TEST.txt` | `168ef1e00e8b77b71cec5518a77704667867d04248d52bc62caf749cb60da1ec` |
+| `INVENTAIRE_SUITES_ANNONCEES.txt` | `1b43c2d20a63b1bb1c289dc9f63097f1337f67aebea398c29cc9bef3de897525` |
+| `suite_SHA-2add5aa_ECHEC.jsonl` | `4fc32265e0584afabfc0e1e43806cf7dd734deec16e625fca834396aeba59b7c` |
+| `suite_SHA-2add5aa_ECHEC.log` | `be83a9935d05e5605b2b7377364a285b9fe9b846b44eec6335494a4baf4eb9f2` |
+| `SHA_FIGE.txt` | `6920ac66e0a88047ea4a7f1128216551a9b4dba113b0f058bb51ac565e5a5074` |
+| `lancer_suite.sh` | `d41d64344b92858503ebfa625d4d597f6bc8c48977db870e801d48c23bc10e65` |
+| `MANIFESTE_SHA256.txt` | contient les 10 lignes ci-dessus |
+
+La suite en échec sur `2add5aa` est archivée à côté (**conservez, ne supprimez
+jamais**) : elle documente la mesure avant correctif.
+
+### 11.6 — Chaîne des commits de la passe
+
+| Commit | Contenu |
+|---|---|
+| `79885bb` | `dateStrProgramme` propagé (14 fichiers) — identité = jour du programme ; `_dateToStr(heureDepart)` retiré ; sans jour ⇒ `return null` |
+| `2add5aa` | ordonnancement arrivée/rapports + témoins T-DJ-2b / T-DJ-2c |
+| `736c57f` | réactions de la suite globale (4 fichiers de TEST, 0 ligne de `lib/`) |
+
+**Aucune correction acquise n'a été rouverte. Aucun nouvel audit, aucun
+sous-lot, aucune APK, aucun push.**
+
+**Fin §11. — MANDAT CORRECTIF A05/A29/A47 DÉFINITIVEMENT CLOS (clôture 2).**
