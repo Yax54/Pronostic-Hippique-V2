@@ -50,8 +50,8 @@ import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/ia_personality_service.dart';
 import 'package:pronostic_hippique/services/ia_user_prefs_service.dart';
 import 'package:pronostic_hippique/services/pmu_api_service.dart';
-import 'package:pronostic_hippique/models/quasi_gros_paris_models.dart'
-    show TypeGrosPari;
+// `quasi_gros_paris_service.dart` réexporte `TypeGrosPari` : un seul import
+// suffit (information `unnecessary_import` corrigée — 88 → 87 diagnostics).
 import 'package:pronostic_hippique/services/quasi_gros_paris_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 import 'package:pronostic_hippique/utils/date_utils.dart'
