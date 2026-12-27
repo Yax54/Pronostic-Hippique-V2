@@ -5867,3 +5867,32 @@ Dans le dépôt : `docs/preuves_cloture_definitive_lot2_20261227/`
 
 **Fin §36. — LOT 2 CLOS. LOT 3 NON ENGAGÉ. Validation utilisateur attendue
 avant tout engagement du LOT 3.**
+
+---
+
+## §37 — MANDAT CORRECTIF A05 / A29 / A47 (reprise) — CLÔTURE
+
+Suite de §36. Le mandat correctif est exécuté et clos.
+
+**Corrigé** : (1) `instantDepartEtabli` (A47/PC-02) priorise `departEpochMs` ;
+(2) A47-D3 réécrit sur le contrat PC-02 (programme 27/12/2026, départ officiel
+28/12/2026 00h15) — l'ancien montage validait une reconstruction fausse de 24 h ;
+(3) `jourProgramme` propagé et câblé à tous les producteurs ;
+(4) aucun repli ne présente plus une date incertaine comme une identité
+démontrée — `dateDepuisCourseKey(key)` est écarté car la clé historique était
+bâtie sur `heureDepart` (`git show 32d6737`), et `getAllPredictionsForCourse`
+n'est plus appelé sans jour démontré ; `_chargerRapportsPmu` corrigé sur le jour
+du programme ;
+(5) 15 témoins permanents (`bloc3_lot2_a47_pc02_jour_programme_temoins_test.dart`)
+avec réponses HTTP discriminantes par date (404 hors journée autorisée) ;
+(6) 7 fichiers de fixtures complétés (`jourProgramme`), aucun attendu modifié.
+
+**Mesuré** : `flutter analyze` 0 erreur / 0 warning ; 15/15 témoins ;
+89/89 non-régressions ciblées ; suite machine complète **643 suites, 9 109
+testDone, 0 échec, 0 erreur, `done.success=true`, `EXIT=0`** ; différentiel
+depuis `32d6737` : 17 fichiers, +1521 / −59.
+
+Preuves et manifeste SHA-256 hors dépôt : `/home/user/PREUVES_LOT2_MANDAT_A47/`.
+Détail en `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§9**.
+
+**Fin §37. — MANDAT CORRECTIF CLOS. LOT 3 NON ENGAGÉ.**

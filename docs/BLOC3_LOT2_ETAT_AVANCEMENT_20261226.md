@@ -374,3 +374,71 @@ Non-régression associée rejouée : `acquisition_pmu_test`, `r1_persistance_isg
   et l'outil `tool/compter_suite_machine_cloture.py`.
 
 **Fin §8. — LOT 2 CLÔTURÉ. LOT 3 non engagé.**
+
+---
+
+## §9 — MANDAT CORRECTIF A05 / A29 / A47 (reprise) — CLÔTURE
+
+### §9.1 Ce qui a été corrigé
+
+**1. A47 / PC-02 (`lib/models/zt_models.dart`)** — `instantDepartEtabli` priorise
+désormais `departEpochMs` (l'instant officiel publié par le PMU). Le repli
+« jour du programme + `HH:mm` lisible » ne s'applique qu'en l'absence
+d'horodatage. Nouveau getter `jourProgrammeJjmmaaaa`.
+
+**2. A47-D3 réécrit** (`test/bloc3_lot2_a47_decision_depart_test.dart`) sur le
+contrat PC-02 : programme 27/12/2026, départ officiel 28/12/2026 00h15 avec
+`departEpochMs` réel. L'ancien montage ne fournissait pas `departEpochMs` et
+validait la reconstruction fautive (24 h d'erreur) : le test était vert pour la
+mauvaise raison.
+
+**3. §3 — identité = jour du programme, décision temporelle = instant officiel.**
+`jourProgramme` propagé (`TrackedCourse`, `_CourseSuivi`, `withResultat`,
+`withDividende`, `ajouterSuivi`, `TrackedCourseCopy`) et câblé aux producteurs
+(`bet_bottom_sheet` : `_courseKey`, `iaMemKey`, `UserPrediction.dateStr` ;
+`_AjouterCourseSheet` ; chemins Zone-Turf et repli PMU).
+
+**4. §4 — aucun repli ne présente une date incertaine comme une identité
+démontrée (2ᵉ passe).** `git show 32d6737` démontre que `TrackedCourse.key` était
+construite sur `heureDepart` : pour une course partie après minuit elle porte
+J+1. `dateDepuisCourseKey(key)` ne démontre donc JAMAIS le jour du programme.
+Supprimés : `_identiteDuTicket` ne lit plus que `jourProgramme` ;
+`getAllPredictionsForCourse` n'est plus appelé sans jour démontré (`dateStr:
+null` retomberait sur le chemin permissif, `pmu_provider.dart:2796`) ;
+`jourCourse` du verdict et clé mémoire IA sans repli ; `_chargerRapportsPmu`
+corrigé sur le jour du programme.
+
+**5. Témoins permanents** —
+`test/bloc3_lot2_a47_pc02_jour_programme_temoins_test.dart` : 15 scénarios
+(T1 à T15). Le client HTTP simulé lit la date dans l'URL et ne répond QUE pour
+la journée autorisée (404 sinon) : une requête vers la mauvaise journée est
+détectée et fait échouer le témoin.
+
+**6. Fixtures complétées** (7 fichiers de test) — aucun attendu, aucune
+assertion, aucun seuil, aucune formule modifiés : les montages portaient un
+`TrackedCourse` sans `jourProgramme`, état qui ne correspond plus à un ticket
+produit par l'application.
+
+### §9.2 Mesures
+
+| Mesure | Valeur |
+|---|---|
+| `flutter analyze --no-fatal-infos` | 88 issues, **0 error, 0 warning** |
+| Témoins PC-02 | **15 / 15 PASS** |
+| Non-régressions ciblées (6 fichiers) | **89 / 89 PASS** |
+| Suite machine complète | **643 suites, 9 109 testDone, 0 échec, 0 erreur, 3 skipped** |
+| `done.success` | **true** |
+| `EXIT` | **0** |
+| Différentiel depuis `32d6737` | 17 files changed, 1521 insertions(+), 59 deletions(-) |
+
+Réconciliation : 9 109 testDone = 8 242 réussites visibles + 221 internes
+(hors chargement) + 643 événements virtuels de chargement + 3 ignorés.
+
+### §9.3 Protections respectées
+
+Aucune formule, aucun seuil, aucun poids, aucun critère IA, aucun mécanisme des
+BLOCS 1 et 2 modifié. Aucune donnée historique réécrite (verrou 28 clés /
+26 clés intact). Aucun test supprimé, aucun `skip` ajouté, aucune assertion
+affaiblie. Aucune APK, aucun push, aucun engagement du LOT 3.
+
+**Fin §9.**
