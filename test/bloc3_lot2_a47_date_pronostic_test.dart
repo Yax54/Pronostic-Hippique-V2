@@ -240,4 +240,73 @@ void main() {
     expect(dateOrigine!.hour, 13);
     expect(dateOrigine.minute, 45);
   });
+
+  // ── 6 ────────────────────────────────────────────────────────────────────
+  //  CONTRE-ÉPREUVE PERMANENTE DEMANDÉE : le refus d'une IDENTITÉ
+  //  CONTRADICTOIRE (clé et jour du programme désignant deux jours différents
+  //  pour la même course). `_dateReelleDeLaCourse()` (A-3) n'est PAS contournée
+  //  pour satisfaire un montage de test : la contradiction est refusée.
+  test('A47-I6 — CONTRE-ÉPREUVE : identité CONTRADICTOIRE (clé d\'un jour, '
+      'dateStr d\'un autre) ⇒ ÉCRITURE REFUSÉE, aucune date arbitraire',
+      () async {
+    final DateTime maintenant = DateTime.now();
+    final String aujourdhui = _ddmmyyyy(maintenant);
+    // L'autre jour : celui que porte la CLÉ, différent de `dateStr`.
+    final DateTime autre = maintenant.subtract(const Duration(days: 30));
+    final String autreStr = _ddmmyyyy(autre);
+    expect(autreStr, isNot(aujourdhui), reason: 'les deux jours diffèrent');
+
+    // La course DIT aujourd'hui, la clé DIT un autre jour.
+    final ZtCourse course = _course(dateStr: aujourdhui, heure: '13:45');
+
+    await _recalculer(courseKey: 'R1C1_$autreStr', course: course);
+
+    final IaPronostic? parCle =
+        IaMemoryService.instance.getPronostic('R1C1_$autreStr');
+    final IaPronostic? parDate =
+        IaMemoryService.instance.getPronostic('R1C1_$aujourdhui');
+
+    // ignore: avoid_print
+    print('[MESURE A47-I6] parCle=${parCle != null} '
+        'parDate=${parDate != null} nb=${IaMemoryService.instance.pronostics.length}');
+
+    expect(parCle, isNull,
+        reason: '★ la fiche n\'est PAS écrite sous la clé contradictoire');
+    expect(parDate, isNull,
+        reason: '★ et elle n\'est pas réécrite sous la date de `dateStr` : '
+            'aucune des deux sources n\'est privilégiée arbitrairement');
+    expect(IaMemoryService.instance.pronostics, isEmpty,
+        reason: '★ « refuser l\'écriture plutôt que privilégier une date »');
+  });
+
+  // ── 7 ────────────────────────────────────────────────────────────────────
+  //  Une CONTRADICTION n'est PAS un départ légitime APRÈS MINUIT : un `00:15`
+  //  publié sur le jour du programme reste accepté (cf. A47-I4). Ce témoin
+  //  verrouille la frontière entre les deux situations.
+  test('A47-I7 — TÉMOIN : un départ après minuit n\'est PAS une '
+      'contradiction d\'identité (même jour civil, heure publiée gardée)',
+      () async {
+    final DateTime maintenant = DateTime.now();
+    // Jour du programme = aujourd'hui ; départ publié à 00:15 de CE jour.
+    final String aujourdhui = _ddmmyyyy(maintenant);
+    final ZtCourse course = _course(dateStr: aujourdhui, heure: '00:15');
+
+    expect(course.instantDepartEtabli,
+        DateTime(maintenant.year, maintenant.month, maintenant.day, 0, 15),
+        reason: '★ 00:15 est un instant de départ établi');
+    expect(course.jourDuProgramme,
+        DateTime(maintenant.year, maintenant.month, maintenant.day),
+        reason: '★ le jour civil reste celui du programme, pas le lendemain');
+
+    await _recalculer(courseKey: 'R1C1_$aujourdhui', course: course);
+
+    final IaPronostic? pr =
+        IaMemoryService.instance.getPronostic('R1C1_$aujourdhui');
+    expect(pr, isNotNull,
+        reason: '★ aucune contradiction : l\'écriture est acceptée');
+    expect(pr!.datePronostic.day, maintenant.day);
+    expect(pr.datePronostic.hour, 0);
+    expect(pr.datePronostic.minute, 15,
+        reason: '★ l\'heure publiée est conservée telle quelle');
+  });
 }

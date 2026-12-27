@@ -203,7 +203,6 @@ bool _journalDepuis(int depuis, bool Function(String) predicat) =>
 
 // ── Constructeurs ──────────────────────────────────────────────────────────
 
-const String kCourseKey = 'R1C1_01012026';
 const String kPronosticsKey = 'ia_pronostics_v2';
 const String kPoidsKey = 'ia_poids_v3';
 const String kCleTardive = 'alert_config_v2'; // index 86 sur 107
@@ -244,6 +243,18 @@ String _dateDuJour() {
       '${n.year}';
 }
 
+/// ★ BLOC 3 / LOT 2 — §4 A47 : FIXTURE TEMPORELLEMENT COHÉRENTE.
+///
+/// La clé était figée à `..._01012026` tandis que `_course()` posait
+/// `dateStr = _dateDuJour()` : deux jours DIFFÉRENTS pour la même course.
+/// Depuis A47, `_dateReelleDeLaCourse()` refuse cette identité contradictoire
+/// (refus d'écriture, jamais un choix arbitraire de date) — le témoin devenait
+/// muet. La clé est donc dérivée du même jour que `dateStr`, ce qui rend les
+/// deux sources concordantes. AUCUNE assertion ni aucun objectif du témoin
+/// n'est modifié : il porte toujours sur l'écriture du pronostic en RAM et sur
+/// le disque.
+String get kCourseKey => 'R1C1_${_dateDuJour()}';
+
 ZtCourse _course(List<ZtPartant> partants) => ZtCourse(
       numCourse: 1,
       anchor: 'R1C1',
@@ -272,13 +283,14 @@ ScoresCriteres _criteres() => const ScoresCriteres(
     );
 
 Future<void> _invalider({
-  String courseKey = kCourseKey,
+  String? courseKey,
   List<ZtPartant>? partants,
   String raison = 'test R-DR-04',
 }) {
+  final cle = courseKey ?? kCourseKey;
   final p = partants ?? kPartants;
   return IaMemoryService.instance.invaliderEtRecalculer(
-    courseKey: courseKey,
+    courseKey: cle,
     course: _course(p),
     partantsClasses: p,
     scoresCriteres: <String, ScoresCriteres>{

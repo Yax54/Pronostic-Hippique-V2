@@ -122,7 +122,11 @@ Future<bool> _attendreQue(bool Function() condition,
   return condition();
 }
 
-const String kCourseKey = 'R2C3_01012026';
+// ★ BLOC 3 / LOT 2 — §4 A47 : FIXTURE TEMPORELLEMENT COHÉRENTE.
+// La clé était figée à `R2C3_01012026` alors que `_course()` pose
+// `dateStr = _dateDuJour()` : identité contradictoire refusée depuis A47.
+// La clé est dérivée du même jour que `dateStr` ; assertions inchangées.
+String get kCourseKey => 'R2C3_${_dateDuJour()}';
 const String kPronosticsKey = 'ia_pronostics_v2';
 
 String _dateDuJour() {

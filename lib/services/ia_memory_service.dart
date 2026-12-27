@@ -5046,30 +5046,31 @@ class IaMemoryService extends ChangeNotifier {
     //   de conservation n'est modifiée : `_maxPronosticsAge = 90` et
     //   `_maxPronostics = 600` restent intacts.
     //
-    //   ORDRE DE RÉSOLUTION (aucune invention, aucun changement de mécanisme
-    //   IA, réemploi strict de l'existant) :
+    //   ORDRE DE RÉSOLUTION — `_dateReelleDeLaCourse()` (A-3) EST L'AUTORITÉ
+    //   UNIQUE. Elle n'est PAS contournée, et aucune date n'est privilégiée
+    //   arbitrairement quand deux sources se contredisent :
     //     1. `idx >= 0` : la date d'origine de la fiche est conservée telle
     //        quelle (un recalcul ne réécrit pas une date historique) ;
-    //     2. sinon, la date PUBLIÉE PAR LA COURSE elle-même :
-    //        `instantDepartEtabli` (jour certain + heure lisible) ou, à défaut,
-    //        `jourDuProgramme` (jour certain, minuit = jour seul, aucune heure
-    //        prétendue). Ces deux accesseurs A47 rendent `null` là où
-    //        `heureSurDateProgramme` rendait la sentinelle 2000-01-01 ;
-    //     3. sinon seulement, la date d'identité portée par la clé via
-    //        `_dateReelleDeLaCourse` (A-3) ;
-    //     4. si tout est `null` : refus local, aucune fiche créée.
+    //     2. `idx < 0` : `_dateReelleDeLaCourse(courseKey, course)` — la clé
+    //        et le `dateStr` de la course doivent désigner LA MÊME COURSE.
+    //        Une CONTRADICTION (ex. clé `..._01012026` et `dateStr` d'un autre
+    //        jour) est un signal d'erreur amont : refus, jamais un choix
+    //        arbitraire. Un départ légitime APRÈS MINUIT (`dateStr` du jour
+    //        du programme, heure `00:xx`) n'est PAS une contradiction : le
+    //        jour civil reste celui du programme, l'heure publiée est gardée
+    //        (aujourd'hui `_dateReelleDeLaCourse` y retourne `DateTime(j,h,m)`) ;
+    //     3. `null` (date impossible, ou contradiction) : aucune fiche créée.
     DateTime? datePronosticReel;
     if (idx >= 0) {
       // La date d'origine est conservée telle quelle.
       datePronosticReel = _pronostics[idx].datePronostic;
     } else {
-      datePronosticReel =
-          course.instantDepartEtabli ?? course.jourDuProgramme;
-      datePronosticReel ??= _dateReelleDeLaCourse(courseKey, course);
+      datePronosticReel = _dateReelleDeLaCourse(courseKey, course);
       if (datePronosticReel == null) {
         if (kDebugMode) {
           debugPrint('[IaMemory][A47] recalcul REFUSÉ — date de course '
-              'indéterminable : $courseKey (dateStr="${course.dateStr}") '
+              'indéterminable ou identité contradictoire : $courseKey '
+              '(dateStr="${course.dateStr}") '
               '— aucune date inventée, aucune fiche créée');
         }
         return; // aucun calcul écrit, aucune insertion, aucune purge induite
