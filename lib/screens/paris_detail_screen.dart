@@ -21,6 +21,7 @@ import '../services/zone_turf_service.dart';
 import '../services/pmu_api_service.dart';
 import '../services/gain_calculator.dart';
 import '../utils/format_euros.dart';
+import '../utils/date_utils.dart' show dateDepuisCourseKey; // ★ BLOC 3 / LOT 2 — A29 (date transmise)
 import '../services/referentiel_paris_pmu.dart'; // ★ ÉTAPE 3 — codes API centraux
 import '../services/branchement_verdict_course.dart'; // ★ B-4.5 — verdict officiel
 import '../services/affichage_gain_structure.dart'; // ★ B-4.5 — affichage structuré
@@ -689,8 +690,27 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
       final provider = context.read<PmuProvider>();
 
       // ── 1. TOUS les paris de profil de CETTE course ────────────────────────
-      final predictions =
-          provider.getAllPredictionsForCourse(tc.numReunion, tc.numCourse);
+      //
+      // ★ BLOC 3 / LOT 2 — A29 (famille F1, site protégé, 2ᵉ passe).
+      //   EXCEPTION STRICTEMENT LIMITÉE À CETTE TRANSMISSION DE DATE, autorisée
+      //   par la consigne de finalisation du LOT 2 : aucune autre modification
+      //   de ce fichier.
+      //
+      //   AVANT : `getAllPredictionsForCourse(r, c)` SANS date. Le verdict
+      //           officiel de la course R1C5 d'aujourd'hui pouvait être écrit
+      //           sur le pari de la course R1C5 d'une autre journée (même clé
+      //           R1C5), et un pari dont la date est inconnue était élu sans
+      //           preuve d'identité.
+      //   APRÈS : la date de la course suivie est transmise — `tc.key` porte
+      //           déjà `R{nR}C{nC}_JJMMAAAA` (calculé sur `heureDepart`, la
+      //           même source que le ticket). La garde d'identité du provider
+      //           filtre alors STRICTEMENT : un jour inconnu ne correspond pas.
+      final predictions = provider.getAllPredictionsForCourse(
+          tc.numReunion, tc.numCourse,
+          dateStr: dateDepuisCourseKey(tc.key) ??
+              '${tc.heureDepart.day.toString().padLeft(2, '0')}'
+                  '${tc.heureDepart.month.toString().padLeft(2, '0')}'
+                  '${tc.heureDepart.year}');
       for (final pred in predictions) {
         if (pred.etatGain != null) continue;
         // ★ B1-T12 / LOT 2-C — ÉCRITURE SÉCURISÉE ET CONFIRMÉE (même correctif

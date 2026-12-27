@@ -14,7 +14,7 @@ import '../../services/ia_badges_service.dart';       // ★ v9.85
 import '../../services/ia_user_prefs_service.dart';   // ★ v9.85
 import '../../services/reprise_restauration_service.dart';
 import '../../utils/format_euros.dart';
-import '../../utils/date_utils.dart' show identiteDepuisCourseKey, IdentiteCourse, jjmmaaaaDepuisDateStr, identitesCompatibles; // ★ BLOC 3 / LOT 2 — A05
+import '../../utils/date_utils.dart' show identiteDepuisCourseKey, identiteDepuisInstant, identiteDepuisDateStr; // ★ BLOC 3 / LOT 2 — A05/A45
 import '../../utils/type_pari_utils.dart'; // ★ A-0 — reconnaissance Gagnant+Placé
 import '../../screens/widget_setup_screen.dart';
 
@@ -1805,32 +1805,28 @@ class ProfileBackupSectionState extends State<ProfileBackupSection> {
           if (tc.isGagne == null) continue;
           // Trouver le UserPrediction correspondant
           //
-          // ★ BLOC 3 / LOT 2 — A05 (famille F1, site 1).
+          // ★ BLOC 3 / LOT 2 — A05 (famille F1, site 1), RENFORCÉ (2ᵉ passe).
           //   AVANT : `'R${tc.numReunion}C${tc.numCourse}'` comparé à
           //           `'R${p.numReunion}C${p.numCourse}'` — AUCUNE date.
           //   Conséquence mesurée : après restauration, la course R1C5 du
           //   23 avril recevait le résultat de la course R1C5 d'aujourd'hui
           //   (et réciproquement) : les deux portent la même clé.
-          //   APRÈS : comparaison sur l'IDENTITÉ (numéros + jour civil),
-          //   `identitesCompatibles` rendant `true` quand l'un des jours est
-          //   inconnu — aucune donnée légitime n'est écartée par ignorance.
+          //   PUIS :  `identitesCompatibles` — qui rend `true` quand l'un des
+          //           jours est INCONNU. Un ticket R1C5 sans date exploitable
+          //           pouvait donc encore recevoir le résultat d'une AUTRE
+          //           journée : l'absence d'ambiguïté ne démontre pas
+          //           l'identité.
+          //   ICI :   ÉCRITURE (`isCorrect` + `montantMise`) ⇒ identité
+          //           DÉMONTRÉE obligatoire : numéros égaux ET les DEUX jours
+          //           connus et ÉGAUX (`IdentiteCourse.memeQue`). Un jour
+          //           inconnu ou invalide ne produit jamais de correspondance.
           //   AUCUNE clé persistée n'est réécrite : seule la comparaison change.
           final identiteSuivi = identiteDepuisCourseKey(tc.key) ??
-              IdentiteCourse(
-                numReunion: tc.numReunion,
-                numCourse: tc.numCourse,
-                jour: jjmmaaaaDepuisDateStr(
-                    '${tc.heureDepart.day.toString().padLeft(2, '0')}'
-                    '${tc.heureDepart.month.toString().padLeft(2, '0')}'
-                    '${tc.heureDepart.year}'),
-              );
+              identiteDepuisInstant(tc.numReunion, tc.numCourse, tc.heureDepart);
           final matching = widget.provider.predictions.where((p) {
-            final identiteCandidat = IdentiteCourse(
-              numReunion: p.numReunion,
-              numCourse: p.numCourse,
-              jour: jjmmaaaaDepuisDateStr(p.dateStr),
-            );
-            return identitesCompatibles(identiteCandidat, identiteSuivi) &&
+            final identiteCandidat =
+                identiteDepuisDateStr(p.numReunion, p.numCourse, p.dateStr);
+            return identiteSuivi.memeQue(identiteCandidat) &&
                 p.isCorrect == null;
           }).toList();
           for (final pred in matching) {

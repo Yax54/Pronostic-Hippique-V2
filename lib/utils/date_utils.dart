@@ -305,6 +305,49 @@ bool identitesCompatibles(IdentiteCourse a, IdentiteCourse b) {
   return a.jour == b.jour;
 }
 
+/// Identité d'une course construite depuis un INSTANT (jour civil local).
+///
+/// ★ BLOC 3 / LOT 2 — A05 (suite) : les écrans reconstruisaient à la main
+///   `jjmmaaaaDepuisDateStr('${d.day}${d.month}${d.year}')` avant de comparer.
+///   Ce point unique évite la divergence entre les sites et garantit que le
+///   jour rendu est TOUJOURS validé calendairement (`null` sinon — jamais une
+///   date inventée).
+///
+/// Le jour retenu est celui de l'instant fourni : pour une course qui part
+/// APRÈS MINUIT, c'est le jour du DÉPART, exactement la même source que
+/// `TrackedCourse.key` et que `UserPrediction.dateStr` (tous deux dérivés de
+/// `ZtCourse.heureDateTime`). Comparer deux identités issues de cette source
+/// ne mélange donc jamais jour du programme et jour du départ.
+IdentiteCourse identiteDepuisInstant(
+  int numReunion,
+  int numCourse,
+  DateTime instant,
+) =>
+    IdentiteCourse(
+      numReunion: numReunion,
+      numCourse: numCourse,
+      jour: jjmmaaaaDepuisDateStr(
+          '${instant.day.toString().padLeft(2, '0')}'
+          '${instant.month.toString().padLeft(2, '0')}'
+          '${instant.year}'),
+    );
+
+/// Identité d'un pari construite depuis son `dateStr` (ISO ou `JJMMAAAA`).
+///
+/// `jour == null` si la date est absente, malformée ou calendairement
+/// impossible. Dans ce cas, l'identité NE PEUT RIEN PROUVER : `memeQue`
+/// rend `false` et aucune écriture de résultat n'est possible.
+IdentiteCourse identiteDepuisDateStr(
+  int numReunion,
+  int numCourse,
+  String? dateStr,
+) =>
+    IdentiteCourse(
+      numReunion: numReunion,
+      numCourse: numCourse,
+      jour: jjmmaaaaDepuisDateStr(dateStr),
+    );
+
 /// Extrait l'identité (numéros + jour civil) d'une clé de course.
 ///
 /// Accepte `R1C5_23042026`, `R1C5_23042026_1745000000`, `R1C1_2026-01-05`.

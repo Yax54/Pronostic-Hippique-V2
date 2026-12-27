@@ -186,17 +186,29 @@ void main() {
 
     });
 
-    test('une date fournie inexploitable retombe sur le chemin sans date',
-        () async {
+    test(
+        'une date fournie inexploitable ne correspond à RIEN (2ᵉ passe, '
+        'durcie : plus de repli permissif)', () async {
       final p = await _providerVide();
       p.addPrediction(_pari(id: 'a', dateStr: '2026-04-23'));
       await p.sauvegardeTerminee();
 
-      // 'pas une date' → jourAttendu null → comportement historique (1 seul jour).
+      // ★ LOT 2 / 2ᵉ passe — la consigne de finalisation interdit qu'une date
+      //   inconnue ou invalide devienne une correspondance CERTAINE.
+      //   1ʳᵉ passe : date fournie inexploitable ⇒ on RETOMBAIT sur le chemin
+      //   « sans date » : le pari du 23/04 était donc rendu à un appelant qui
+      //   avait pourtant fourni une date — c'est exactement le défaut résiduel
+      //   relevé (« l'absence d'ambiguïté ne démontre pas l'identité »).
+      //   ICI : une date fournie mais inexploitable ne prouve RIEN ⇒ liste
+      //   VIDE, aucune écriture possible. Le chemin « sans date » reste
+      //   intact quand `dateStr` est réellement ABSENT (témoins ci-dessus).
       expect(p.getAllPredictionsForCourse(1, 5, dateStr: 'pas une date'),
-          hasLength(1));
-
-
+          isEmpty);
+      expect(p.getAllPredictionsForCourse(1, 5, dateStr: ''), isEmpty);
+      expect(p.getAllPredictionsForCourse(1, 5, dateStr: '31022026'), isEmpty);
+      expect(p.getPredictionForCourse(1, 5, dateStr: 'pas une date'), isNull);
+      expect(p.getPendingPredictionForCourse(1, 5, dateStr: 'pas une date'),
+          isNull);
     });
   });
 

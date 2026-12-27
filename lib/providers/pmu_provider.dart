@@ -2629,6 +2629,14 @@ class PmuProvider extends ChangeNotifier {
   static String? _jourAttendu(String? dateStr) =>
       dateStr == null ? null : jjmmaaaaDepuisDateStr(dateStr);
 
+  /// ★ LOT 2 / 2ᵉ passe — l'APPELANT a-t-il fourni une date ?
+  ///
+  /// Distingue « pas de date fournie » (`null`) de « date fournie mais
+  /// inexploitable » (`''`, `'pas une date'`, `'31022026'`). La différence est
+  /// décisive : une date INEXPLOITABLE ne doit jamais retomber sur le chemin
+  /// permissif — elle ne prouve rien, donc elle ne correspond à rien.
+  static bool _dateFournie(String? dateStr) => dateStr != null;
+
   bool hasPredictionForCourse(int numR, int numC) =>
       _predictions.any((p) => p.numReunion == numR && p.numCourse == numC);
 
@@ -2663,6 +2671,11 @@ class PmuProvider extends ChangeNotifier {
           .where((p) => jjmmaaaaDepuisDateStr(p.dateStr) == jourAttendu)
           .toList();
     }
+
+    // ★ LOT 2 / 2ᵉ passe — date FOURNIE mais INEXPLOITABLE : aucune preuve,
+    //   donc aucune correspondance. Retomber sur le chemin permissif aurait
+    //   laissé un appelant « daté » recevoir le pari d'un autre jour.
+    if (_dateFournie(dateStr)) return <UserPrediction>[];
 
     // Pas de date fournie → comportement historique, sauf ambiguïté prouvée.
     if (_joursAmbiguite(candidats)) return <UserPrediction>[];

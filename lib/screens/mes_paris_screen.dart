@@ -10,7 +10,7 @@ import '../services/data_refresh_service.dart';
 import 'course_detail_screen.dart';
 import '../providers/pmu_provider.dart';
 import '../utils/format_euros.dart';
-import '../utils/date_utils.dart' show identiteDepuisCourseKey, IdentiteCourse, jjmmaaaaDepuisDateStr, identitesCompatibles; // ★ BLOC 3 / LOT 2 — A05
+import '../utils/date_utils.dart' show identiteDepuisCourseKey, identiteDepuisInstant, identiteDepuisDateStr, jjmmaaaaDepuisDateStr; // ★ BLOC 3 / LOT 2 — A05/A45
 import '../models/pmu_models.dart';
 import '../models/zt_models.dart';
 import '../services/alert_service.dart';
@@ -1875,30 +1875,29 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
         try {
           final pmuProvider = context.read<PmuProvider>();
           //
-          // ★ BLOC 3 / LOT 2 — A05 (famille F1, site 2).
+          // ★ BLOC 3 / LOT 2 — A05 (famille F1, site 2), RENFORCÉ (2ᵉ passe).
+          //
           //   AVANT : `courseKeyStr.startsWith('R${p.numReunion}C${p.numCourse}')`
           //           — DOUBLE défaut : pas de date, ET collision de préfixe
           //           (`R1C1` préfixe de `R1C10`, `R1C1` préfixe de `R12C1`).
-          //   APRÈS : comparaison d'IDENTITÉ (numéros + jour civil) via les
-          //           helpers centralisés ; `identitesCompatibles` rend `true`
-          //           quand un jour est inconnu → aucune donnée légitime n'est
-          //           écartée. `course.key` est déjà datée (`R1C5_23042026`).
+          //   PUIS :  comparaison `identitesCompatibles` — qui rend `true`
+          //           quand l'un des jours est INCONNU. Conséquence mesurée :
+          //           un ticket R1C5 dont `dateStr` est vide, malformé ou
+          //           calendairement impossible pouvait encore recevoir le
+          //           résultat d'une AUTRE journée. L'absence d'ambiguïté ne
+          //           démontre pas l'identité.
+          //   ICI :   une ÉCRITURE (ici `isCorrect` + `gainRealise`) exige une
+          //           identité DÉMONTRÉE : numéros égaux ET les DEUX jours
+          //           connus et ÉGAUX (`IdentiteCourse.memeQue`). Un jour
+          //           inconnu ou invalide ne produit JAMAIS de correspondance.
+          //   `course.key` est déjà datée (`R1C5_23042026`).
           final identiteSuivi = identiteDepuisCourseKey(course.key) ??
-              IdentiteCourse(
-                numReunion: course.numReunion,
-                numCourse: course.numCourse,
-                jour: jjmmaaaaDepuisDateStr(
-                    '${course.heureDepart.day.toString().padLeft(2, '0')}'
-                    '${course.heureDepart.month.toString().padLeft(2, '0')}'
-                    '${course.heureDepart.year}'),
-              );
+              identiteDepuisInstant(
+                  course.numReunion, course.numCourse, course.heureDepart);
           final matchingPred = pmuProvider.predictions.where((p) {
-            final identiteCandidat = IdentiteCourse(
-              numReunion: p.numReunion,
-              numCourse: p.numCourse,
-              jour: jjmmaaaaDepuisDateStr(p.dateStr),
-            );
-            return identitesCompatibles(identiteCandidat, identiteSuivi);
+            final identiteCandidat =
+                identiteDepuisDateStr(p.numReunion, p.numCourse, p.dateStr);
+            return identiteSuivi.memeQue(identiteCandidat);
           }).toList();
           for (final pred in matchingPred) {
             // ★ LOT A-0 : Gagnant+Placé = 2 composantes financières.
