@@ -172,10 +172,17 @@ _BatchResult _calculerPronosticsBatch(_BatchPayload payload) {
     for (final course in reunion.courses) {
       if (course.partants.isEmpty) continue;
 
-      final dep = course.heureDateTime;
-      final dj = dep.day.toString().padLeft(2, '0');
-      final dm = dep.month.toString().padLeft(2, '0');
-      final courseKey = 'R${numR}C${course.numCourse}_$dj$dm${dep.year}';
+      // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3, 4ᵉ passe) : L'IDENTITÉ D'UNE
+      //   COURSE EST LE JOUR OFFICIEL DU PROGRAMME, JAMAIS LE JOUR CIVIL DE
+      //   L'INSTANT DE DÉPART. `heureDateTime` porte l'instant réel (PC-02) :
+      //   pour une course du programme du 27/12 partant le 28/12 à 00h15, la
+      //   clé forgée était `R1C3_28122026` — celle d'une AUTRE journée, et le
+      //   pronostic créé ici n'était jamais relu par les chemins qui, eux,
+      //   indexent sur `27122026`. Sans jour de programme établi, aucune clé
+      //   n'est fabriquée : la course est écartée au lieu d'inventer une date.
+      final String? jourProg = course.jourProgrammeJjmmaaaa;
+      if (jourProg == null) continue;
+      final String courseKey = 'R${numR}C${course.numCourse}_$jourProg';
 
       // Calcul IA avec les poids passés (pas d'accès au singleton depuis l'isolate)
       final (partantsClasses, scoresCriteres) =
@@ -747,10 +754,13 @@ class DataRefreshService extends ChangeNotifier {
       final numR = numRMatch != null
           ? int.tryParse(numRMatch.group(1) ?? '1') ?? 1 : 1;
       for (final course in reunion.courses) {
-        final dep = course.heureDateTime;
-        final dj  = dep.day.toString().padLeft(2, '0');
-        final dm  = dep.month.toString().padLeft(2, '0');
-        final key = 'R${numR}C${course.numCourse}_$dj$dm${dep.year}';
+        // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3, 4ᵉ passe) : clé = JOUR DU
+        //   PROGRAMME. `heureDateTime` (instant réel) forgeait le jour civil du
+        //   départ ; la même course pouvait ainsi être mémorisée sous deux clés
+        //   différentes selon l'heure de passage après minuit.
+        final String? jourProg = course.jourProgrammeJjmmaaaa;
+        if (jourProg == null) continue;
+        final key = 'R${numR}C${course.numCourse}_$jourProg';
         final nums = course.partants
             .where((p) => !p.estHorsCourse)
             .map((p) => int.tryParse(p.numero) ?? 0)
@@ -779,10 +789,15 @@ class DataRefreshService extends ChangeNotifier {
         final diffMin = course.heureDateTime.difference(now).inMinutes;
         if (diffMin < -30 || diffMin > 240) continue; // hors fenêtre utile
 
-        final dep = course.heureDateTime;
-        final dj  = dep.day.toString().padLeft(2, '0');
-        final dm  = dep.month.toString().padLeft(2, '0');
-        final courseKey = 'R${numR}C${course.numCourse}_$dj$dm${dep.year}';
+        // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3, 4ᵉ passe) : la FENÊTRE
+        //   temporelle ci-dessus reste sur l'INSTANT RÉEL (`heureDateTime`,
+        //   usage légitime), mais la CLÉ d'identité du cache partants et des
+        //   notifications est le JOUR DU PROGRAMME — sinon la même course
+        //   changeait de clé à minuit et les non-partants déjà notifiés
+        //   étaient re-notifiés sous la clé du lendemain.
+        final String? jourProg = course.jourProgrammeJjmmaaaa;
+        if (jourProg == null) continue;
+        final courseKey = 'R${numR}C${course.numCourse}_$jourProg';
 
         // Partants actifs dans le NOUVEL état
         final numsActuels = course.partants
@@ -1673,10 +1688,13 @@ class DataRefreshService extends ChangeNotifier {
       final coursesFiltrees = <ZtCourse>[];
       for (final course in reunion.courses) {
         if (course.partants.isEmpty) continue;
-        final dep = course.heureDateTime;
-        final dj  = dep.day.toString().padLeft(2, '0');
-        final dm  = dep.month.toString().padLeft(2, '0');
-        final courseKey = 'R${numR}C${course.numCourse}_$dj$dm${dep.year}';
+        // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3, 4ᵉ passe) : la clé de
+        //   présence en mémoire est le JOUR DU PROGRAMME. Avec l'instant réel,
+        //   une course partie après minuit était crue absente et un SECOND
+        //   pronostic était calculé sous la clé du lendemain.
+        final String? jourProg = course.jourProgrammeJjmmaaaa;
+        if (jourProg == null) continue;
+        final courseKey = 'R${numR}C${course.numCourse}_$jourProg';
         // Ignorer si pronostic déjà en mémoire
         if (IaMemoryService.instance.getPronostic(courseKey) != null) continue;
         coursesFiltrees.add(course);
@@ -1899,10 +1917,12 @@ class DataRefreshService extends ChangeNotifier {
 
       for (final course in reunion.courses) {
         if (course.partants.isEmpty) continue;
-        final dep = course.heureDateTime;
-        final dj  = dep.day.toString().padLeft(2, '0');
-        final dm  = dep.month.toString().padLeft(2, '0');
-        final courseKey = 'R${numR}C${course.numCourse}_$dj$dm${dep.year}';
+        // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3, 4ᵉ passe) : clé de la
+        //   mémoire IA = JOUR DU PROGRAMME (voir les sites précédents du même
+        //   fichier). Sans jour établi, la course est écartée.
+        final String? jourProg = course.jourProgrammeJjmmaaaa;
+        if (jourProg == null) continue;
+        final courseKey = 'R${numR}C${course.numCourse}_$jourProg';
 
         if (IaMemoryService.instance.getPronostic(courseKey) != null) continue;
 

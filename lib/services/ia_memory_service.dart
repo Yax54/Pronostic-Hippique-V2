@@ -45,7 +45,10 @@ import 'resultat_officiel_repository.dart'; // ★ ARB-A6 bis : statuts officiel
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/zt_models.dart';
 import '../utils/date_utils.dart'
-    show dateDepuisCourseKey, estDateCourseCalendaireValide; // ★ A-2/A-3
+    show
+        dateDepuisCourseKey,
+        estDateCourseCalendaireValide,
+        jjmmaaaaDepuisDateStr; // ★ A-2/A-3 · BLOC 3 / LOT 2 — A05/A47
 
 // import 'elo_service.dart'; // ★ v8.0 — utilisé par DataRefreshService, pas ici directement
 
@@ -2657,11 +2660,30 @@ class IaMemoryService extends ChangeNotifier {
     final numR = match.group(1)!;
     final numC = match.group(2)!;
 
-    final d = heureDepart;
-    final dateStr =
-        '${d.day.toString().padLeft(2, '0')}'
-        '${d.month.toString().padLeft(2, '0')}'
-        '${d.year}';
+    // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3, 4ᵉ passe) : LA DATE DE
+    //   L'ACQUISITION EST L'IDENTITÉ, PAS LE JOUR CIVIL DU DÉPART.
+    //   `heureDepart` porte l'INSTANT RÉEL : pour une course du programme du
+    //   27/12 partant le 28/12 à 00h15, la requête partait sur `28122026` —
+    //   une journée où cette course N'EXISTE PAS (mêmes numéros, autre course,
+    //   ou rien). Le jour est donc lu dans la CLÉ, qui est l'identité officielle
+    //   (`R3C5_27122026`) et calendairement validée par `jjmmaaaaDepuisDateStr`.
+    //   Sans date exploitable dans la clé, aucune requête n'est émise : aucune
+    //   date n'est inventée.
+    final String? dateStr = jjmmaaaaDepuisDateStr(courseKey.split('_').length > 1
+        ? courseKey.split('_')[1]
+        : null);
+    if (dateStr == null) {
+      if (kDebugMode) {
+        debugPrint('[IaMemory] arrivée $courseKey : identité non datée — '
+            'aucune acquisition (aucune date n\'est inventée)');
+      }
+      return [];
+    }
+    // `heureDepart` demeure un paramètre de la SIGNATURE (APPELANTS et témoins
+    // existants) : il n'entre plus dans la construction de l'URL. Aucun usage
+    // légitime n'est supprimé — l'instant de départ reste disponible pour les
+    // échéances temporelles, ailleurs.
+
 
     _arriveeEnCours.add(courseKey);
     try {

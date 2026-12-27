@@ -628,14 +628,19 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
 
     setState(() => _chargementRapports = true);
     try {
-      final dep = tc.heureDepart;
-      // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3) : les rapports officiels se
-      //   demandent sur le JOUR DU PROGRAMME. Pour une course du 27/12 partie
-      //   le 28/12 à 00h15, `programme/28122026/...` ne porte aucune donnée :
-      //   le gain resterait indéterminé pour toujours. Repli historique sur
-      //   l'instant de départ si le jour du programme n'est pas établi.
-      final dateStr = jjmmaaaaDepuisDateStr(tc.jourProgramme) ??
-          '${dep.day.toString().padLeft(2, '0')}${dep.month.toString().padLeft(2, '0')}${dep.year}';
+      // ★ MANDAT CORRECTIF (3ᵉ passe) : LE REPLI SUR LE JOUR CIVIL DE
+      //   `heureDepart` EST SUPPRIMÉ — voir `mes_paris_screen._chargerRapportsPmu`.
+      //   Sans jour de programme démontré, AUCUNE requête n'est émise.
+      final String? dateStr = jjmmaaaaDepuisDateStr(tc.jourProgramme);
+      if (dateStr == null) {
+        if (kDebugMode) {
+          debugPrint('[ParisDetail] rapport R${tc.numReunion}'
+              'C${tc.numCourse} : jour de programme non établi — aucune '
+              'acquisition (aucune date n\'est inventée)');
+        }
+        if (mounted) setState(() => _chargementRapports = false);
+        return;
+      }
       // ✅ Fix spinner infini : timeout 15s, jamais de spinner bloqué
       final rapports = await PmuApiService.fetchRapportsDefinitifs(
           dateStr, tc.numReunion, tc.numCourse)
@@ -731,7 +736,14 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
       }
 
       // ── 2. Le ticket SUIVI affiché par cet écran ───────────────────────────
-      if (tc.etatGain == null) {
+      //
+      //   ★ MANDAT CORRECTIF (3ᵉ passe) — PROTECTION D'IDENTITÉ ICI AUSSI.
+      //   La garde `jourProgramme != null` ne couvrait que les prédictions de
+      //   profil. Cette écriture-ci partait dès que `resultat` était non nul,
+      //   sans identité démontrée : le verdict officiel pouvait être posé sur
+      //   un ticket qu'aucune journée ne permet de rattacher.
+      //   ⇒ Sans jour de programme établi, AUCUNE écriture sur le ticket suivi.
+      if (tc.etatGain == null && jourProgramme != null) {
         final resolution = resoudreSuivi(ticket: tc, resultat: resultat);
         if (resolution.enregistrement != null &&
             resolution.enregistrement!.estEnregistre) {
@@ -1553,14 +1565,28 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
         label: 'Parier sur PMU.fr',
         color: const Color(0xFF1565C0),
         onTap: () async {
-          final dep = tc.heureDepart;
-          final dd   = dep.day.toString().padLeft(2, '0');
-          final mm   = dep.month.toString().padLeft(2, '0');
-          final yyyy = dep.year.toString();
-          final dateStr = jjmmaaaaDepuisDateStr(tc.jourProgramme) ??
-              '$dd$mm$yyyy';
+          // ★ MANDAT CORRECTIF (3ᵉ passe) : LA DATE DE L'URL NE S'INVENTE PAS.
+          //   Le repli sur le jour civil de `heureDepart` construisait une URL
+          //   vers une AUTRE journée pour une course partie après minuit.
+          //   Sans jour de programme établi, on tombe sur le repli générique
+          //   déjà présent ci-dessous (`offre/courses`).
+          final String? dateStr = jjmmaaaaDepuisDateStr(tc.jourProgramme);
           final rr = tc.numReunion.toString().padLeft(2, '0');
           final cc = tc.numCourse.toString().padLeft(2, '0');
+          if (dateStr == null) {
+            final fallback = Uri.parse('https://www.pmu.fr/turf/offre/courses');
+            bool launchedSansDate = false;
+            try {
+              launchedSansDate = await launchUrl(fallback,
+                  mode: LaunchMode.externalApplication);
+            } catch (_) {}
+            if (!launchedSansDate) {
+              try {
+                await launchUrl(fallback, mode: LaunchMode.platformDefault);
+              } catch (_) {}
+            }
+            return;
+          }
           final url = 'https://www.pmu.fr/turf/$dateStr/R$rr/C$cc';
           final uri = Uri.parse(url);
           bool launched = false;

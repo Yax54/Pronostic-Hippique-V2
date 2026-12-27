@@ -357,7 +357,7 @@ void main() {
           reason: 'aucune fiche ne doit être FABRIQUÉE pour justifier la '
               'décision');
       // Et surtout : la décision d'instant n'est pas ÉCRITE comme un T0.
-      expect(IaMemoryService.instance.getPronostic(cleCoursePourDecision(c)),
+      expect(IaMemoryService.instance.getPronostic(cleCoursePourDecision(c)!),
           isNull,
           reason: 'une décision d\'instant ne doit JAMAIS être enregistrée '
               'comme une authentique décision T0 passée');
@@ -365,25 +365,60 @@ void main() {
 
     test('C.2 — la clé de course suit le format EXACT de la persistance', () {
       final ZtCourse c = _favoriNetSix();
-      final String cle = cleCoursePourDecision(c);
+      // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3, 4ᵉ passe) : la clé peut être
+      //   `null` — quand le jour du programme n'est pas établi, aucune date
+      //   n'est inventée. L'assertion de format est CONSERVÉE telle quelle,
+      //   et complétée : la date portée est celle du PROGRAMME.
+      final String? cle = cleCoursePourDecision(c);
+      expect(cle, isNotNull,
+          reason: 'la fixture porte un `dateStr` valide : la clé existe');
+      final String cleNonNulle = cle!;
       final DateTime dep = c.heureDateTime;
       final String dj = dep.day.toString().padLeft(2, '0');
       final String dm = dep.month.toString().padLeft(2, '0');
 
       // ignore: avoid_print
-      print('[C.2] clé=$cle · anchor=${c.anchor} · départ=' 
-          '${dep.toIso8601String()}');
+      print('[C.2] clé=$cleNonNulle · anchor=${c.anchor} · départ=' 
+          '${dep.toIso8601String()} · programme=${c.jourProgrammeJjmmaaaa}');
 
-      expect(RegExp(r'^R\d+C\d+_\d{8}$').hasMatch(cle), isTrue,
-          reason: 'clé mesurée : $cle');
-      expect(cle.endsWith('$dj$dm${dep.year}'), isTrue,
-          reason: 'la clé encode la date de DÉPART, jamais la date du jour');
+      expect(RegExp(r'^R\d+C\d+_\d{8}$').hasMatch(cleNonNulle), isTrue,
+          reason: 'clé mesurée : $cleNonNulle');
+      expect(cleNonNulle.endsWith('$dj$dm${dep.year}'), isTrue,
+          reason: 'ici programme et départ coïncident (15:15) — la clé doit '
+              'rester celle de la persistance');
+      expect(cleNonNulle.endsWith(c.jourProgrammeJjmmaaaa!), isTrue,
+          reason: '★ §3 : la clé encode le JOUR DU PROGRAMME');
+    });
+
+    test('C.2b — hors minuit, la clé suit le PROGRAMME et non le départ', () {
+      //  Course du programme du 27/12 partant le 28/12 à 00h15 : l'instant de
+      //  départ porte le 28, l'identité officielle le 27.
+      final ZtCourse c = _favoriNetSix().copyWith(
+        dateStr: '27122026',
+        heure: '00:15',
+      );
+      final String? cle = cleCoursePourDecision(c);
+      expect(cle, isNotNull);
+      // ignore: avoid_print
+      print('[C.2b] clé=$cle · départ=${c.heureDateTime.toIso8601String()}');
+      expect(cle!.endsWith('27122026'), isTrue,
+          reason: 'l\'identité est le jour du PROGRAMME');
+      expect(cle.endsWith('28122026'), isFalse,
+          reason: 'le jour civil du départ n\'est jamais une identité');
+    });
+
+    test('C.2c — sans jour de programme, aucune clé n\'est fabriquée', () {
+      final ZtCourse c = _favoriNetSix().copyWith(dateStr: '');
+      // ignore: avoid_print
+      print('[C.2c] clé=${cleCoursePourDecision(c)}');
+      expect(cleCoursePourDecision(c), isNull,
+          reason: 'aucune preuve d\'identité ⇒ aucune date inventée');
     });
 
     test('C.3 — une fiche existante est LUE, et sa provenance est publiée',
         () async {
       final ZtCourse c = _favoriNetSix();
-      final String cle = cleCoursePourDecision(c);
+      final String cle = cleCoursePourDecision(c)!;
       // Type VOLONTAIREMENT différent de ce que la cascade produirait : si la
       // lecture n'avait pas lieu, l'assertion verrait la valeur calculée.
       await IaMemoryService.instance.enregistrerPronostic(
@@ -419,7 +454,7 @@ void main() {
     test('D.1 — une décision persistée survit à un changement COMPLET de '
         'contexte (table, θ, activation D4)', () async {
       final ZtCourse c = _favoriNetSix();
-      final String cle = cleCoursePourDecision(c);
+      final String cle = cleCoursePourDecision(c)!;
       await IaMemoryService.instance.enregistrerPronostic(
         courseKey: cle,
         course: c,

@@ -3238,13 +3238,20 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
     //   cette clé dérivait le jour de `heureDateTime` : pour une course de J
     //   partant à J+1, le pronostic était enregistré sous `…_28122026` alors
     //   que la course, son arrivée et le ticket portaient `…_27122026`.
-    final dep = c.heureDateTime;
-    final bj = dep.day.toString().padLeft(2, '0');
-    final bm = dep.month.toString().padLeft(2, '0');
     final jourProgramme = c.jourProgrammeJjmmaaaa;
-    final iaMemKey = widget.overrideKey != null
+    // ★ MANDAT CORRECTIF (4ᵉ passe) : LE REPLI SUR LE JOUR CIVIL DE
+    //   `heureDateTime` EST SUPPRIMÉ. Il forgeait une clé mémoire
+    //   (`…_28122026`) qui ne correspondait à AUCUN pronostic relu, puis
+    //   l'ENREGISTRAIT sous cette identité erronée. Sans jour de programme
+    //   établi, aucune clé n'est construite : `iaMemKey` reste `null`, la
+    //   mémorisation du pronostic est SAUTÉE (l'état indéterminé est conservé,
+    //   le ticket n'est pas privé de son identité — lui porte `jourProgramme`
+    //   séparément).
+    final String? iaMemKey = widget.overrideKey != null
         ? '${widget.overrideKey}_ia'
-        : 'R${numR}C${numC}_${jourProgramme ?? '$bj$bm${dep.year}'}';
+        : (jourProgramme != null
+            ? 'R${numR}C${numC}_$jourProgramme'
+            : null);
 
     // ── Enregistrer le pronostic IA avec les scores par critère ─────────────
     // C'est ici que l'IA « mémorise » ce qu'elle a prédit AVANT la course,
@@ -3266,14 +3273,21 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
       // (utilise _conseilIA qui calcule le type selon les scores actuels)
       final typePariPourIA = _conseilIA['label'] as String? ?? _typesPari[_typePariIndex];
 
-      IaMemoryService.instance.enregistrerPronostic(
-        courseKey: iaMemKey,
-        course: widget.course,
-        partantsClasses: partantsClasses,
-        scoresCriteresMap: scoresCriteres,
-        confiancePredite: confiancePredite,
-        typePariConseille: typePariPourIA,
-      );
+      // ★ MANDAT CORRECTIF (4ᵉ passe) : sans identité démontrée, AUCUNE
+      //   écriture en mémoire IA — l'état indéterminé est conservé tel quel.
+      if (iaMemKey != null) {
+        IaMemoryService.instance.enregistrerPronostic(
+          courseKey: iaMemKey,
+          course: widget.course,
+          partantsClasses: partantsClasses,
+          scoresCriteresMap: scoresCriteres,
+          confiancePredite: confiancePredite,
+          typePariConseille: typePariPourIA,
+        );
+      } else if (kDebugMode) {
+        debugPrint('[BetBottomSheet] pronostic IA NON mémorisé '
+            '(jour de programme non établi — aucune identité inventée)');
+      }
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -3389,17 +3403,29 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
     // ── Enregistrer le pari dans le profil utilisateur (PmuProvider) ─────────
     // C'est ce qui alimente les statistiques du tableau de bord.
     try {
-      final dep = c.heureDateTime;
       // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3) : `UserPrediction.dateStr` est
       //   l'AUTORITÉ D'IDENTITÉ du pari (c'est elle que compare `memeQue` lors
       //   du rapprochement des résultats). Elle porte donc le JOUR DU PROGRAMME,
       //   comme la clé du ticket et la clé mémoire IA — jamais le jour civil de
       //   l'instant de départ. Repli : calcul historique, si le jour du
       //   programme n'est pas établi.
+      //   ★ MANDAT CORRECTIF (4ᵉ passe) : LE REPLI SUR LE JOUR CIVIL DE
+      //   `heureDateTime` EST SUPPRIMÉ ICI AUSSI. `UserPrediction.dateStr`
+      //   étant l'AUTORITÉ D'IDENTITÉ du pari, la remplir avec l'instant de
+      //   départ forgeait une identité (28/12 pour une course du programme du
+      //   27/12 partie le 28/12 à 00h15) que `memeQue` opposait ensuite à juste
+      //   titre. Sans jour du programme établi, la prédiction N'EST PAS ÉCRITE :
+      //   l'état indéterminé est conservé tel quel — aucune identité inventée.
       final jp = c.jourProgrammeJjmmaaaa;
-      final dateStr = jp != null
-          ? '${jp.substring(4, 8)}-${jp.substring(2, 4)}-${jp.substring(0, 2)}'
-          : '${dep.year}-${dep.month.toString().padLeft(2, '0')}-${dep.day.toString().padLeft(2, '0')}';
+      if (jp == null) {
+        if (kDebugMode) {
+          debugPrint('[BetBottomSheet] pari NON écrit dans le profil '
+              '(jour de programme non établi — aucune identité inventée)');
+        }
+        return;
+      }
+      final dateStr =
+          '${jp.substring(4, 8)}-${jp.substring(2, 4)}-${jp.substring(0, 2)}';
 
       // Identifiant unique : courseKey + timestamp pour éviter les doublons
       // ★ B1-T12 : `predId` est désormais fabriqué PLUS HAUT, avec le même

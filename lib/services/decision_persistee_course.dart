@@ -88,14 +88,26 @@ class DecisionCourse {
 ///    `CoteTrackerService` : la recalculer ailleurs avec une autre convention
 ///    ferait lire une fiche qui n'est pas celle de cette course. Elle est
 ///    dérivée de `course.anchor` (`R2C3`), qui porte déjà le numéro de
-///    réunion, et de `heureDateTime`, qui est la date de départ PMU.
-String cleCoursePourDecision(ZtCourse course) {
+///    réunion, et du JOUR DU PROGRAMME (§3).
+///
+/// ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3, 4ᵉ passe) : LE JOUR VIENT DU
+///   PROGRAMME (`dateStr`), PAS DE `heureDateTime`. Ce dernier porte l'INSTANT
+///   RÉEL de départ : pour une course du programme du 27/12 partant le 28/12 à
+///   00h15, la clé forgée était `R1C3_28122026`, qui n'est la clé d'AUCUNE
+///   fiche T0 — la fiche réelle, elle, est rangée sous `R1C3_27122026`. La
+///   lecture d'une décision PERSISTÉE manquait donc systématiquement, et
+///   `deciderOuLire` retombait sur une décision d'INSTANT : exactement la
+///   reconstruction historique que le §3 interdit.
+///
+/// Rend `null` quand le jour du programme n'est pas établi : aucune date n'est
+/// inventée, et l'appelant dit alors l'indétermination au lieu de fabriquer
+/// une clé (aucune neutralisation silencieuse).
+String? cleCoursePourDecision(ZtCourse course) {
+  final String? jourProg = course.jourProgrammeJjmmaaaa;
+  if (jourProg == null) return null;
   final RegExpMatch? m = RegExp(r'R(\d+)').firstMatch(course.anchor);
   final int numR = m != null ? int.tryParse(m.group(1) ?? '1') ?? 1 : 1;
-  final DateTime dep = course.heureDateTime;
-  final String dj = dep.day.toString().padLeft(2, '0');
-  final String dm = dep.month.toString().padLeft(2, '0');
-  return 'R${numR}C${course.numCourse}_$dj$dm${dep.year}';
+  return 'R${numR}C${course.numCourse}_$jourProg';
 }
 
 /// Lit une décision DÉJÀ PRISE, sans rien recalculer.
@@ -109,7 +121,12 @@ String cleCoursePourDecision(ZtCourse course) {
 ///    `eligibilite` reste `null` — l'offre PMU de l'instant T0 n'a pas été
 ///    conservée, et on n'affirme rien sur elle.
 DecisionCourse? lireDecisionPersistee(ZtCourse course) {
-  final String cle = cleCoursePourDecision(course);
+  final String? cle = cleCoursePourDecision(course);
+  // ★ MANDAT CORRECTIF (§3, 4ᵉ passe) : sans jour de programme établi, aucune
+  //   fiche ne peut être désignée. On rend `null` — l'appelant publiera
+  //   `instantSansFiche`, c'est-à-dire l'indétermination, sans écrire ni
+  //   fabriquer d'identité.
+  if (cle == null) return null;
   final IaPronostic? p = IaMemoryService.instance.getPronostic(cle);
   if (p == null) return null;
   final String? type = p.typePariConseille;

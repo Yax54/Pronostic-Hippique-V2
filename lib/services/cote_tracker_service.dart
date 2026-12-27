@@ -23,6 +23,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/zt_models.dart';
+import '../utils/date_utils.dart' show jjmmaaaaDepuisDateStr; // ★ BLOC 3 / LOT 2 — A05/A47
 // ★ R21 §3 — import 'alert_service.dart' retiré : plus aucune alerte de cote.
 
 // ── Snapshot d'une cote à un instant T ──────────────────────────────────────
@@ -641,8 +642,24 @@ class CoteTrackerService {
           // (5 min de marge pour s'assurer d'avoir au moins 2 snapshots)
           if (diffMin < 0 || diffMin > 35) continue;
 
-          final dateStr = reunion.dateStr.isNotEmpty ? reunion.dateStr
-              : '${now.day.toString().padLeft(2,'0')}${now.month.toString().padLeft(2,'0')}${now.year}';
+          // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3, 4ᵉ passe) : LA CLÉ
+          //   D'IDENTITÉ VIENT DU JOUR DU PROGRAMME — jamais de `now`.
+          //   AVANT : repli sur la date DU JOUR quand `reunion.dateStr` est
+          //   vide. Le mouvement de cote d'une course d'hier (ou de demain)
+          //   était donc rangé sous la clé d'AUJOURD'HUI, et contaminé la
+          //   course de mêmes numéros du jour présent.
+          //   Ordre : `reunion.dateStr` → jour du programme de la course →
+          //   rien. Aucune date n'est inventée.
+          String dateStr = reunion.dateStr.isNotEmpty ? reunion.dateStr : '';
+          if (dateStr.isEmpty) dateStr = course.dateStr;
+          dateStr = jjmmaaaaDepuisDateStr(dateStr) ?? '';
+          if (dateStr.isEmpty) {
+            if (kDebugMode) {
+              debugPrint('[CoteTracker] R$numR/C${course.numCourse} : jour de '
+                  'programme non établi — aucun mouvement enregistré');
+            }
+            continue;
+          }
 
           final courseKey = 'R${numR}C${course.numCourse}_$dateStr';
 

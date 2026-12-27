@@ -1409,20 +1409,24 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
     final courseTerminee = diff.inMinutes <= -20 || course.isGagne != null;
     if (!courseTerminee) return;
     if (!mounted) return;
+    //   ★ MANDAT CORRECTIF (3ᵉ passe) : LE REPLI SUR LE JOUR CIVIL DE
+    //   `heureDepart` EST SUPPRIMÉ. Il forgeait `28122026` pour une course du
+    //   programme du 27/12 partie le 28/12 à 00h15, et faisait donc acquérir
+    //   les rapports d'une AUTRE journée (mêmes numéros). C'est exactement
+    //   « un repli non démontré ». Sans jour de programme établi, AUCUNE
+    //   requête n'est émise — aucune date n'est inventée.
+    final String? dateStr = jjmmaaaaDepuisDateStr(course.jourProgramme);
+    if (dateStr == null) {
+      if (kDebugMode) {
+        debugPrint('[MesParis] rapport R${course.numReunion}'
+            'C${course.numCourse} : jour de programme non établi — aucune '
+            'acquisition (aucune date n\'est inventée)');
+      }
+      return;
+    }
     _rapportEnVol = true;
     setState(() => _chargementRapports = true);
     try {
-      final dep = course.heureDepart;
-      // ★ MANDAT CORRECTIF (§3, 2ᵉ passe) : LES RAPPORTS OFFICIELS SE DEMANDENT
-      //   SUR LE JOUR DU PROGRAMME. `heureDepart` porte le jour civil du départ :
-      //   pour une course du programme du 27/12 partant le 28/12 à 00h15, la
-      //   requête partait sur `28122026` — une journée où cette course N'EXISTE
-      //   PAS. Le PMU rend alors les rapports d'une AUTRE course (mêmes numéros,
-      //   autre journée) ou rien du tout. Repli historique conservé pour les
-      //   tickets sans `jourProgramme` : dans ce cas l'écriture est de toute
-      //   façon bloquée en aval (aucune identité démontrée).
-      final dateStr = jjmmaaaaDepuisDateStr(course.jourProgramme) ??
-          '${dep.day.toString().padLeft(2, '0')}${dep.month.toString().padLeft(2, '0')}${dep.year}';
       // ✅ Fix: timeout explicite de 15s — jamais de spinner infini
       // ★ LOT B-4.6 — on demande la CAUSE, pas seulement la liste.
       DiagnosticRapports? diagnostic;
@@ -1584,7 +1588,19 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
       }
 
       // ── 2. Le ticket SUIVI de cet écran, avec ses propres données ───────────
-      if (course.etatGain == null) {
+      //
+      //   ★ MANDAT CORRECTIF (3ᵉ passe) — PROTECTION D'IDENTITÉ ICI AUSSI.
+      //   La garde `jourProgramme != null` ne couvrait QUE les prédictions de
+      //   profil. Cette écriture-ci, elle, partait dès que `resultat` était
+      //   non nul — sans identité démontrée. Or `resoudreSuivi` résout le
+      //   ticket sur l'ARRIVÉE OFFICIELLE de la course demandée : écrire le
+      //   verdict sur un ticket dont le jour de programme est inconnu, c'est
+      //   accepter un résultat qu'on ne peut pas rattacher à une journée
+      //   démontrée.
+      //   ⇒ Même règle que pour les prédictions : sans jour de programme
+      //   établi, AUCUNE écriture sur le ticket suivi. La donnée est conservée
+      //   intacte ; le ticket reste en attente, récupérable.
+      if (course.etatGain == null && jourProgramme != null) {
         final resolution = resoudreSuivi(
           ticket: course,
           resultat: resultat,

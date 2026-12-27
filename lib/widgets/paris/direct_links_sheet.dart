@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../services/alert_service.dart';
+import '../../utils/date_utils.dart' show jjmmaaaaDepuisDateStr; // ★ BLOC 3 / LOT 2 — A05/A47
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  Widget : Feuille liens directs (PMU.fr, Equidia)
@@ -95,22 +96,24 @@ class DirectLinksSheet extends StatelessWidget {
   }
 
   List<DirectLink> _buildLinks(TrackedCourse course) {
-    final dep = course.heureDepart;
-    final dd = dep.day.toString().padLeft(2, '0');
-    final mm = dep.month.toString().padLeft(2, '0');
-    final yyyy = dep.year.toString();
-    final dateStr = '$dd$mm$yyyy';
+    // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF (§3, 4ᵉ passe) : LA DATE DU LIEN PMU
+    //   EST LE JOUR DU PROGRAMME. Elle était dérivée du jour civil de
+    //   `heureDepart` : pour une course du programme du 27/12 partant le 28/12
+    //   à 00h15, le lien ouvrait la journée du 28/12 (mêmes numéros, autre
+    //   course). Sans jour établi, l'entrée PMU n'est pas proposée du tout —
+    //   mieux vaut pas de lien qu'un lien vers une autre course.
+    final String? dateStr = jjmmaaaaDepuisDateStr(course.jourProgramme);
     final r = course.numReunion.toString().padLeft(2, '0');
     final c = course.numCourse.toString().padLeft(2, '0');
-    final urlPmu = 'https://www.pmu.fr/turf/$dateStr/R$r/C$c';
     return [
-      DirectLink(
-        logo: '🏇',
-        name: 'PMU.fr — Programme officiel',
-        description: 'Programme, pronostics et paris en ligne',
-        url: urlPmu,
-        color: const Color(0xFF4CAF7D),
-      ),
+      if (dateStr != null)
+        DirectLink(
+          logo: '🏇',
+          name: 'PMU.fr — Programme officiel',
+          description: 'Programme, pronostics et paris en ligne',
+          url: 'https://www.pmu.fr/turf/$dateStr/R$r/C$c',
+          color: const Color(0xFF4CAF7D),
+        ),
       DirectLink(
         logo: '📺',
         name: 'Equidia — Live TV',

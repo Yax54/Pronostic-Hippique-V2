@@ -3941,11 +3941,14 @@ class AlertService extends ChangeNotifier {
             //   si la date est inexploitable, la clé historique (non datée)
             //   est conservée et le `getPronostic` rend `null` comme avant :
             //   aucune donnée n'est inventée.
-            final jourTc = jjmmaaaaDepuisDateStr(tc.jourProgramme) ??
-                jjmmaaaaDepuisDateStr(
-                    '${tc.heureDepart.day.toString().padLeft(2, '0')}'
-                    '${tc.heureDepart.month.toString().padLeft(2, '0')}'
-                    '${tc.heureDepart.year}');
+            //   ★ MANDAT CORRECTIF (4ᵉ passe) : LE REPLI SUR LE JOUR CIVIL DE
+            //   `heureDepart` EST SUPPRIMÉ. Il forgeait `28122026` pour une
+            //   course du programme du 27/12 partie le 28/12 à 00h15, et
+            //   affichait donc le favori IA d'une AUTRE journée dans l'alerte.
+            //   La clé mémoire est une IDENTITÉ : elle vient du seul jour du
+            //   programme. Sans lui, la clé historique non datée est conservée
+            //   (`getPronostic` rend `null`) — aucune date inventée.
+            final jourTc = jjmmaaaaDepuisDateStr(tc.jourProgramme);
             final courseKey = tc.iaMemKey ??
                 (jourTc != null
                     ? 'R${tc.numReunion}C${tc.numCourse}_$jourTc'
@@ -3993,11 +3996,9 @@ class AlertService extends ChangeNotifier {
           } else {
             // ★ BLOC 3 / LOT 2 — A05/A29 (famille F1, site 5) : même correction
             //   que le site 4 — la clé mémoire doit porter la date.
-            final jourTcD = jjmmaaaaDepuisDateStr(tc.jourProgramme) ??
-                jjmmaaaaDepuisDateStr(
-                    '${tc.heureDepart.day.toString().padLeft(2, '0')}'
-                    '${tc.heureDepart.month.toString().padLeft(2, '0')}'
-                    '${tc.heureDepart.year}');
+            //   ★ MANDAT CORRECTIF (4ᵉ passe) : le repli sur le jour civil de
+            //   `heureDepart` est supprimé ici aussi — voir le site 4.
+            final jourTcD = jjmmaaaaDepuisDateStr(tc.jourProgramme);
             final courseKeyD = tc.iaMemKey ??
                 (jourTcD != null
                     ? 'R${tc.numReunion}C${tc.numCourse}_$jourTcD'
@@ -4315,11 +4316,23 @@ class AlertService extends ChangeNotifier {
       //
       //   Repli : calcul historique (instant de départ) quand le jour du
       //   programme n'est pas établi — aucun ticket historique ne change.
-      final d = tc.heureDepart;
-      final dateStr = jjmmaaaaDepuisDateStr(tc.jourProgramme) ??
-          '${d.day.toString().padLeft(2, '0')}'
-              '${d.month.toString().padLeft(2, '0')}'
-              '${d.year}';
+      //   ⚠️ MANDAT CORRECTIF (3ᵉ passe) : LE REPLI SUR `heureDepart` EST
+      //   SUPPRIMÉ. `heureDepart` porte le jour CIVIL de l'instant de départ :
+      //   pour une course du programme du 27/12 partant le 28/12 à 00h15, il
+      //   forge `28122026`. Ce n'est PAS une date démontrée — c'est une date
+      //   incertaine présentée comme certaine, exactement le défaut interdit.
+      //   Sans jour de programme établi, AUCUNE requête n'est émise : la
+      //   course reste récupérable au cycle suivant, et rien n'est écrit.
+      final String? dateStr = jjmmaaaaDepuisDateStr(tc.jourProgramme);
+      if (dateStr == null) {
+        if (kDebugMode) {
+          debugPrint('[AlertService] rapport R${tc.numReunion}'
+              'C${tc.numCourse} : jour de programme non établi — aucune '
+              'acquisition (aucune date n\'est inventée)');
+        }
+        _resultatsVerifies.remove(resultKey);
+        return;
+      }
 
       // ── ★ ACQUISITION CANONIQUE ────────────────────────────────────────
       //  Plus d'URL ni de délai construits ici : point de passage unique.
@@ -5143,11 +5156,28 @@ class AlertService extends ChangeNotifier {
       bool resteIndetermine = false;
 
       if (_pmuProvider != null) {
-        final identiteCourse = IdentiteCoursePmu.construire(
-          date: tc.heureDepart,
-          numReunion: tc.numReunion,
-          numCourse: tc.numCourse,
-        );
+        // ★ MANDAT CORRECTIF (3ᵉ passe) : L'IDENTITÉ OFFICIELLE VIENT DU JOUR
+        //   DU PROGRAMME, jamais du jour civil de l'instant de départ.
+        //   DÉFAUT MESURÉ AVANT : `date: tc.heureDepart` forgeait `28122026`
+        //   pour une course du programme du 27/12 partie le 28/12 à 00h15. Le
+        //   résultat officiel était alors demandé sur une journée où cette
+        //   course n'existe PAS : soit rien n'arrivait, soit — pire — la
+        //   réponse d'une AUTRE course (mêmes numéros, autre journée) était
+        //   prise pour ce résultat et écrite sur le ticket.
+        //   Sans jour de programme démontré, `identiteCourse` reste `null` et
+        //   RIEN n'est demandé ni écrit.
+        final jourProgPmu = jjmmaaaaDepuisDateStr(tc.jourProgramme);
+        final identiteCourse = jourProgPmu == null
+            ? null
+            : IdentiteCoursePmu.construire(
+                date: DateTime(
+                  int.parse(jourProgPmu.substring(4, 8)),
+                  int.parse(jourProgPmu.substring(2, 4)),
+                  int.parse(jourProgPmu.substring(0, 2)),
+                ),
+                numReunion: tc.numReunion,
+                numCourse: tc.numCourse,
+              );
         ResultatOfficielCourse? resultatOfficiel;
         if (identiteCourse != null) {
           final RecuperationOfficielle recup = await obtenirResultatOfficiel(
@@ -5359,10 +5389,20 @@ class AlertService extends ChangeNotifier {
         //   n'est pas le jour du programme ⇒ aucun repli. Sans jour de
         //   programme démontré, aucune clé mémoire n'est forgée.
         final jourMem = jjmmaaaaDepuisDateStr(tc.jourProgramme);
-        final memKey = tc.iaMemKey ??
+        //   ⚠️ MANDAT CORRECTIF (3ᵉ passe) : LE REPLI `tc.key` EST SUPPRIMÉ.
+        //   `tc.key` est construit sur `heureDepart` (convention historique,
+        //   conservée intacte) : pour une course partie après minuit il porte
+        //   J+1. Transmettre cette clé à `IaMemoryService` enregistrerait le
+        //   résultat officiel sous une AUTRE journée que celle du pronostic —
+        //   c'est exactement la contamination de la mémoire IA à interdire.
+        //   Sans jour de programme démontré NI `iaMemKey` démontré, on
+        //   n'enregistre RIEN : la mémoire n'est pas nourrie d'une identité
+        //   incertaine. Le résultat sportif reste porté par le ticket.
+        final String? memKey = tc.iaMemKey ??
             (jourMem != null
                 ? 'R${tc.numReunion}C${tc.numCourse}_$jourMem'
-                : tc.key);
+                : null);
+        if (memKey != null) {
         await IaMemoryService.instance.enregistrerResultat(
           courseKey: memKey,
           arriveeReelle: arriveeRetenue,
@@ -5373,10 +5413,15 @@ class AlertService extends ChangeNotifier {
           nbParticipantsDeclares:
               IaMemoryService.instance.effectifInscritOfficiel(memKey),
         );
+        }
         if (kDebugMode) {
-          if (kDebugMode) {
+          if (memKey != null) {
             debugPrint('IA Mémoire : résultat enregistré pour $memKey - '
               'Arrivée: ${arriveeRetenue.take(5).join("-")}');
+          } else {
+            debugPrint('IA Mémoire : résultat NON enregistré '
+                '(identité de programme non démontrée) — '
+                'Arrivée: ${arriveeRetenue.take(5).join("-")}');
           }
         }
       }
