@@ -13,6 +13,9 @@ import '../data/connaissances/_adapters/pont_elo.dart';
 import '../data/connaissances/_core/depot.dart' show DepotConnaissances;
 import '../data/connaissances/_core/identifiants.dart' as ident;
 import '../models/zt_models.dart';
+// ★ BLOC 3 / LOT 2 — §4 A47 : validation calendaire du jour d'acquisition
+//   (`estDateCourseCalendaireValide`, helpers A45). Import ADDITIF.
+import '../utils/date_utils.dart' show estDateCourseCalendaireValide;
 import '../data/connaissances/_services/corpus_performances.dart';
 import 'arrivee_officielle_service.dart';
 import '../data/connaissances/_services/resolveur_identite.dart';
@@ -2836,7 +2839,39 @@ class ZoneTurfService {
     // Extraire numR depuis le code de réunion (ex: "R3" → 3)
     final numR = int.tryParse(reunion.code.replaceAll('R', '')) ?? 0;
     final numC = course.numCourse;
-    final dateStr = course.dateStr.isNotEmpty ? course.dateStr : _todayStr();
+    // ★ BLOC 3 / LOT 2 — §4 A47 : LE JOUR DE L'ACQUISITION EST CELUI DE LA
+    //   COURSE, JAMAIS CELUI DU TÉLÉPHONE QUAND IL EST ÉTABLI.
+    //
+    //   DÉFAUT MESURÉ (contre-épreuve `bloc3_lot2_a47_charger_partants_jour_test`,
+    //   A47-P2 / A47-P3) : `course.dateStr` vide ⇒ `_todayStr()`. [MESURÉ] le
+    //   27/12, pour une course du 24/12 dont le jour était établi par sa
+    //   RÉUNION (`reunion.dateStr`) ou par son INSTANT DE DÉPART publié
+    //   (`departEpochMs`), l'acquisition partait sur
+    //   `/programme/27122026/R1/C1/participants` — les partants d'une AUTRE
+    //   journée. Deux sources fiables étaient ignorées au profit du jour
+    //   courant.
+    //
+    //   ORDRE DE RÉSOLUTION (aucune date inventée, aucune secondaire ajoutée) :
+    //     1. `course.dateStr` — le jour porté par la course ;
+    //     2. `reunion.dateStr` — le jour porté par SA réunion ;
+    //     3. le jour civil de `departEpochMs` — l'instant publié par la source,
+    //        déjà consommé par cette même méthode (`instantDepartReel`) ;
+    //     4. `_todayStr()` — repli historique, quand le jour est réellement
+    //        INCONNU partout (comportement d'origine préservé).
+    //   Chaque candidat n'est retenu que s'il est CALENDAIREMENT VALIDE
+    //   (`estDateCourseCalendaireValide`), donc jamais `'32022026'`.
+    String jourValide(String brut) =>
+        estDateCourseCalendaireValide(brut) ? brut : '';
+
+    String dateStr = jourValide(course.dateStr);
+    if (dateStr.isEmpty) dateStr = jourValide(reunion.dateStr);
+    if (dateStr.isEmpty) {
+      final int? ms = course.departEpochMs;
+      if (ms != null && ms > 0) {
+        dateStr = _dateToStr(DateTime.fromMillisecondsSinceEpoch(ms));
+      }
+    }
+    if (dateStr.isEmpty) dateStr = _todayStr();
     final partants =
         await _chargerPartants(dateStr, numR, numC, course.heureDateTime,
             discipline: course.type,
