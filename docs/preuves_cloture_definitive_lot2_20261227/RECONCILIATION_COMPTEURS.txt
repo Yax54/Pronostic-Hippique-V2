@@ -1,0 +1,67 @@
+BLOC 3 / LOT 2 — CLOTURE DEFINITIVE — RECONCILIATION EXACTE DES COMPTEURS
+Date : 2026-12-27
+SHA fige de l'execution definitive : 9a5c426b6e1aa6ebc08c09a381d4be46017449ac
+Journal : suite_lot2_cloture_definitive_9a5c426.log
+SHA-256 journal : 8b6cad9e87c82f4b1a15f4fb24b7283b48b8519c559fa78c3a934d96cbcdae1a
+
+== METHODE DE COMPTAGE (reference independante ChatGPT, 27/12/2026) ==
+Les evenements `testDone` du protocole `flutter test --machine` se decomposent en :
+  - reussites VISIBLES (result=success, hidden=false) ;
+  - reussites INTERNES hors chargement (result=success, hidden=true,
+    nom ne commencant pas par "loading ") ;
+  - evenements VIRTUELS de chargement (nom commencant par "loading ") ;
+  - tests IGNORES (skipped=true).
+Somme des 4 categories == testDone bruts (controle par invariant).
+
+== EXECUTION DEFINITIVE (SHA 9a5c426) ==
+suites annoncees (allSuites)      : 642
+suites vues (evenements suite)    : 642
+testDone bruts                    : 9093
+  reussites visibles              : 8227
+  reussites internes (hors load.) : 221
+  evenements virtuels chargement  : 642
+  tests ignores (skipped)         : 3
+  ECHECS                          : 0
+  ERREURS                         : 0
+repartition par resultat          : {'success': 9093}
+done.success                      : True
+ligne EXIT                        : EXIT=0
+somme des 4 categories            : 9093 (== testDone : OUI)
+
+== REFERENCE (journal suite_lot2_cloture.log, 26/12/2026, SHA 87828bf) ==
+suites annoncees : 632 | testDone : 9027
+  visibles 8171 | internes 221 | chargements 632 | ignores 3
+  ECHECS 0 | ERREURS 0 | done.success True | EXIT=0
+
+== ECART : JUSTIFICATION EXACTE ==
+Delta testDone : 9027 -> 9093 = +66
+Delta visibles : 8171 -> 8227 = +56
+Delta internes : 221 -> 221 = 0
+Delta chargements : 632 -> 642 = +10
+Delta ignores : 3 -> 3 = 0
+Suites : 632 -> 642 = +10 fichiers, 0 suite RETIREE.
+Suites communes dont le compte change : 0 (aucune).
+
+Les 10 suites ajoutees (temoins comportementaux du LOT 2, tous visibles en 3e/4e passe) :
+  test/bloc3_lot2_a05_a29_temoins_comportementaux_test.dart  7 testDone (6 vis +1 load)
+  test/bloc3_lot2_a21_chargement_issue_test.dart             6 (5 +1)
+  test/bloc3_lot2_a21_ecrans_programme_accueil_test.dart     5 (4 +1)
+  test/bloc3_lot2_a30_mesure_http_programme_test.dart        8 (7 +1)
+  test/bloc3_lot2_a37_ancienne_course_apres_minuit_test.dart 4 (3 +1)
+  test/bloc3_lot2_a37_temoins_comportementaux_test.dart      7 (6 +1)
+  test/bloc3_lot2_a47_charger_partants_jour_test.dart        6 (5 +1)
+  test/bloc3_lot2_a47_date_pronostic_test.dart               8 (7 +1)
+  test/bloc3_lot2_a47_decision_depart_test.dart              7 (6 +1)
+  test/bloc3_lot2_h04_demandes_differees_test.dart           8 (7 +1)
+  TOTAL                                                     66 (56 vis +10 load)
+=> ecart ENTIEREMENT explique : +66 = 56 + 10. Aucun autre changement.
+
+== EXECUTION INTERMEDIAIRE (SHA 86fce7c, 1er lancement de cloture) ==
+testDone 9093 | visibles 8223 | internes 221 | chargements 642 | ignores 3
+ECHECS 1 | ERREURS 3 | done.success False | EXIT=1
+Cause : 4 echecs (U-1 commentaire URL, R1-T7 fixture datee, B2C-T6/T7 provider hors zone).
+Cores en 2 commits puis re executee -> 0 echec, 0 erreur (ci-dessus).
+
+== INVENTAIRE ==
+Fichiers *_test.dart sous test/ : 642 == suites annoncees (allSuites) == suites vues.
+Voir INVENTAIRE_FICHIERS_TEST.txt (642 lignes).

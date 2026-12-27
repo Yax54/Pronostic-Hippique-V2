@@ -254,3 +254,123 @@ aucune relance de tests.** Aucune sauvegarde antérieure supprimée.
 **LOT 3 non engagé.** Développement arrêté.
 
 **Fin §7.**
+
+---
+
+## §8 — AJOUT AU 27/12/2026 : CLÔTURE DÉFINITIVE DU LOT 2
+
+**SHA de clôture :** `9a5c426b6e1aa6ebc08c09a381d4be46017449ac` — branche `main`,
+arbre propre, **aucun push**, **aucun APK**, **aucune sauvegarde intermédiaire**,
+**LOT 3 non engagé**.
+
+### §8.1 — Les 17 obligations, vérifiées dans le code d'exécution
+
+| ID | Vérification finale dans `lib/` | État |
+|---|---|---|
+| **A05** | 5 sites datés par `identiteDepuisCourseKey` / `identiteDepuisInstant` / `identiteDepuisDateStr` + `IdentiteCourse.memeQue` (écriture = identité DÉMONTRÉE) : `profile_profil_tab.dart:1808+`, `mes_paris_screen.dart:1878+` et `1485+`, `alert_service.dart:3928+`/`3989+` | **CLOS** |
+| **A21** | `races_screen.dart` (`_synchronisationNecessaire`, `_messageIssueSansCourse`), `programme_screen.dart` (nouvelle branche `_error != svc.lastError` — la panne atteint l'écran après le 1er chargement), `home_screen.dart` (`_buildError`/`_buildVide` exclusifs) | **CLOS** |
+| **A22** | non retouché (corrigé `643af65`, TV) | **TV — préservé** |
+| **A23** | `zone_turf_service.dart:2984` `_pisteDepuisJsonPmu` (pénétromètre → `typePiste` → vide) ; corpus réel 44/44 | **CLOS** |
+| **A24** | `zone_turf_service.dart:3050` catégorie réelle ; 3 branches atteintes sur corpus réel | **CLOS** |
+| **A29** | garde d'identité dans `pmu_provider.dart:2696+` : `_jourAttendu`, `_joursAmbiguite`, `_dateFournie` ; date fournie inexploitable ⇒ liste VIDE | **CLOS** |
+| **A30** | `programme_brut_pmu.dart` mutualise par URL (`_enVol`, retrait par identité dans `finally`), les deux appelants conservent leur parseur et leur modèle | **CLOS** |
+| **A35** | `main.dart:1338+` : identité comparée via `identiteDepuisCourseKey` + `identitesCompatibles` (plus de `contains` sans date) | **CLOS** |
+| **A37** | `pmu_provider.dart` : `_generationEquidia`, `viderCacheEquidia()`, `dispose()` | **CLOS** |
+| **A39** | sentinelles de diagnostic retirées ; **les 3 dates de départ des migrations** (`quasi_gros_paris_service.dart:468/521/573`) **préservées** | **CLOS** |
+| **A45** | `lib/utils/date_utils.dart` : `IdentiteCourse`, `identiteDepuisCourseKey`, `dateDepuisCourseKey`, `estDateCourseCalendaireValide`, `debutJour`, `jourCivil`, `finJour`, `identiteDepuisInstant`, `identiteDepuisDateStr`, `jjmmaaaaDepuisDateStr`, `cleCourseDatee` (0 import, pur) | **CLOS** |
+| **A46** | `widget_service.dart:397` — **non-défaut démontré** (`fromMillisecondsSinceEpoch` sans `isUtc` rend déjà une date locale) | **CLOS (non-défaut)** |
+| **A47** | `zt_models.dart:1861+` : `dateDuProgrammeConnue`, `jourDuProgramme`, `dateCourseFiable`, `instantDepartEtabli` (seul instant autorisé) ; sentinelle 2000 nommée et écartée ; purge inchangée | **CLOS** |
+| **H-02** | confirmé : aucun lecteur natif de `cote_mouvements_live_v1` (`MainActivity.kt:64`, `NettoyageCotesObsoletes.kt:19` — mentions seulement) | **CLOS (confirmation)** |
+| **H-04** | `data_refresh_service.dart:260/270/285` : `_demandeEnAttente` rattachée à `_generationDemandeEnAttente` ; coalescence avant `_chargementTermine`, rejeu après | **CLOS** |
+| **BT-4bis** | `pmu_models.dart:55+` : `statutReunion`, `estAnnulee`, `estTerminee`, statut lu tel quel (`null` si absent) | **CLOS** |
+| **BT-9** | **NON APPLICABLE** maintenu (restriction serveur HTTP 420, contournement interdit par D9) | **NA** |
+
+Décompte inchangé : TV 1 (A22) · NA 1 (BT-9) · 15 obligations traitées.
+
+### §8.2 — Protection §9 vérifiée sur `60e59eb..HEAD`
+
+`[MESURÉ]` `git diff 60e59eb..HEAD` : **35 fichiers, +5 326 / −112**, **13 commits**.
+- aucun `skip:` ajouté dans `test/` (compté : **0**) ;
+- aucun fichier de test supprimé (compté : **0**) ;
+- 1 seul ensemble d'assertions a été **DURCI** (`bloc3_lot2_a29_provider_identite_test.dart` :
+  `hasLength(1)` → `isEmpty` + 4 assertions ajoutées) ;
+- `_maxPronosticsAge = 90` / `_maxPronostics = 600` intacts ;
+- `analyseJourneeComplete()` non modifiée ;
+- aucune formule, aucun poids, aucun seuil, aucun gradient, aucun mécanisme ELO/TOP3 touché ;
+- `identitePari` présent dans **un seul** fichier `lib/` (son fichier définissant) — garde §9.5 verte ;
+- `paris_detail_screen.dart` : seule transmission autorisée de la date à
+  `getAllPredictionsForCourse` (§9.5), aucune autre modification ;
+- fichiers read-only intacts (mtimes 22–23/12) : `audit_22dec/empreintes.tsv`,
+  `audit_22dec/verifier_lot.py`, `preuves_blocs12_HzkhwEOD/compter.py`.
+
+### §8.3 — Analyse statique globale
+
+`[MESURÉ]` `flutter analyze --no-fatal-infos` → **87 issues, 0 error, 0 warning**.
+Les 87 sont des `info` **toutes préexistantes** et **aucune** ne porte sur les
+fichiers du diff (18 fichiers `lib/` du diff : `No issues found!`).
+
+### §8.4 — Suite machine complète sur SHA figé
+
+`[MESURÉ]` Deux exécutions successives, méthode de comptage de la référence
+indépendante (détail dans `docs/preuves_cloture_definitive_lot2_20261227/RECONCILIATION_COMPTEURS.txt`) :
+
+| Exécution | SHA | testDone | visibles | internes | chargements | ignorés | échecs | erreurs | done.success | EXIT |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Référence 26/12 | `87828bf` | 9 027 | 8 171 | 221 | 632 | 3 | 0 | 0 | true | 0 |
+| 1re clôture | `86fce7c` | 9 093 | 8 223 | 221 | 642 | 3 | **1** | **3** | false | 1 |
+| **Définitive** | **`9a5c426`** | **9 093** | **8 227** | 221 | 642 | 3 | **0** | **0** | **true** | **0** |
+
+**Écart 9 027 → 9 093 = +66**, entièrement expliqué : **+10 suites** (les 10
+fichiers de témoins comportementaux du LOT 2) apportant **+56 réussites
+visibles** et **+10 événements virtuels de chargement** ; **0 suite retirée** ;
+**0 suite commune dont le compte change**. Aucun autre écart.
+
+### §8.5 — Les 4 échecs de la 1re clôture : cause démontrée et correction
+
+1. **U-1** (`test/data/connaissances/acquisition_pmu_test.dart`) — le fichier
+   `lib/services/programme_brut_pmu.dart` (créé par A30) recopiait le domaine PMU
+   **dans un commentaire** → 2 porteurs au lieu d'1. **Correction** : commentaire
+   reformulé (`{base d'acquisition}/programme/{JJMMAAAA}`), **la garde U-1 est
+   restée strictement intacte**. Mesure après : `[MESURE U-1] fichiers portant
+   l'URL PMU : [lib/data/connaissances/_acquisition/acquisition_pmu.dart]` —
+   14/14 PASS.
+2. **R1-T7** (`test/r1_persistance_isgagne_test.dart`) — `[MESURÉ]` la fixture
+   portait `dateStr: '20/11/2026'` (format à barres, **rejeté** par
+   `jjmmaaaaDepuisDateStr`) alors que la course suivie porte `R1C10_<jour de dep>` :
+   la contradiction venait **exclusivement de la fixture** (`R1C10_27122026` vs
+   `R1C10_?`). **Correction** : la fixture déclare le jour RÉEL de la course
+   testée, au format ISO que l'application écrit (`bet_bottom_sheet.dart:3361`).
+   **Aucune assertion modifiée.** Mesure après : `[MESURE R1-T7] isGagne=true,
+   isCorrect=true, gainRealise=340.0, gainNet=340.0` — 7/7 PASS.
+3. **B2C-T6 / B2C-T7** (`test/b2_c_tracked_gagnant_place_test.dart`) —
+   `[MESURÉ]` `pmu = PmuProvider()` était construit dans `setUp`, **hors** de la
+   zone `http.runWithClient` : sa requête programme **réelle** restait « en vol »
+   dans `ProgrammeBrutPmu._enVol` sous la **même URL** que celle que le test
+   croit simuler, et l'appel de `ZoneTurfService.chargerProgramme()` du
+   formulaire réel la partageait (HTTP 400). **Correction** : le provider est
+   construit **dans la zone** (`_creerPmuDansLaZone`), dans la même zone que les
+   opérations asynchrones qu'il déclenche ; `tearDown` vérifie
+   `ProgrammeBrutPmu.nbRequetesEnVol == 0`. **A30 n'a pas été modifié** : la
+   mutualisation reste indexée par URL, aucune clé de zone ou de client.
+   Mesure après : 7/7 PASS (T6 : `miseGagnant=misePlace=10.0, total=20.0` ;
+   T7 : `miseGagnante=null, misePlace=null, total=25.0`).
+
+Non-régression associée rejouée : `acquisition_pmu_test`, `r1_persistance_isgagne_test`,
+`b2_c_tracked_gagnant_place_test`, `b2_a_ventilation_gagnant_place_test` →
+**36/36 PASS**.
+
+### §8.6 — Archivage des preuves
+
+- journaux bruts : `/home/user/PREUVES_LOT2_CLOTURE_DEFINITIVE_20261227/`
+  - `suite_lot2_cloture_definitive_9a5c426.log` — SHA-256
+    `8b6cad9e87c82f4b1a15f4fb24b7283b48b8519c559fa78c3a934d96cbcdae1a`
+  - `suite_lot2_cloture_definitive_86fce7c.log` — SHA-256
+    `213b2c1ba1e9e9f27798c1ce6806b40a37c0eba115516f0b8570d9b9d4e673c9`
+  - `compter_suite_machine_cloture.py` — SHA-256
+    `efb158c92c4ef4185ebee1c825fd65315b12be099749f93233900fcf17f40349`
+  - `MANIFESTE_SHA256.txt` — `sha256sum -c` : **3/3 OK**
+- dans le dépôt : `docs/preuves_cloture_definitive_lot2_20261227/`
+  (`INVENTAIRE_FICHIERS_TEST.txt` 642 lignes, `RECONCILIATION_COMPTEURS.txt`)
+  et l'outil `tool/compter_suite_machine_cloture.py`.
+
+**Fin §8. — LOT 2 CLÔTURÉ. LOT 3 non engagé.**
