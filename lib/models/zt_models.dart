@@ -1880,6 +1880,44 @@ class ZtCourse {
         reconstruite.day == day;
   }
 
+  /// ★ BLOC 3 / LOT 2 — A47. LE JOUR DU PROGRAMME, INDÉPENDAMMENT DE L'HEURE.
+  ///
+  /// Rend `DateTime(année, mois, jour)` à MINUIT lorsque `dateStr` porte une
+  /// date calendairement valide, et `null` sinon — **jamais** la sentinelle de
+  /// l'an 2000. C'est le seul accesseur autorisé pour ce qui construit une clé,
+  /// une écriture, un classement temporel ou une décision d'antériorité.
+  ///
+  /// Ne PAS utiliser comme instant de départ : pour cela il faut
+  /// [dateCourseFiable], qui n'ajoute l'heure que si elle est lisible.
+  DateTime? get jourDuProgramme {
+    if (!dateDuProgrammeConnue) return null;
+    return DateTime(
+      int.parse(dateStr.substring(4, 8)),
+      int.parse(dateStr.substring(2, 4)),
+      int.parse(dateStr.substring(0, 2)),
+    );
+  }
+
+  /// ★ BLOC 3 / LOT 2 — A47. Jour certain + heure SEULEMENT si lisible.
+  ///
+  /// `null` quand le jour est inconnu (aucune date inventée). Quand le jour est
+  /// connu mais l'heure absente/illisible (`''`, `'?'`, `'24:00'`), rend le jour
+  /// à minuit : la journée est juste, l'heure n'est pas prétendue connue.
+  /// Quand l'heure est lisible, rend le jour du programme à cette heure-là.
+  DateTime? get dateCourseFiable {
+    final jour = jourDuProgramme;
+    if (jour == null) return null;
+    final parts = heure.split(':');
+    if (parts.length == 2) {
+      final h = int.tryParse(parts[0].trim());
+      final m = int.tryParse(parts[1].trim());
+      if (h != null && h >= 0 && h <= 23 && m != null && m >= 0 && m <= 59) {
+        return DateTime(jour.year, jour.month, jour.day, h, m);
+      }
+    }
+    return jour;
+  }
+
   DateTime get heureSurDateProgramme {
     try {
       final parts = heure.split(':');

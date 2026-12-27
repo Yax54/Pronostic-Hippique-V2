@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/pmu_models.dart';
+import 'programme_brut_pmu.dart';
 import '../services/gain_calculator.dart';
 import '../services/gain_ticket_calculator.dart' show RapportOfficiel;
 
@@ -180,9 +181,16 @@ class PmuApiService {
         : '$_baseUrl/programme/$date?$_specialisation';
 
     try {
-      final resp = await http
-          .get(Uri.parse(url), headers: _headers)
-          .timeout(const Duration(seconds: 20));
+      // ★ A30 — mutualisation du TRANSPORT avec l'autre source de programme :
+      //   deux demandes simultanées sur la même URL partagent la requête
+      //   (mesuré : 2 requêtes identiques au démarrage avant correction).
+      //   Le parsing ci-dessous reste le nôtre : le modèle `PmuReunion` est
+      //   inchangé.
+      final resp = await ProgrammeBrutPmu.get(
+        url,
+        headers: _headers,
+        timeout: const Duration(seconds: 20),
+      );
       if (resp.statusCode != 200) {
         throw Exception('API PMU: HTTP ${resp.statusCode}');
       }

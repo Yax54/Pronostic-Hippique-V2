@@ -193,6 +193,28 @@ class _RacesScreenState extends State<RacesScreen> {
     return c.heureDateTime.isBefore(DateTime.now());
   }
 
+  /// ★ A21 (2ᵉ passe) — un `setState()` est-il RÉELLEMENT utile ?
+  ///
+  /// Rend `true` seulement si l'état désiré diffère de l'état local. C'est ce
+  /// prédicat qui supprime la boucle de reconstruction : une panne persistante
+  /// (`_error` déjà posé, aucune donnée) ne redemande plus rien.
+  bool _synchronisationNecessaire({
+    required bool aDesDonnees,
+    required String? erreurService,
+    required int nbReunionsService,
+  }) {
+    if (aDesDonnees) {
+      // Données disponibles : on synchronise si l'écran porte encore un
+      // message d'échec ou un loader, ou si le nombre de réunions a changé.
+      if (_loading) return true;
+      if (_error != null) return true;
+      return _reunions.length != nbReunionsService;
+    }
+    // Aucune donnée : on ne pose le message de panne QUE s'il diffère.
+    if (_loading) return true;
+    return erreurService != null && _error != erreurService;
+  }
+
   @override
   Widget build(BuildContext context) {
     // Si on est sur la date d'aujourd'hui, on écoute le DataRefreshService
@@ -213,8 +235,33 @@ class _RacesScreenState extends State<RacesScreen> {
       final erreurService = svc.lastError;
       if (!svc.loading &&
           (aDesDonnees || (erreurService != null && _reunions.isEmpty))) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _estAujourdhui) {
+        //
+        // ★ BLOC 3 / LOT 2 — A21 (2ᵉ passe) : SUPPRESSION DE LA BOUCLE.
+        //
+        //   DÉFAUT MESURÉ : quand la panne PERSISTE (aucune donnée, même
+        //   erreur), la condition ci-dessus reste vraie à CHAQUE construction.
+        //   Le `addPostFrameCallback` reprogrammait donc un `setState()` à
+        //   chaque image — boucle de reconstruction infinie (CPU, batterie,
+        //   et un écran qui ne se stabilise jamais).
+        //
+        //   CORRECTION : on ne synchronise QUE si une valeur locale change
+        //   RÉELLEMENT. Les quatre états sont distingués :
+        //     • panne           → `_error` = message du service (une seule fois)
+        //     • programme vide  → `_error == null` (l'issue est une réussite)
+        //     • données déjà chargées → jamais effacées par une tentative ratée
+        //     • récupération réussie  → `_error` repasse à `null`
+        final nbReunionsService = svc.reunions.length;
+        if (_synchronisationNecessaire(
+            aDesDonnees: aDesDonnees,
+            erreurService: erreurService,
+            nbReunionsService: nbReunionsService)) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !_estAujourdhui) return;
+            final bool changeEncore = _synchronisationNecessaire(
+                aDesDonnees: aDesDonnees,
+                erreurService: erreurService,
+                nbReunionsService: nbReunionsService);
+            if (!changeEncore) return;
             setState(() {
               if (aDesDonnees) {
                 _reunions = svc.reunions;
@@ -227,8 +274,8 @@ class _RacesScreenState extends State<RacesScreen> {
                 _error = erreurService;
               }
             });
-          }
-        });
+          });
+        }
       }
     }
 

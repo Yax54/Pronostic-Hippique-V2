@@ -991,6 +991,24 @@ class QuasiGrosParisService {
     if (scoreMinSelection < seuilScoreMin) return null;
     if (ecart < seuilEcart) return null;
 
+    // ★ BLOC 3 / LOT 2 — A47 : LE JOUR DU SIGNAL VIENT DU PROGRAMME, JAMAIS
+    //   D'UNE SENTINELLE. Avant correctif, `dateCourse` recevait
+    //   `course.heureSurDateProgramme`, qui vaut `DateTime(2000,1,1,h,m)` quand
+    //   `dateStr` est absent : le signal était alors daté de l'an 2000 (donc
+    //   « terminé », filtré hors période, et écrit avec une date fausse).
+    //   Une course dont le jour n'est pas publié ne peut pas être datée : on
+    //   ne fabrique AUCUN signal plutôt que d'en produire un daté faux.
+    final jourFiable = course.jourDuProgramme;
+    if (jourFiable == null) {
+      if (kDebugMode) {
+        debugPrint('[QuasiGros][A47] signal REFUSÉ — jour du programme inconnu '
+            '(dateStr="${course.dateStr}") : aucune date inventée');
+      }
+      return null;
+    }
+    // Jour certain + heure seulement si elle est lisible (sinon minuit).
+    final dateCourseFiable = course.dateCourseFiable!;
+
     final scoreMoyen = selection.map((p) => p.scoreIA).reduce((a, b) => a + b) /
         selection.length;
     final fiabilite  = ((scoreMoyen * 0.7) + (ecart * 2.0)).clamp(0.0, 100.0);
@@ -1018,7 +1036,7 @@ class QuasiGrosParisService {
     return GrosPariSurveiller(
       id:                   '${courseKey}_${type.name}',
       courseKey:            courseKey,
-      dateCourse:           course.heureSurDateProgramme,
+      dateCourse:           dateCourseFiable,
       nomCourse:            course.nom,
       hippodrome:           reunion.lieu,
       heure:                course.heure,

@@ -17,6 +17,9 @@ import '../data/connaissances/_services/corpus_performances.dart';
 import 'arrivee_officielle_service.dart';
 import '../data/connaissances/_services/resolveur_identite.dart';
 import 'ia_pronostic_engine.dart';
+// ★ BLOC 3 / LOT 2 — A30 : mutualisation du transport « programme » avec
+//   `PmuApiService.fetchProgramme`. Import ADDITIF.
+import 'programme_brut_pmu.dart';
 // ★ CHANTIER 56 / LOT 2 / É5 — RACCORDEMENT 1 : capture T₀ adossée au premier
 //   pronostic réellement produit. Import ADDITIF ; aucun import existant touché.
 import 'raccordement_cycle_t0.dart';
@@ -529,9 +532,15 @@ class ZoneTurfService {
 
       final http.Response progResp;
       try {
-        progResp = await http
-            .get(Uri.parse(progUrl), headers: _headers)
-            .timeout(const Duration(seconds: 20));
+        // ★ A30 — mutualisation du TRANSPORT avec l'autre source de programme
+        //   (`PmuApiService.fetchProgramme`). Deux demandes simultanées sur la
+        //   MÊME URL partagent la requête ; le parsing et le modèle
+        //   `ZtReunion` restent les nôtres, inchangés.
+        progResp = await ProgrammeBrutPmu.get(
+          progUrl,
+          headers: _headers,
+          timeout: const Duration(seconds: 20),
+        );
       } on Exception catch (e) {
         // Aucune réponse obtenue : réseau coupé, DNS, délai dépassé.
         _issueCourante = IssueChargement.reseauIndisponible;

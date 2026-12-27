@@ -268,6 +268,21 @@ class DataRefreshService extends ChangeNotifier {
   ///     source, sa donnée peut être antérieure à la demande : elle est
   ///     mémorisée et rejouée UNE fois (H-04).
   bool _chargementTermine = false;
+
+  /// ★ BLOC 3 / LOT 2 — H-04 (2ᵉ passe) : GÉNÉRATION DE LA DEMANDE DIFFÉRÉE.
+  ///
+  /// DÉFAUT MESURÉ : `_demandeEnAttente` n'était rattachée à aucune génération.
+  /// Une demande mémorisée AVANT un reset complet pouvait donc survivre à la
+  /// réinitialisation et être rejouée après elle — relance issue d'un cycle
+  /// ANTÉRIEUR au reset, sur un service dont l'état et la génération ont déjà
+  /// changé. Le `finally` ne consultait que `_resetEnCours`, vraie seulement
+  /// PENDANT l'effacement : une demande pendante rouvrait donc un cycle dès que
+  /// la barrière se refermait.
+  ///
+  /// CORRECTION : la génération du service au moment de la demande est
+  /// mémorisée. Une demande dont la génération n'est plus celle du service est
+  /// OBSOLÈTE : elle est annulée, jamais rejouée.
+  int? _generationDemandeEnAttente;
   String? _lastError;
   DateTime? _lastRefresh;
   Timer? _autoTimer;
@@ -899,6 +914,8 @@ class DataRefreshService extends ChangeNotifier {
       //     ANTÉRIEURE à la demande. Elle est mémorisée et rejouée une fois.
       if (_chargementTermine) {
         _demandeEnAttente = true;
+        // ★ H-04 (2ᵉ passe) : la demande est RATTACHÉE à la génération valide.
+        _generationDemandeEnAttente = _generationCache;
       }
       if (kDebugMode) {
         debugPrint('[DataRefresh] ⏳ demande de rafraîchissement mise en '
@@ -914,6 +931,11 @@ class DataRefreshService extends ChangeNotifier {
 
     if (_resetEnCours) {
       // Un reset est déjà en cours : ne rien démarrer du tout.
+      // ★ H-04 (2ᵉ passe) : aucune demande ne doit rester pendante à travers
+      //   un reset — elle est ANNULÉE ici (elle ne pourrait que relancer un
+      //   cycle sur un état réinitialisé).
+      _demandeEnAttente = false;
+      _generationDemandeEnAttente = null;
       if (kDebugMode) {
         debugPrint('[DataRefresh] ⏭️ refresh refusé : reset en cours');
       }
@@ -1270,11 +1292,30 @@ class DataRefreshService extends ChangeNotifier {
       // ★ H-04 : une demande arrivée pendant le cycle est honorée MAINTENANT,
       //   une seule fois, après la libération de `_loading` (sinon la relance
       //   se retrouverait elle-même en vol et repartirait en attente).
-      if (_demandeEnAttente && !_resetEnCours) {
+      //
+      // ★ H-04 (2ᵉ passe) — LE REJEU EST PROTÉGÉ PAR LA GÉNÉRATION.
+      //   Trois conditions, toutes nécessaires :
+      //     • une demande est pendante ;
+      //     • aucun reset n'est en cours ;
+      //     • sa génération est TOUJOURS celle du service — sinon elle est
+      //       OBSOLÈTE (un reset est passé entre-temps) et elle est ANNULÉE.
+      //   La demande est consommée dans tous les cas : elle ne peut pas
+      //   survivre à un reset ni être rejouée deux fois.
+      if (_demandeEnAttente) {
+        final generationDemande = _generationDemandeEnAttente;
         _demandeEnAttente = false;
-        // `unawaited` : le cycle courant rend la main, la relance s'exécute
-        // dans son propre cycle — aucun empilement, aucun double `finally`.
-        unawaited(_doRefresh(force: force));
+        _generationDemandeEnAttente = null;
+        final bool demandeObsolete = _resetEnCours ||
+            (generationDemande != null &&
+                generationDemande != _generationCache);
+        if (!demandeObsolete) {
+          // `unawaited` : le cycle courant rend la main, la relance s'exécute
+          // dans son propre cycle — aucun empilement, aucun double `finally`.
+          unawaited(_doRefresh(force: force));
+        } else if (kDebugMode) {
+          debugPrint('[DataRefresh] 🚫 demande en attente ANNULÉE : obsolète '
+              '(génération $generationDemande ≠ $_generationCache)');
+        }
       }
     }
   }
@@ -2347,6 +2388,11 @@ class DataRefreshService extends ChangeNotifier {
 
     _lastRefresh = null;
     _lastError = null;
+
+    // ★ H-04 (2ᵉ passe) : une demande différée ne survit JAMAIS à un reset.
+    _demandeEnAttente = false;
+    _generationDemandeEnAttente = null;
+    _chargementTermine = false;
 
     if (kDebugMode) {
       debugPrint('[DataRefresh] 🧹 Mémoire vidée (reset complet, '

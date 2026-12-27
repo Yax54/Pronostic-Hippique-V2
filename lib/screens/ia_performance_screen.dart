@@ -456,14 +456,22 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
         //   inventée) pour fabriquer une clé `R1C5_01012000`. Une telle clé
         //   aurait été « vieille de 26 ans » face à la purge à 90 jours, et
         //   aurait décrit une course qui n'existe pas. On l'écarte.
-        if (!course.dateDuProgrammeConnue) continue;
-        final dep = course.heureSurDateProgramme;
-        final dj = dep.day.toString().padLeft(2, '0');
-        final dm = dep.month.toString().padLeft(2, '0');
-        if ('$dj$dm${dep.year}' != todayStr) continue;
+        // ★ BLOC 3 / LOT 2 — A47 : LE JOUR VIENT DIRECTEMENT DU PROGRAMME.
+        //   `jourDuProgramme` rend minuit du jour civil certain, ou `null` si
+        //   `dateStr` n'est pas une date valide — jamais la sentinelle de
+        //   l'an 2000. On ne passe PLUS par `heureSurDateProgramme`, dont la
+        //   valeur par défaut était `DateTime(2000,1,1,h,m)` : la garde
+        //   `dateDuProgrammeConnue` protégeait le calcul, mais la clé
+        //   continuait d'être fabriquée à partir d'un accesseur qui peut
+        //   inventer une date.
+        final jour = course.jourDuProgramme;
+        if (jour == null) continue;
+        final dj = jour.day.toString().padLeft(2, '0');
+        final dm = jour.month.toString().padLeft(2, '0');
+        if ('$dj$dm${jour.year}' != todayStr) continue;
 
         total++;
-        final courseKey = 'R${numR}C${course.numCourse}_$dj$dm${dep.year}';
+        final courseKey = 'R${numR}C${course.numCourse}_$dj$dm${jour.year}';
         if (IaMemoryService.instance.getPronostic(courseKey) == null) {
           manquants++;
         }

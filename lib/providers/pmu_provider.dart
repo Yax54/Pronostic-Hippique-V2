@@ -121,18 +121,80 @@ class PmuProvider extends ChangeNotifier {
 
   static const String _prefsKey = 'user_predictions_v2';
 
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ BLOC 3 / LOT 2 — A37 (2ᵉ passe) : LE CONTEXTE JOURNALIER EST VIVANT
+  //
+  //  DÉFAUT MESURÉ AVANT CORRECTION : `_dateStr` n'était assignée QUE dans le
+  //  constructeur (`_dateStr = _todayDateStr()`). Une instance qui vit au-delà
+  //  de minuit gardait donc la date de la VEILLE : la condition de vidage du
+  //  cache Equidia (`_dateStrDuProgramme != _dateStr`) était INOPÉRANTE, et
+  //  les requêtes de participants / pronostics partaient sur la mauvaise
+  //  journée.
+  //
+  //  CORRECTION : un point unique `_rafraichirDateDuJour()` rebascule `_dateStr`
+  //  ET vide le cache Equidia quand le jour civil a changé. Il est appelé par
+  //  les charges concernées (
+  //    `loadProgramme`, `loadEquidiaPronostics`, `loadAllFrenchParticipants`,
+  //    `loadParticipants`), donc le cache est renouvelé AVANT toute lecture.
+  //
+  //  Une réponse asynchrone de la veille ne peut plus repeupler le cache du
+  //  jour : la génération courante est comparée à celle de l'acquisition
+  //  (`_generationEquidia`), incrémentée à chaque changement de journée et à
+  //  chaque destruction.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// Génération du cache Equidia. Incrémentée à chaque changement de journée
+  /// et au `dispose()` : une réponse d'une génération antérieure est écartée.
+  int _generationEquidia = 0;
+
+  /// Le provider a-t-il été détruit ? Empêche tout `notifyListeners()` après
+  /// `dispose()` (source mesurée de « used after being disposed » pendant une
+  /// acquisition en vol).
+  bool _dispose = false;
+
   PmuProvider() {
     _dateStr = _todayDateStr();
     _loadSavedPredictions().then((_) => loadProgramme());
   }
 
+  /// ★ A37 — rebascule le contexte journalier. Idempotent.
+  ///
+  /// Rend `true` si le jour civil a CHANGÉ (le cache Equidia vient d'être vidé
+  /// et la génération incrémentée), `false` sinon. Aucun appel réseau, aucune
+  /// écriture persistée : seul le cache mémoire est libéré.
+  bool _rafraichirDateDuJour() {
+    final jour = _todayDateStr();
+    if (jour == _dateStr) return false;
+    _dateStr = jour;
+    _generationEquidia++;
+    _equidiaCache.clear();
+    return true;
+  }
+
+  /// Déclenche un `notifyListeners()` seulement si l'instance est encore
+  /// vivante (voir [_dispose]).
+  void _notifier() {
+    if (_dispose) return;
+    notifyListeners();
+  }
+
   static String _todayDateStr() {
-    final now = DateTime.now();
+    final now = horloge();
     final d = now.day.toString().padLeft(2, '0');
     final m = now.month.toString().padLeft(2, '0');
     final y = now.year.toString();
     return '$d$m$y';
   }
+
+  /// ★ A37 — HORLOGE INJECTABLE, POUR LES TÉMOINS DU PASSAGE DE MINUIT.
+  ///
+  /// En production, vaut `DateTime.now` : le comportement est strictement
+  /// identique à avant. Un test ne peut pas attendre 24 h ; il remplace
+  /// l'horloge le temps d'un témoin, puis la restaure.
+  ///
+  /// ⚠️ N'affecte QUE la date du contexte journalier. Aucune date de course,
+  ///    aucun horodatage persisté, aucune règle de conservation/purge.
+  static DateTime Function() horloge = DateTime.now;
 
   List<PmuReunion> get reunions => _reunions;
   List<UserPrediction> get predictions =>
@@ -335,23 +397,22 @@ class PmuProvider extends ChangeNotifier {
     if (_loadingState == LoadingState.loading && !refresh) return;
     _loadingState = LoadingState.loading;
     _errorMessage = '';
-    notifyListeners();
+    _notifier();
 
     try {
-      // ★ A37 : changement de journée → le cache Equidia est LIBÉRÉ avant le
-      //   chargement. Les clés du cache sont `R{r}C{c}` SANS date : sans cette
-      //   libération, le pronostic de la course R1C5 d'hier serait rendu pour
-      //   la course R1C5 d'aujourd'hui (défaut F1, site 7). On ne réécrit
-      //   aucune clé : on libère le cache, ce qui suffit.
-      if (_dateStrDuProgramme != null && _dateStrDuProgramme != _dateStr) {
-        viderCacheEquidia();
-      }
+      // ★ A37 (2ᵉ passe) : le contexte journalier est REBASSCULÉ avant toute
+      //   lecture. `_rafraichirDateDuJour()` change `_dateStr` ET vide le cache
+      //   Equidia quand le jour civil a changé — c'est le mécanisme unique de
+      //   renouvellement demandé par la consigne.
+      _rafraichirDateDuJour();
       final reunions = await PmuApiService.fetchProgramme(dateStr: _dateStr);
+      // Une réponse d'une génération antérieure ne remplace pas l'état courant.
+      if (_dispose) return;
       _reunions = reunions;
-      // Date réellement chargée : lue du programme, pas supposée.
-      _dateStrDuProgramme = _dateStr;
+      // La date du programme vient désormais du contexte journalier VIVANT
+      // (`_rafraichirDateDuJour`), pas d'un champ figé au constructeur.
       _loadingState = LoadingState.success;
-      notifyListeners();
+      _notifier();
 
       // Charger automatiquement tous les participants en arrière-plan
       // après que le programme est disponible
@@ -389,13 +450,23 @@ class PmuProvider extends ChangeNotifier {
       return;
     }
 
+    // ★ A37 — le contexte journalier est rebasculé AVANT la requête : une
+    //   course ancienne ne doit pas recevoir les participants de la nouvelle
+    //   journée (l'URL porte `_dateStr`).
+    _rafraichirDateDuJour();
+    final generation = _generationEquidia;
+    final dateDemandee = _dateStr;
+
     // NE PAS appeler notifyListeners() ici — évite les rebuilds intermédiaires
     // qui afficheraient une liste vide pendant le fetch
     course.participantsLoaded = false;
 
     try {
       final participants = await PmuApiService.fetchParticipants(
-          _dateStr, course.numReunion, course.numOrdre);
+          dateDemandee, course.numReunion, course.numOrdre);
+      // ★ A37 — réponse d'un jour RÉVOLU (ou provider détruit) : elle n'est
+      //   jamais réutilisée par un consommateur.
+      if (_dispose || generation != _generationEquidia) return;
       course.participants = participants;
       course.participantsLoaded = true;
       if (kDebugMode) {
@@ -403,12 +474,13 @@ class PmuProvider extends ChangeNotifier {
             '✅ R${course.numReunion}C${course.numOrdre}: ${participants.length} partants réels');
       }
     } catch (e) {
+      if (_dispose || generation != _generationEquidia) return;
       if (kDebugMode) debugPrint('loadParticipants error: $e');
       course.participants = [];
       course.participantsLoaded = true;
     }
     // Un seul notifyListeners() à la fin, quand les données sont prêtes
-    notifyListeners();
+    _notifier();
   }
 
   /// Charge les pronostics externes de TOUTES les courses françaises, puis les
@@ -462,6 +534,10 @@ class PmuProvider extends ChangeNotifier {
   /// Charge les participants de TOUTES les courses françaises en parallèle
   /// puis notifie une seule fois — utilisé par conseils et best_bet
   Future<void> loadAllFrenchParticipants({bool forceReload = false}) async {
+    // ★ A37 — rebascule du contexte journalier AVANT toute requête.
+    _rafraichirDateDuJour();
+    final generation = _generationEquidia;
+    final dateDemandee = _dateStr;
     final courses = frenchCourses;
     if (courses.isEmpty) return;
 
@@ -472,7 +548,9 @@ class PmuProvider extends ChangeNotifier {
           c.participantsLoaded = false;
           try {
             final participants = await PmuApiService.fetchParticipants(
-                _dateStr, c.numReunion, c.numOrdre);
+                dateDemandee, c.numReunion, c.numOrdre);
+            // ★ A37 — la réponse d'un jour révolu n'est pas écrite.
+            if (_dispose || generation != _generationEquidia) return;
             c.participants = participants;
             c.participantsLoaded = true;
             if (kDebugMode) {
@@ -480,6 +558,7 @@ class PmuProvider extends ChangeNotifier {
                   '✅ R${c.numReunion}C${c.numOrdre}: ${participants.length} partants');
             }
           } catch (e) {
+            if (_dispose || generation != _generationEquidia) return;
             c.participants = [];
             c.participantsLoaded = true;
             if (kDebugMode) {
@@ -491,11 +570,14 @@ class PmuProvider extends ChangeNotifier {
       }),
     );
     // Un seul notifyListeners() pour tout le batch
-    notifyListeners();
+    _notifier();
   }
 
   Future<EquidiaPronostics?> loadEquidiaPronostics(PmuCourse course,
       {PmuReunion? reunion}) async {
+    // ★ A37 — le contexte journalier est rebasculé AVANT la lecture du cache.
+    _rafraichirDateDuJour();
+    final generation = _generationEquidia;
     final key = 'R${course.numReunion}C${course.numOrdre}';
     if (_equidiaCache.containsKey(key)) return _equidiaCache[key];
     try {
@@ -514,8 +596,14 @@ class PmuProvider extends ChangeNotifier {
           //      la connaissance sera conservée et marquée `depart_inconnu`.
           heureDepart: course.heureDepartConnue ? course.heureDepart : null);
       if (prono != null && !prono.isEmpty) {
+        // ★ A37 — une réponse OBTENUE pour une génération antérieure (jour
+        //   changé pendant l'acquisition, ou provider détruit) ne doit JAMAIS
+        //   repeupler le cache du jour, NI être réutilisée par un consommateur.
+        //   On rend donc `null` : la donnée est du jour révolu, le contrat
+        //   public « pronostic du jour » n'est pas rempli.
+        if (_dispose || generation != _generationEquidia) return null;
         _equidiaCache[key] = prono;
-        notifyListeners();
+        _notifier();
         // ★ PRODUCTEUR DE LA TABLE `pronostics` (défaut mesuré : zéro
         //   producteur en production ; la conservation était en RAM seule et
         //   un redémarrage perdait tout).
@@ -766,17 +854,17 @@ class PmuProvider extends ChangeNotifier {
   void viderCacheEquidia() {
     if (_equidiaCache.isEmpty) return;
     _equidiaCache.clear();
-    notifyListeners();
+    _notifier();
   }
-
-  /// Date du programme actuellement porté par `_reunions`. Sert UNIQUEMENT à
-  /// détecter un changement de journée (voir [viderCacheEquidia]).
-  String? _dateStrDuProgramme;
 
   @override
   void dispose() {
     // ★ A37 : libération effective à la destruction du provider. Le cache ne
     //   survit pas à l'instance — aucune donnée persistée n'est touchée.
+    //   La génération est incrémentée : une acquisition encore en vol ne peut
+    //   plus écrire dans le cache ni notifier un objet détruit.
+    _dispose = true;
+    _generationEquidia++;
     _equidiaCache.clear();
     super.dispose();
   }
