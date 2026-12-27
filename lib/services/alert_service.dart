@@ -5207,14 +5207,20 @@ class AlertService extends ChangeNotifier {
           //   partie le 28/12 à 00h15 : le verdict ne serait jamais écrit.
           //   Repli historique (ticket sans `jourProgramme`).
           final jourProgTc = jjmmaaaaDepuisDateStr(tc.jourProgramme);
-          final jourCourse = jourProgTc != null
-              ? DateTime(
+          // ⚠️ MANDAT CORRECTIF (2ᵉ passe) : le jour civil de `heureDepart`
+          //   n'est PAS le jour du programme — pour une course partie après
+          //   minuit il porte J+1. L'utiliser comme identité écrivait un
+          //   verdict officiel sur le pari d'une AUTRE journée.
+          //   ⇒ sans jour de programme démontré, AUCUNE écriture.
+          if (jourProgTc == null) {
+            // Rien n'est écrit : le ticket reste en attente, sa donnée est
+            // conservée intacte.
+          } else {
+          final jourCourse = DateTime(
                   int.parse(jourProgTc.substring(4, 8)),
                   int.parse(jourProgTc.substring(2, 4)),
                   int.parse(jourProgTc.substring(0, 2)),
-                )
-              : DateTime(tc.heureDepart.year,
-                  tc.heureDepart.month, tc.heureDepart.day);
+                );
           // Instantané pris AVANT la boucle : la boucle relit l'état frais
           // ticket par ticket (méthode `appliquerVerdictGainPredictionSecurise`).
           final candidats = _pmuProvider!.predictions.where((p) {
@@ -5337,6 +5343,7 @@ class AlertService extends ChangeNotifier {
           }
         }
       }
+      }
 
       // ── Notifier la mémoire IA du résultat réel ──────────────────────────
       // La mémoire IA compare les pronostics et ajuste les poids adaptatifs.
@@ -5348,11 +5355,10 @@ class AlertService extends ChangeNotifier {
         //   (`R{nR}C{nC}_JJMMAAAA`). L'ancienne construction recollait le
         //   jour civil de l'instant de départ (faux de 24 h pour une course
         //   partie après minuit) et produisait une clé à double date.
-        final jourMem = jjmmaaaaDepuisDateStr(tc.jourProgramme) ??
-            jjmmaaaaDepuisDateStr(
-                '${tc.heureDepart.day.toString().padLeft(2, '0')}'
-                '${tc.heureDepart.month.toString().padLeft(2, '0')}'
-                '${tc.heureDepart.year}');
+        // ⚠️ MANDAT CORRECTIF (2ᵉ passe) : le jour civil de `heureDepart`
+        //   n'est pas le jour du programme ⇒ aucun repli. Sans jour de
+        //   programme démontré, aucune clé mémoire n'est forgée.
+        final jourMem = jjmmaaaaDepuisDateStr(tc.jourProgramme);
         final memKey = tc.iaMemKey ??
             (jourMem != null
                 ? 'R${tc.numReunion}C${tc.numCourse}_$jourMem'

@@ -101,6 +101,7 @@ TrackedCourse _suivi({
   required DateTime jour,
   required int numero,
   required String storageKey,
+  String? jourProgramme,
 }) =>
     TrackedCourse(
       numReunion: _kR,
@@ -108,6 +109,12 @@ TrackedCourse _suivi({
       nomCourse: 'PRIX TEST A05',
       hippodrome: 'TESTIPPODROME',
       heureDepart: jour,
+      // ★ MANDAT CORRECTIF (2ᵉ passe) : `jourProgramme` est désormais la SEULE
+      //   source d'identité admise pour une écriture financière. La fixture de
+      //   production le porte toujours (les producteurs l'écrivent) : on le
+      //   fournit ici, sans quoi les témoins ne testeraient plus la production.
+      //   Défaut : le jour même que `heureDepart` (course du jour, cas ordinaire).
+      jourProgramme: jourProgramme ?? _dmy(jour),
       numeroCheval: numero,
       nomCheval: 'CHEVAL_$numero',
       miseEngagee: 10.0,

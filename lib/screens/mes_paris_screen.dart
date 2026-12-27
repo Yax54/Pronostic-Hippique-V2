@@ -10,7 +10,7 @@ import '../services/data_refresh_service.dart';
 import 'course_detail_screen.dart';
 import '../providers/pmu_provider.dart';
 import '../utils/format_euros.dart';
-import '../utils/date_utils.dart' show identiteDepuisCourseKey, identiteDepuisDateStr, jjmmaaaaDepuisDateStr, dateDepuisCourseKey, IdentiteCourse; // ★ BLOC 3 / LOT 2 — A05/A45
+import '../utils/date_utils.dart' show identiteDepuisDateStr, jjmmaaaaDepuisDateStr, IdentiteCourse; // ★ BLOC 3 / LOT 2 — A05/A45
 import '../models/pmu_models.dart';
 import '../models/zt_models.dart';
 import '../services/alert_service.dart';
@@ -493,34 +493,33 @@ class _CourseSuivi {
 //  ★ MANDAT CORRECTIF (§3, §4) — IDENTITÉ D'UN TICKET SUIVI, JOUR DU PROGRAMME
 // ══════════════════════════════════════════════════════════════════════════════
 //
-//  Ordre STRICT des sources, aucune invention de date :
-//    1. `jourProgramme` du ticket (écrit par les producteurs à partir du
-//       programme PMU / Zone-Turf) — c'est l'identité OFFICIELLE ;
-//    2. le jour porté par la clé du ticket (`R{nR}C{nC}_JJMMAAAA`), qui est
-//       elle-même construite sur `jourProgramme` quand il est connu ;
-//    3. RIEN (`jour == null`).
+//  SOURCE UNIQUE ET EXCLUSIVE : `jourProgramme` du ticket — l'identité
+//  OFFICIELLE, écrite par les producteurs depuis le programme PMU / Zone-Turf.
 //
-//  ⚠️ AUCUN repli sur le jour civil de `heureDepart` : pour une course du
-//     programme du 27/12 partant le 28/12 à 00h15, ce repli forgeait
-//     `28122026` et « présentait une date incertaine comme une identité
-//     démontrée ». `IdentiteCourse.memeQue` rend alors `false` et aucune
-//     écriture financière n'a lieu — c'est le comportement voulu.
-IdentiteCourse _identiteDuTicket(TrackedCourse tc) {
-  final jourProgramme = jjmmaaaaDepuisDateStr(tc.jourProgramme);
-  if (jourProgramme != null) {
-    return IdentiteCourse(
+//  ⚠️ AUCUN REPLI, NI SUR `heureDepart` NI SUR LA CLÉ.
+//
+//  ── POURQUOI LA CLÉ N'EST PAS UNE PREUVE (mesuré par `git show 32d6737`) ──
+//  `TrackedCourse.key` a été construite HISTORIQUEMENT sur `heureDepart`
+//  (`alert_service.dart:6211`, avant ce mandat) :
+//      'R${numReunion}C${numCourse}_${d.day}${d.month}${d.year}'   d = heureDepart
+//  Pour une course du programme du 27/12 partant le 28/12 à 00h15, la clé est
+//  donc `R1C3_28122026` — le jour civil du DÉPART, pas le jour du programme.
+//  Lire la date dans cette clé et la présenter comme l'identité de la course
+//  revient exactement à « présenter une date incertaine comme une identité
+//  démontrée » : le verdict officiel de la course du 27/12 serait écrit sur un
+//  pari de la journée du 28/12.
+//
+//  ── CONSÉQUENCE ASSUMÉE ───────────────────────────────────────────────────
+//  Sans `jourProgramme`, `jour` reste `null`. `IdentiteCourse.memeQue` rend
+//  alors `false` : AUCUNE écriture financière n'a lieu. Un ticket historique ne
+//  peut pas être arbitré sur une identité supposée — la donnée est CONSERVÉE
+//  telle quelle (aucune réécriture, aucune migration), elle n'est simplement
+//  pas utilisée pour un rapprochement financier.
+IdentiteCourse _identiteDuTicket(TrackedCourse tc) => IdentiteCourse(
       numReunion: tc.numReunion,
       numCourse: tc.numCourse,
-      jour: jourProgramme,
+      jour: jjmmaaaaDepuisDateStr(tc.jourProgramme),
     );
-  }
-  final depuisCle = identiteDepuisCourseKey(tc.key);
-  return IdentiteCourse(
-    numReunion: tc.numReunion,
-    numCourse: tc.numCourse,
-    jour: depuisCle?.jour,
-  );
-}
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  Onglet 1 : Courses suivies
@@ -1414,7 +1413,15 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
     setState(() => _chargementRapports = true);
     try {
       final dep = course.heureDepart;
-      final dateStr =
+      // ★ MANDAT CORRECTIF (§3, 2ᵉ passe) : LES RAPPORTS OFFICIELS SE DEMANDENT
+      //   SUR LE JOUR DU PROGRAMME. `heureDepart` porte le jour civil du départ :
+      //   pour une course du programme du 27/12 partant le 28/12 à 00h15, la
+      //   requête partait sur `28122026` — une journée où cette course N'EXISTE
+      //   PAS. Le PMU rend alors les rapports d'une AUTRE course (mêmes numéros,
+      //   autre journée) ou rien du tout. Repli historique conservé pour les
+      //   tickets sans `jourProgramme` : dans ce cas l'écriture est de toute
+      //   façon bloquée en aval (aucune identité démontrée).
+      final dateStr = jjmmaaaaDepuisDateStr(course.jourProgramme) ??
           '${dep.day.toString().padLeft(2, '0')}${dep.month.toString().padLeft(2, '0')}${dep.year}';
       // ✅ Fix: timeout explicite de 15s — jamais de spinner infini
       // ★ LOT B-4.6 — on demande la CAUSE, pas seulement la liste.
@@ -1548,14 +1555,22 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
       //   AUCUN pari : le verdict officiel ne serait jamais écrit.
       //   Ordre : jour du programme → date portée par la clé → repli historique
       //   sur l'instant de départ (ticket ancien sans `jourProgramme`).
+      //
+      //   ⚠️ MANDAT CORRECTIF (2ᵉ passe) : NI la clé, NI `heureDepart` ne
+      //   démontrent le jour du PROGRAMME — la clé historique est construite
+      //   sur `heureDepart` (`alert_service.dart:6211` avant ce mandat), donc
+      //   pour une course partie après minuit elle porte J+1. Les utiliser
+      //   comme identité, c'est présenter une date incertaine comme démontrée.
+      //   Et transmettre `null` n'est pas une solution : sans date fournie,
+      //   `getAllPredictionsForCourse` retombe sur le chemin PERMISSIF
+      //   (`pmu_provider.dart:2796`) et écrirait le verdict sur TOUTE
+      //   prédiction de mêmes numéros, quelle que soit la journée.
+      //   ⇒ Sans jour de programme démontré, on N'ÉCRIT RIEN.
+      final jourProgramme = jjmmaaaaDepuisDateStr(course.jourProgramme);
+      if (jourProgramme != null) {
       final predictions = provider.getAllPredictionsForCourse(
           course.numReunion, course.numCourse,
-          dateStr: jjmmaaaaDepuisDateStr(course.jourProgramme) ??
-              dateDepuisCourseKey(course.key) ??
-              jjmmaaaaDepuisDateStr(
-                  '${course.heureDepart.day.toString().padLeft(2, '0')}'
-                  '${course.heureDepart.month.toString().padLeft(2, '0')}'
-                  '${course.heureDepart.year}'));
+          dateStr: jourProgramme);
       for (final pred in predictions) {
         if (pred.etatGain != null) continue; // verdict déjà écrit : ne pas rejouer
         // ★ B1-T12 / LOT 2-C — ÉCRITURE SÉCURISÉE ET CONFIRMÉE.
@@ -1565,6 +1580,7 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
         //   fusionne les champs financiers, ATTEND la sauvegarde puis RELIT le
         //   disque. Son issue n'est jamais supposée : elle est rendue.
         await provider.appliquerVerdictGainPredictionSecurise(pred.id, resultat);
+      }
       }
 
       // ── 2. Le ticket SUIVI de cet écran, avec ses propres données ───────────

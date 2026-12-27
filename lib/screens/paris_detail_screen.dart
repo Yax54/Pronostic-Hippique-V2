@@ -21,7 +21,7 @@ import '../services/zone_turf_service.dart';
 import '../services/pmu_api_service.dart';
 import '../services/gain_calculator.dart';
 import '../utils/format_euros.dart';
-import '../utils/date_utils.dart' show dateDepuisCourseKey, jjmmaaaaDepuisDateStr; // ★ BLOC 3 / LOT 2 — A29 (date transmise) + MANDAT CORRECTIF (§3) jour du programme
+import '../utils/date_utils.dart' show jjmmaaaaDepuisDateStr; // ★ BLOC 3 / LOT 2 — A29 (date transmise) + MANDAT CORRECTIF (§3) jour du programme
 import '../services/referentiel_paris_pmu.dart'; // ★ ÉTAPE 3 — codes API centraux
 import '../services/branchement_verdict_course.dart'; // ★ B-4.5 — verdict officiel
 import '../services/affichage_gain_structure.dart'; // ★ B-4.5 — affichage structuré
@@ -710,13 +710,16 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
       //           déjà `R{nR}C{nC}_JJMMAAAA` (calculé sur `heureDepart`, la
       //           même source que le ticket). La garde d'identité du provider
       //           filtre alors STRICTEMENT : un jour inconnu ne correspond pas.
+      //   ⚠️ MANDAT CORRECTIF (2ᵉ passe) : NI la clé NI `heureDepart` ne
+      //   démontrent le jour du PROGRAMME (la clé historique EST construite sur
+      //   `heureDepart` ⇒ elle porte J+1 pour une course partie après minuit),
+      //   et transmettre `null` laisserait `getAllPredictionsForCourse` sur son
+      //   chemin PERMISSIF. ⇒ sans jour de programme démontré, AUCUNE écriture.
+      final jourProgramme = jjmmaaaaDepuisDateStr(tc.jourProgramme);
+      if (jourProgramme != null) {
       final predictions = provider.getAllPredictionsForCourse(
           tc.numReunion, tc.numCourse,
-          dateStr: jjmmaaaaDepuisDateStr(tc.jourProgramme) ??
-              dateDepuisCourseKey(tc.key) ??
-              '${tc.heureDepart.day.toString().padLeft(2, '0')}'
-                  '${tc.heureDepart.month.toString().padLeft(2, '0')}'
-                  '${tc.heureDepart.year}');
+          dateStr: jourProgramme);
       for (final pred in predictions) {
         if (pred.etatGain != null) continue;
         // ★ B1-T12 / LOT 2-C — ÉCRITURE SÉCURISÉE ET CONFIRMÉE (même correctif
@@ -724,6 +727,7 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
         //   financiers, ATTEND la sauvegarde puis RELIT le disque. L'issue est
         //   rendue, jamais supposée — on l'attend.
         await provider.appliquerVerdictGainPredictionSecurise(pred.id, resultat);
+      }
       }
 
       // ── 2. Le ticket SUIVI affiché par cet écran ───────────────────────────
