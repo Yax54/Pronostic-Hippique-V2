@@ -49,6 +49,7 @@ import 'recalibration_dynamique_store.dart' show MagasinCalibration;
 import '../widgets/ia/ia_bubble_widget.dart'; // ★ v9.93 : bulle non-partant
 import 'widget_service.dart'; // ★ Lot 4
 import '../models/zt_models.dart';
+import '../utils/date_utils.dart' show jjmmaaaaDepuisDateStr; // ★ BLOC 3 / LOT 2 — A05/A47
 
 // ─── Payload pour compute() isolate ─────────────────────────────────────────
 // Tout ce qui entre dans un isolate doit être sérialisable (pas de méthodes).
@@ -2289,7 +2290,17 @@ class DataRefreshService extends ChangeNotifier {
         groupesL0: ArriveeOfficielleService.instance
             .arrivee('R${numR}C$numC' '_$dateStr'),
         rapportsPmu: charge,
-        partants: _partantsDeLaCourse(numR, numC),
+        //   ★ MANDAT CORRECTIF (§3, 5ᵉ passe) — LE CONTRÔLE D'APPARTENANCE
+        //   DOIT DISCRIMINER LA JOURNÉE. DÉFAUT MESURÉ (témoin T-DJ-1) :
+        //   l'arrivée officielle demandée pour le jour DU PROGRAMME était
+        //   contrôlée contre les partants de la course de MÊMES NUMÉROS
+        //   chargés depuis le programme du JOUR COURANT (celui de l'instant de
+        //   départ). Mesure exacte : « repli PMU contient des numéros absents
+        //   des partants (7, 4, 9, 1) — arrivée refusée » → le résultat
+        //   officiel n'était JAMAIS enregistré, ni en mémoire IA ni pour
+        //   l'ELO. Les numéros de la journée A ne sont pas ceux de la journée
+        //   B : c'est l'identité qui manquait, pas la donnée.
+        partants: _partantsDeLaCourse(numR, numC, dateStr),
       );
     } catch (e) {
       if (kDebugMode) {
@@ -2323,13 +2334,33 @@ class DataRefreshService extends ChangeNotifier {
   /// PURE : lecture seule de `_reunions`, déjà en mémoire. `null` si la
   /// course ou ses partants ne sont pas disponibles — auquel cas le contrôle
   /// d'appartenance est IMPOSSIBLE et ne doit produire aucun rejet.
-  Set<int>? _partantsDeLaCourse(int numR, int numC) {
+  ///
+  /// ★ MANDAT CORRECTIF (§3, 5ᵉ passe) — LE JOUR DU PROGRAMME EST UN
+  ///   CRITÈRE D'IDENTITÉ, ICI AUSSI. Deux courses portent les MÊMES numéros
+  ///   (R1C1) sur deux journées différentes : leurs partants diffèrent. Sans
+  ///   cette discrimination, l'arrivée officielle de la journée du programme
+  ///   était contrôlée contre les partants de l'AUTRE journée et rejetée
+  ///   (« numéros absents des partants »).
+  ///   • `dateStr` non établie (`null`/inexploitable) → `null` : le contrôle
+  ///     est IMPOSSIBLE, donc aucun rejet n'est prononcé (règle conservée :
+  ///     une absence de données n'est pas une preuve d'incohérence) ;
+  ///   • les partants chargés portent une autre journée → `null`, même règle ;
+  ///   • même journée → les numéros de CETTE course-là.
+  Set<int>? _partantsDeLaCourse(int numR, int numC, [String? dateStr]) {
+    final String? jourDemande = jjmmaaaaDepuisDateStr(dateStr);
+    if (jourDemande == null) return null;
     for (final reunion in _reunions) {
       final rMatch = RegExp(r'R(\d+)').firstMatch(reunion.code);
       final rNum = rMatch != null ? int.tryParse(rMatch.group(1) ?? '') ?? 0 : 0;
       if (rNum != numR) continue;
       final course = reunion.courses.where((c) => c.numCourse == numC).firstOrNull;
       if (course == null) return null;
+      //   ★ IDENTITÉ : les partants en mémoire doivent être ceux de la journée
+      //     demandée. Une course dont le jour de programme n'est pas établi ne
+      //     démontre rien → `null` (aucun rejet).
+      final String? jourEnMemoire = course.jourProgrammeJjmmaaaa;
+      if (jourEnMemoire == null) return null;
+      if (jourEnMemoire != jourDemande) return null;
       if (course.partants.isEmpty) return null;
       final numeros = <int>{};
       for (final p in course.partants) {

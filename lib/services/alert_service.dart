@@ -754,6 +754,52 @@ class AlertService extends ChangeNotifier {
   //     plus l'état neuf grâce à [_generationEtat].
   final Set<Future<void>> _emissionsEnVol = <Future<void>>{};
 
+  /// ★ MANDAT CORRECTIF (§3) — RÉCUPÉRATIONS DE RÉSULTAT RÉELLEMENT EN VOL.
+  ///
+  /// Même rôle et même contrat que [_emissionsEnVol] : une BARRIÈRE
+  /// D'OBSERVATION, jamais un mécanisme de décision.
+  ///   • aucune coordination : la production ne l'attend jamais ;
+  ///   • aucune décision métier : rien n'y est consommé, rien n'y est simulé ;
+  ///   • elle sert uniquement à remplacer, dans les témoins, une attente
+  ///     ARBITRAIRE de durée (« 4 secondes ») par une attente d'ÉVÉNEMENT :
+  ///     « la récupération du résultat de CETTE course est terminée ».
+  ///
+  /// Le mandat §3 impose une attente déterministe : une durée fixe ne
+  /// démontre rien (une écriture peut survenir après, ou n'être jamais
+  /// tentée). `_fetchResultatAuto` est lancé par `unawaited(...)`
+  /// (l.4078) : son achèvement doit donc être observable ailleurs.
+  final Set<Future<void>> _resultatsEnVol = <Future<void>>{};
+
+  /// ★ MANDAT CORRECTIF (§3) — ATTEND L'ACHÈVEMENT DES RÉCUPÉRATIONS DE
+  /// RÉSULTAT RÉELLEMENT EN VOL.
+  ///
+  /// Boucle unique, même forme que `attendreEmissionsEnVolPourTest` : la
+  /// complétion d'un future et le retrait du registre (`whenComplete`) sont
+  /// deux événements distincts, un `Future.wait` unique pourrait donc rendre
+  /// la main avant le retrait. On reboucle jusqu'à ce que le registre soit
+  /// vide ET que plus aucune continuation ne soit en attente.
+  ///
+  /// Aucun `Future.delayed`, aucun vidage de collection, aucune simulation :
+  /// si la récupération n'a jamais été lancée, la méthode rend la main
+  /// immédiatement (et l'absence d'écriture est alors MESURABLE, ce que
+  /// l'attente arbitraire rendait indiscernable d'une lenteur).
+  @visibleForTesting
+  Future<void> attendreResultatsEnVolPourTest() async {
+    while (_resultatsEnVol.isNotEmpty) {
+      final enVol = List<Future<void>>.from(_resultatsEnVol);
+      try {
+        await Future.wait(enVol);
+      } catch (_) {
+        // `_fetchResultatAuto` ne rend jamais de future en erreur (son `try`
+        // couvre tout le corps) ; ce rattrapage est une ceinture.
+      }
+      // Laisse tourner les continuations (`whenComplete`) avant de
+      // recontrôler : sinon la boucle peut sortir sur un registre encore
+      // peuplé.
+      await Future<void>.delayed(Duration.zero);
+    }
+  }
+
   /// ★ ARB-45 §2 — IDENTITÉ DE L'ÉTAT DE RÉFÉRENCE.
   ///
   /// Incrémenté à chaque remplacement de l'état de référence : reset complet
@@ -4075,8 +4121,17 @@ class AlertService extends ChangeNotifier {
           //   résultat DÉFINITIF (voir la fin de `_fetchResultatAuto`).
           //   `whenComplete` s'exécute aussi en cas d'exception : une tentative
           //   infructueuse ne consomme donc jamais la possibilité de réessayer.
-          unawaited(_fetchResultatAuto(tc, resultKey)
-              .whenComplete(() => _resultatsEnCours.remove(resultKey)));
+          final Future<void> vol = _fetchResultatAuto(tc, resultKey)
+              .whenComplete(() => _resultatsEnCours.remove(resultKey));
+          // ★ MANDAT CORRECTIF (§3) — le future est AUSSI enregistré dans le
+          //   registre d'OBSERVATION [_resultatsEnVol], pour qu'un témoin
+          //   puisse attendre un ÉVÉNEMENT (« la récupération est terminée »)
+          //   au lieu d'une durée arbitraire. Aucun effet sur la production :
+          //   ce registre n'est jamais attendu par un chemin métier. Le
+          //   retrait a lieu dans `whenComplete`, donc après la complétion.
+          _resultatsEnVol.add(vol);
+          vol.whenComplete(() => _resultatsEnVol.remove(vol));
+          unawaited(vol);
         }
       }
 
@@ -5477,6 +5532,20 @@ class AlertService extends ChangeNotifier {
   /// **jamais** « arrivée suspecte » : l'appelant ne refuse rien dans ce cas.
   /// Aucune liste n'est jamais déduite de la longueur de l'arrivée.
   Set<int>? _partantsDeLaCourse(TrackedCourse tc) {
+    // ★ MANDAT CORRECTIF (§3, 5ᵉ passe) — LE JOUR DU PROGRAMME EST UN
+    //   CRITÈRE D'IDENTITÉ, ICI AUSSI. DÉFAUT MESURÉ (sonde du témoin T-DJ-1,
+    //   même famille que le site jumeau de `DataRefreshService`) :
+    //   l'arrivée officielle demandée pour le jour DU PROGRAMME était
+    //   contrôlée contre les partants de la course de MÊMES NUMÉROS chargés
+    //   depuis le programme du JOUR COURANT. Mesure exacte :
+    //   « repli PMU contient des numéros absents des partants (7, 4, 9, 1) —
+    //   arrivée refusée ». Le résultat officiel n'était donc jamais écrit.
+    //   • jour de programme non établi → `null` : contrôle impossible, aucun
+    //     rejet prononcé (règle conservée) ;
+    //   • partants en mémoire d'une AUTRE journée → `null`, même règle ;
+    //   • même journée → les numéros de CETTE course-là.
+    final String? jourDuTicket = jjmmaaaaDepuisDateStr(tc.jourProgramme);
+    if (jourDuTicket == null) return null;
     for (final reunion in DataRefreshService.instance.reunions) {
       final rMatch = RegExp(r'R(\d+)').firstMatch(reunion.code);
       final rNum =
@@ -5490,6 +5559,8 @@ class AlertService extends ChangeNotifier {
         }
       }
       if (course == null || course.partants.isEmpty) return null;
+      final String? jourEnMemoire = course.jourProgrammeJjmmaaaa;
+      if (jourEnMemoire == null || jourEnMemoire != jourDuTicket) return null;
       final numeros = <int>{};
       for (final p in course.partants) {
         final n = int.tryParse(p.numero);
