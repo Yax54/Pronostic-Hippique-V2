@@ -442,3 +442,129 @@ BLOCS 1 et 2 modifié. Aucune donnée historique réécrite (verrou 28 clés /
 affaiblie. Aucune APK, aucun push, aucun engagement du LOT 3.
 
 **Fin §9.**
+
+---
+
+## §10 — 3ᵉ PASSE : TÉMOIN COMPORTEMENTAL DES 12 ÉTAPES, FUSEAU HORAIRE, DIAGNOSTIC `info`
+
+**Date** : 2026-12-27 · **Base** : `bb8120e1b1c7911ba3aa89380e7db33c2e2b9563`
+**Commit de cette passe** : `3ed029fead4b610b87bb609b5def7da5a9b45ed2` (TREE `d149afc756498c5ea926252e4a6c64c52de1da1b`)
+
+### 10.1 — Témoin comportemental complet des 12 étapes (nouveau fichier)
+
+`test/bloc3_lot2_a47_chaine_12_etapes_test.dart` — **4 témoins, 4/4 PASS**.
+
+Le client HTTP est **DISCRIMINANT** : il lit la date dans l'URL et ne sert
+`rapports-definitifs` / `participants` / `programme` **que** pour la journée du
+programme ; toute autre journée reçoit **404**. Un journaux de toutes les URL
+est tenu et asserté.
+
+| Témoin | Ce qui est démontré |
+|---|---|
+| **T12-1** | ① acquisition réelle (`ZoneTurfService.chargerProgramme`, 3 requêtes toutes sur le jour du programme) ② `dateStr="26122026"` + `departEpochMs=1798416900000` ③ modèles ④–⑤ identité ⑥ ticket ⑦ suivi ⑪ mémoire IA ⑫ relecture après rechargement |
+| **T12-1b** | écran réel (`MesPariScreen`) : rapports demandés sur le **jour du programme** ; verdict `attribue` **et gain** persistés sur le **bon** ticket ; **rien** sur le ticket du jour civil du départ |
+| **T12-2** | fuseau horaire : l'**instant officiel est invariant** (epoch identique sous `UTC` / `Pacific/Auckland` / `America/Los_Angeles` / `Europe/Paris`) et l'**identité est invariante** |
+| **T12-3** | **contre-épreuve** : une requête vers la mauvaise journée reçoit 404 et **ne produit aucune écriture** (`etatGain=null`) |
+
+Mesures extraites (verbatim) :
+
+```
+[MESURE ETAPE1]  reunions=1 datesDemandees=[26122026, 26122026, 26122026]
+[MESURE ETAPE2]  dateStr="26122026" heure="00:15" departEpochMs=1798416900000
+                 jourDuProgramme=2026-12-26 00:00:00.000 instantDepartEtabli=2026-12-28 00:15:00.000
+[MESURE ETAPE3]  jourProg=2026-12-26 00:00:00.000 instant=2026-12-28 00:15:00.000 cleIdentite=26122026
+[MESURE ETAPE6]  ticket.key=R1C3_26122026 ticket.jourProgramme=26122026
+[MESURE ETAPE8b] dates rapports demandées=[26122026]
+[MESURE ETAPE9d] rapports=1 totalRetour=75.0
+[MESURE ETAPE11] suivi.etatGain=attribue suivi.jourProgramme=26122026 suivi.cles=38
+[MESURE ETAPE12] relu.key=R1C3_26122026 relu.jourProgramme=26122026
+                 relu.heureDepart=2026-12-28 00:15:00.000
+[MESURE T12-3]   demandées=[26122026] etatGain=null
+```
+
+### 10.2 — Deux assertions corrigées, deux faits de production établis
+
+1. **Le gain persisté d'un ticket structuré n'est PAS `montantOfficielPmu`.**
+   Mesure : `[MESURE ETAPE9b] bon=attribue officiel=null`. La voie sécurisée
+   `appliquerVerdictGainPredictionSecurise` porte le drapeau
+   `enregistrerMontantOfficiel` à **`false`** par défaut (contrat B1-T12,
+   `pmu_provider.dart:2122`). Le montant du verdict vit dans
+   **`rapportsAttribues[].montantRetour`** et nulle part ailleurs
+   (`affichage_gain_structure.dart` reconstruit le total par
+   `resoudreTotalDepuisRapports`). Le témoin asserte donc le **fait** :
+   `totalRetour = 75.0` = `10 € × 7,50 € pour 1 €` (rapport officiel
+   `E_SIMPLE_GAGNANT` combinaison `9`). **Aucune assertion affaiblie** : la
+   première visait un champ que la production n'écrit pas.
+
+2. **`isCorrect` n'est jamais écrit par le chemin verdict.** Contrat explicite
+   de `enregistrerVerdictGainSuivi` (`enregistreur_verdict_gain_suivi.dart` :
+   « ne touche JAMAIS `isGagne`, ni `dividendePmuReel`, ni `messageResultat` »).
+   L'étape ⑪ porte donc sur ce qui **est** écrit : `etatGain=attribue` sur le
+   ticket suivi, `jourProgramme` conservé, et la **clé de mémoire IA** dérivée
+   du jour du **programme** (`R1C3_26122026`), jamais du jour civil de
+   l'instant (`28122026`) → **aucune contamination de la mémoire IA**.
+
+### 10.3 — Fuseau horaire : ce qui est invariant, ce qui ne l'est pas
+
+```
+[MESURE T12-2] UTC               → TZ= 0:15  jourCivil=28  epoch=1798416900000  identite=R1C3_26122026
+[MESURE T12-2] Pacific/Auckland  → TZ=13:15  jourCivil=28  epoch=1798416900000  identite=R1C3_26122026
+[MESURE T12-2] America/Los_Angeles→ TZ=16:15 jourCivil=27  epoch=1798416900000  identite=R1C3_26122026
+[MESURE T12-2] Europe/Paris      → TZ= 1:15  jourCivil=28  epoch=1798416900000  identite=R1C3_26122026
+```
+
+- **Invariant** : l'**epoch** (l'instant officiel est absolu), l'**identité**
+  (`R1C3_26122026`), le **jour du programme**.
+- **Non invariant** : le **jour civil** de l'instant (27 sous
+  `America/Los_Angeles`) — ce qui **démontre** qu'il ne peut pas servir
+  d'identité. Le témoin enregistre cette mesure sans l'ériger en invariant :
+  c'est la contre-épreuve du §3 du mandat.
+
+### 10.4 — Diagnostic `info` supplémentaire (87 → 88) : identifié, corrigé
+
+- Cause : `unnecessary_import` (§2ᵉ passe) puis **2 `unused_shown_name`**
+  introduits par le nouveau fichier (`Platform`, `ZtPartant`).
+- Correction : import redondant retiré, noms inutilisés retirés des listes
+  `show`.
+- **Résultat mesuré** : `flutter analyze --no-fatal-infos` → **87 issues,
+  0 error, 0 warning** — soit exactement le niveau d'avant le mandat.
+  **Aucune anomalie introduite.**
+
+### 10.5 — Validation globale définitive (SHA gelé `3ed029f`)
+
+| Compteur | Valeur |
+|---|---|
+| suites annoncées / vues | **644 / 644** |
+| testDone bruts | **9 114** |
+| réussites visibles | **8 246** |
+| internes hors chargement | **221** |
+| événements de chargement | **644** |
+| skipped | **3** |
+| **échecs** | **0** |
+| **erreurs** | **0** |
+| `done.success` | **true** |
+| ligne EXIT | **EXIT=0** |
+| somme des 4 catégories | 9 114 == testDone → **OUI** |
+
+**Delta vs clôture précédente** (`39aa9133`) : +1 suite, +5 testDone,
++4 visibles, +1 chargement, 0 interne, 0 skipped, 0 échec.
+Interprétation : la suite nouvelle (`chaine_12_etapes`) et ses 4 témoins —
+**aucun autre mouvement**.
+Inventaire : **644** fichiers `*_test.dart` == 644 suites annoncées.
+
+Preuves et manifeste SHA-256 hors dépôt :
+`/home/user/PREUVES_LOT2_MANDAT_A47/final3/`
+(`suite_machine.jsonl` `e0451533dfb8f118018bb602d5699ddd5720e7d2fe4e67e1c7492a277a04d913`,
+`suite_machine.err` `418a5c17f33c70e99b0cc0a07fce69191489cfedc94164bfa903785777c5bd4b`,
+`INVENTAIRE_FICHIERS_TEST.txt` `1f9014003848deab93d6dc7e0d24c48825a921b6d0ffa735acd316da05e055fe`,
+`RECONCILIATION_COMPTEURS.txt` `48e6f9d09334a674190f25d537ffb769a5b7abc5d095de142fcb2de1cd9aad93`).
+
+### 10.6 — Différentiel depuis `32d6737`
+
+`git diff --shortstat 32d6737 HEAD` → **20 files changed, 2370 insertions(+),
+59 deletions(-)**. Aucun fichier de production modifié dans cette passe
+(tests + documentation uniquement). Aucune donnée historique réécrite
+(verrou 28 clés / 26 clés intact), aucun test supprimé, aucun `skip` ajouté,
+aucune assertion affaiblie, aucune APK, aucun push, **LOT 3 non engagé**.
+
+**Fin §10. — MANDAT CORRECTIF A05/A29/A47 CLOS.**

@@ -5896,3 +5896,50 @@ Preuves et manifeste SHA-256 hors dépôt : `/home/user/PREUVES_LOT2_MANDAT_A47/
 Détail en `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§9**.
 
 **Fin §37. — MANDAT CORRECTIF CLOS. LOT 3 NON ENGAGÉ.**
+
+---
+
+## §38 — MANDAT CORRECTIF A05/A29/A47, 3ᵉ PASSE : CLÔTURE DÉFINITIVE
+
+**Commit** : `3ed029fead4b610b87bb609b5def7da5a9b45ed2` · **TREE**
+`d149afc756498c5ea926252e4a6c64c52de1da1b` · **Base** `bb8120e` · **Référence
+de différentiel** `32d6737`.
+
+### Ce qui a été ajouté dans cette dernière passe
+
+1. **Témoin comportemental des 12 étapes** —
+   `test/bloc3_lot2_a47_chaine_12_etapes_test.dart` (nouveau, **4/4 PASS**) :
+   T12-1 (acquisition PMU → identité → ticket → suivi → mémoire IA →
+   relecture), T12-1b (écran réel : rapports sur le jour du **programme**,
+   verdict **et gain** persistés sur le bon ticket, rien sur le jour civil du
+   départ), T12-2 (fuseau horaire), T12-3 (contre-épreuve 404 → aucune
+   écriture). Client HTTP **discriminant** : 404 pour toute journée autre que
+   celle du programme.
+2. **Fuseau horaire** — l'epoch officiel et l'identité sont **invariants**
+   sous `UTC` / `Pacific/Auckland` / `America/Los_Angeles` / `Europe/Paris` ;
+   le **jour civil** de l'instant, lui, change (27 sous Los Angeles) — d'où
+   son **interdiction** comme identité. Mesuré, consigné.
+3. **Diagnostic `info` supplémentaire** — `unnecessary_import` puis 2
+   `unused_shown_name` : corrigés. `flutter analyze` → **87 issues, 0 erreur,
+   0 warning**, soit le niveau exact d'avant le mandat.
+4. **Validation globale définitive** sur SHA gelé `3ed029f` :
+   **644 suites / 9 114 testDone / 8 246 visibles / 221 internes /
+   644 chargements / 3 skipped / 0 échec / 0 erreur / `done.success=true` /
+   EXIT=0**. Delta vs `39aa9133` : +1 suite, +5 testDone, +4 visibles — **la
+   seule suite ajoutée**. Inventaire : 644 fichiers `*_test.dart`.
+5. **Preuves archivées** hors dépôt (`/home/user/PREUVES_LOT2_MANDAT_A47/final3/`)
+   avec `RECONCILIATION_COMPTEURS.txt` et `MANIFESTE_SHA256.txt`.
+
+### Différentiel depuis `32d6737`
+
+`20 files changed, 2370 insertions(+), 59 deletions(-)` — aucun fichier de
+production touché dans cette passe (tests + documentation seulement). Verrou
+28 clés / 26 clés intact, aucun test supprimé, aucun `skip` ajouté, aucune
+assertion affaiblie, aucune donnée historique réécrite.
+
+**Aucune APK, aucun push, aucun sous-lot, aucun nouvel audit, LOT 3 NON
+ENGAGÉ.**
+
+Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§10**.
+
+**Fin §38. — MANDAT CORRECTIF A05/A29/A47 DÉFINITIVEMENT CLOS.**
