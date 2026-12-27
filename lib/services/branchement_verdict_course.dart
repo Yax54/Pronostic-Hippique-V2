@@ -39,7 +39,10 @@
 //     `firstWhere`, aucun appariement, aucune propagation.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 import '../models/pmu_models.dart';
+// ★ BLOC 3 / LOT 2 — A05/A47 : le JOUR DU PROGRAMME (`jjmmaaaaDepuisDateStr`).
+import '../utils/date_utils.dart' show jjmmaaaaDepuisDateStr;
 import 'alert_service.dart';
 import 'enregistreur_verdict_gain_pmu.dart';
 import 'enregistreur_verdict_gain_suivi.dart';
@@ -171,17 +174,42 @@ ResultatOfficielCourse construireResultatOfficiel({
 ///   • l'arrivée n'a pas pu être chargée (HTTP ≠ 200, timeout, réseau) ;
 ///   • aucun rapport n'a été publié (course non réglée) ;
 ///   • la date fournie est invalide (impossible ici : `date` est un [DateTime]).
+/// ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF A05/A29/A47 (PC-02 / NA-02).
+///
+///   LE DÉFAUT MESURÉ : cette fonction transmettait `date` comme `heureDepart`
+///   à `ZoneTurfService.chargerResultatsCourseComplet`, laquelle construisait
+///   son URL sur le JOUR CIVIL de cet instant. Les DEUX requêtes (participants
+///   ET rapports) sont désormais datées par `dateStrProgramme` — le JOUR DU
+///   PROGRAMME — et par lui seul.
+///
+///   `date` reste ce qu'elle a toujours été : l'INSTANT (ou le jour servant
+///   d'instant de référence). Elle n'est JAMAIS convertie en date
+///   d'acquisition. Quand le jour du programme n'est pas établi, `dateApi`
+///   n'est pas fabriqué et la fonction rend `null` SANS AUCUNE REQUÊTE.
 Future<ResultatOfficielCourse?> chargerResultatOfficielCourse({
   required DateTime date,
   required int numReunion,
   required int numCourse,
+  String? dateStrProgramme,
 }) async {
-  final dateApi = dateApiDepuisDateTime(date);
+  // ★ JOUR DU PROGRAMME ÉTABLI, sinon rien — aucune date supposée.
+  final String? jour = jjmmaaaaDepuisDateStr(dateStrProgramme);
+  if (jour == null) {
+    if (kDebugMode) {
+      debugPrint('[BranchementVerdict] R$numReunion/C$numCourse : jour de '
+          'programme non établi — aucune acquisition');
+    }
+    return null;
+  }
+  // `dateApi` = `ddmmyyyy`, exactement la forme exigée par
+  // `PmuApiService.fetchRapportsDefinitifs`. Elle dérive du JOUR DU PROGRAMME.
+  final dateApi = jour;
 
   final resultat = await ZoneTurfService.chargerResultatsCourseComplet(
     heureDepart: date,
     numReunion: numReunion,
     numCourse: numCourse,
+    dateStrProgramme: jour,
   );
   if (resultat == null) return null;
 

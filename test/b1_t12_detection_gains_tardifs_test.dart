@@ -117,16 +117,26 @@ class _Sonde {
         return repondRapports(_id(dateStr: dateStr, r: numR, c: numC));
       },
       sourceArrivee: (
-          {required heureDepart,
-          required numReunion,
-          required numCourse}) async {
+          {required DateTime heureDepart,
+          required int numReunion,
+          required int numCourse,
+          String? dateStrProgramme}) async {
         appelsArrivee++;
         final e = leverArrivee;
         if (e != null) throw e;
+        // ★ L'IDENTITÉ EST LE JOUR DU PROGRAMME, ET LUI SEUL.
+        //   Le détecteur le propage depuis `IdentiteCourseTardive.dateStr`.
+        //   Aucun repli sur le jour civil de `heureDepart` ici : un test qui
+        //   verrait `dateStrProgramme == null` signalerait une régression de
+        //   la propagation, pas une tolérance à introduire.
+        if (dateStrProgramme == null) {
+          throw StateError(
+              'dateStrProgramme non propagé par le détecteur — '
+              'aucune date supposée');
+        }
+        final jour = dateStrProgramme;
         return repondArrivee(_id(
-          dateStr: '${heureDepart.day.toString().padLeft(2, '0')}'
-              '${heureDepart.month.toString().padLeft(2, '0')}'
-              '${heureDepart.year}',
+          dateStr: jour,
           r: numReunion,
           c: numCourse,
         ));

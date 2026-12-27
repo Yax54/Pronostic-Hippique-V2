@@ -92,6 +92,7 @@ typedef ChargeurResultatOfficielCourse = Future<ResultatOfficielCourse?>
   required DateTime date,
   required int numReunion,
   required int numCourse,
+  String? dateStrProgramme,
 });
 
 /// Issue d'un cycle de rattrapage, ticket par ticket. FERMÉE : aucun cas
@@ -488,10 +489,17 @@ class ServiceGainsTardifs {
     final tickets = ticketsDeCourse(id);
     if (tickets.isEmpty) return const <ResultatRattrapageTicket>[];
 
+    // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF A05/A29/A47 (PC-02 / NA-02).
+    //   L'IDENTITÉ EST LE JOUR DU PROGRAMME : `id.dateStr` est la date portée
+    //   par les tickets persistés (`DDMMYYYY`). Elle est PROPAGÉE telle
+    //   quelle. `date` (l'instant dérivé de `id.dateStr`) reste l'instant de
+    //   référence et n'est jamais converti en date d'acquisition par le
+    //   chargeur : celui-ci exige `dateStrProgramme`.
     final resultat = await _chargeurResultat(
       date: date,
       numReunion: id.numReunion,
       numCourse: id.numCourse,
+      dateStrProgramme: id.dateStr,
     );
     // Aucun résultat officiel : on ne fabrique ni perte ni remboursement.
     // Les tickets restent éligibles au cycle suivant (backoff du détecteur).

@@ -304,6 +304,31 @@ void main() {
       expect(j, greaterThan(i), reason: 'ses bornes doivent être mesurables');
       final fonction = code.substring(i, j);
 
+      // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF A05/A29/A47 (PC-02 / NA-02).
+      //   GARDE STRUCTURELLE DE LA SIGNATURE CORRIGÉE. Les bornes ci-dessus
+      //   restent valides (le début de la signature n'a pas changé) et AUCUNE
+      //   assertion fonctionnelle n'est affaiblie : on AJOUTE l'invariant de
+      //   datation. L'identité de la course est le JOUR DU PROGRAMME ; la date
+      //   de l'URL ne peut plus être dérivée du jour civil de `heureDepart`.
+      expect(fonction.contains('String? dateStrProgramme'), isTrue,
+          reason: 'la fonction doit porter le paramètre nommé '
+              '`dateStrProgramme` — le jour du programme, et lui seul, '
+              'détermine l\'identité et l\'URL de la course');
+      expect(fonction.contains('jjmmaaaaDepuisDateStr(dateStrProgramme)'),
+          isTrue,
+          reason: 'la date d\'acquisition est résolue depuis le jour du '
+              'programme, validé calendairement');
+      expect(fonction.contains('_dateToStr(heureDepart)'), isFalse,
+          reason: 'INTERDIT : reconstruire la date du programme depuis '
+              '`heureDepart` reproduirait le défaut PC-02 mesuré '
+              '(`/programme/27122026/…` pour une course du 27/12 partie le '
+              '28/12 à 00h15)');
+      // Et l'absence de jour de programme ne réintroduit aucun repli :
+      // elle sort AVANT toute requête.
+      expect(fonction.contains('final String? dateStr ='), isTrue,
+          reason: 'la date doit être résolue une seule fois, de façon '
+              'nullable (null ⇒ aucune acquisition)');
+
       // Le seul tri autorisé porte sur les CLÉS de rang.
       expect(fonction.contains('rangsGroupes.keys.toList()..sort()'), isTrue);
       // Mesure : UN SEUL tri dans cette fonction, et c'est celui-là.

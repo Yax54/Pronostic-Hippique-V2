@@ -1129,6 +1129,9 @@ void main() {
           heureDepart: kDate,
           numReunion: 6,
           numCourse: 3,
+          // ★ BLOC 3 / LOT 2 — A05/A47 : le JOUR DU PROGRAMME détermine
+          //   l'identité et l'URL. `kDate` (15/11/2026) est ici ce jour-là.
+          dateStrProgramme: '15112026',
         );
         expect(drapeau, isNotNull,
             reason: 'les participants répondent, seule la course est en panne');

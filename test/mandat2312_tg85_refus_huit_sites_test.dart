@@ -73,7 +73,8 @@ void main() {
       sourceArrivee: (
           {required DateTime heureDepart,
           required int numReunion,
-          required int numCourse}) async =>
+          required int numCourse,
+          String? dateStrProgramme}) async =>
           const ResultatCourse(
             arriveeOfficielle: <int>[5, 7, 3],
             arriveeGroupes: <List<int>>[

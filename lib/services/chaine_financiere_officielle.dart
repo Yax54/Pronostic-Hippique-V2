@@ -339,6 +339,13 @@ Future<RecuperationOfficielle> obtenirResultatOfficiel({
       date: identite.date,
       numReunion: identite.numReunion,
       numCourse: identite.numCourse,
+      // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF A05/A29/A47 (PC-02 / NA-02).
+      //   `IdentiteCoursePmu` porte la date de la COURSE (celle de
+      //   `courseKey` : `R{n}C{n}_JJMMAAAA`, donc le JOUR DU PROGRAMME) —
+      //   c'est elle qui détermine l'URL d'acquisition, et elle seule.
+      //   `identite.date` reste l'instant de référence, jamais la date
+      //   d'acquisition.
+      dateStrProgramme: identite.dateApi,
     );
   } catch (e) {
     if (kDebugMode) {

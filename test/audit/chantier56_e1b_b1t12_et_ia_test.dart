@@ -274,6 +274,7 @@ void main() {
         required DateTime date,
         required int numReunion,
         required int numCourse,
+        String? dateStrProgramme,
       }) async =>
           reponseSimulee,
     );

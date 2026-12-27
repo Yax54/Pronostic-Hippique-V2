@@ -15,7 +15,8 @@ import '../data/connaissances/_core/identifiants.dart' as ident;
 import '../models/zt_models.dart';
 // ★ BLOC 3 / LOT 2 — §4 A47 : validation calendaire du jour d'acquisition
 //   (`estDateCourseCalendaireValide`, helpers A45). Import ADDITIF.
-import '../utils/date_utils.dart' show estDateCourseCalendaireValide;
+import '../utils/date_utils.dart'
+    show estDateCourseCalendaireValide, jjmmaaaaDepuisDateStr;
 import '../data/connaissances/_services/corpus_performances.dart';
 import 'arrivee_officielle_service.dart';
 import '../data/connaissances/_services/resolveur_identite.dart';
@@ -3708,13 +3709,51 @@ class ZoneTurfService {
     }
   }
 
+  /// Charge le résultat COMPLET (arrivée officielle, groupes, statuts,
+  /// drapeau définitif) de LA course désignée par l'identité du programme.
+  ///
+  /// ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF A05/A29/A47 (PC-02 / NA-02), site
+  ///   « résultats complets ». LE DÉFAUT MESURÉ (témoin T-DJ-2) :
+  ///
+  ///   AVANT : `final dateStr = _dateToStr(heureDepart);` — l'URL PMU était
+  ///   construite sur le JOUR CIVIL DE L'INSTANT DE DÉPART. Pour une course
+  ///   du programme du 27/12/2026 partie le 28/12/2026 à 00h15, la requête
+  ///   partait sur `…/programme/28122026/R01/C01/participants` : la course
+  ///   n'y existe pas (elle appartient au programme du 27/12), la réponse ne
+  ///   portait AUCUN partant, `arriveeGroupes` restait `null`, et le garde
+  ///   `_majGainReelDansProfil` (`if (groupes == null) return;`) coupait
+  ///   AVANT toute écriture du verdict et du gain sur le ticket suivi.
+  ///   Mesuré : `GET …/programme/27122026/R01/C01/participants` alors que le
+  ///   programme de la course est le 26/12.
+  ///
+  ///   APRÈS : la date de l'URL est `dateStrProgramme`, et ELLE SEULE.
+  ///   `heureDepart` reste ce qu'il a toujours été — l'INSTANT RÉEL du
+  ///   départ — et n'est JAMAIS converti en date d'acquisition. Aucune
+  ///   reconstruction du jour du programme depuis `heureDepart`.
+  ///
+  ///   ⚠️ Le paramètre `dateStrProgramme` est OPTIONNEL pour préserver la
+  ///   compatibilité des signatures, mais son ABSENCE ne réintroduit JAMAIS
+  ///   le repli incorrect : sans jour de programme ÉTABLI (`jjmmaaaaDepuis
+  ///   DateStr` refuse le vide, le malformé et le calendairement impossible),
+  ///   la fonction rend `null` SANS AUCUNE REQUÊTE — aucune acquisition, donc
+  ///   aucune écriture, fondée sur une date supposée.
   static Future<ResultatCourse?> chargerResultatsCourseComplet({
     required DateTime heureDepart,
     required int numReunion,
     required int numCourse,
+    String? dateStrProgramme,
   }) async {
     try {
-      final dateStr = _dateToStr(heureDepart);
+      // ★ L'IDENTITÉ EST LE JOUR DU PROGRAMME, ET LUI SEUL.
+      final String? dateStr = jjmmaaaaDepuisDateStr(dateStrProgramme);
+      if (dateStr == null) {
+        if (kDebugMode) {
+          debugPrint('PMU Résultats complet: jour de programme non établi '
+              '(R$numReunion/C$numCourse) — AUCUNE acquisition, aucune date '
+              'n\'est inventée');
+        }
+        return null;
+      }
       final rPad = numReunion.toString().padLeft(2, '0');
       final cPad = numCourse.toString().padLeft(2, '0');
 
@@ -3865,15 +3904,22 @@ class ZoneTurfService {
     }
   }
 
+  /// Arrivée officielle seule. ★ BLOC 3 / LOT 2 — A05/A47 : `dateStrProgramme`
+  /// est PROPAGÉ tel quel à [chargerResultatsCourseComplet] ; il n'existe
+  /// AUCUN repli sur le jour civil de `heureDepart`. Sans jour de programme
+  /// établi, la sous-jacente ne fait aucune requête et rend `null`, donc ici
+  /// aussi `null` — jamais une arrivée d'une autre journée.
   static Future<List<int>?> chargerResultatsCourse({
     required DateTime heureDepart,
     required int numReunion,
     required int numCourse,
+    String? dateStrProgramme,
   }) async {
     final res = await chargerResultatsCourseComplet(
       heureDepart: heureDepart,
       numReunion: numReunion,
       numCourse: numCourse,
+      dateStrProgramme: dateStrProgramme,
     );
     return res?.arriveeOfficielle;
   }

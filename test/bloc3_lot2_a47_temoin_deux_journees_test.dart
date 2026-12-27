@@ -363,21 +363,27 @@ Future<void> _viderSuivi() async {
 /// Prépare un état où des tickets suivis SONT PERSISTÉS, comme la production
 /// les écrit (via `ajouterSuivi`), pour que l'écran réel les trouve au
 /// montage. Utilisé par T-DJ-2 (chemin écran).
+///
+/// ⚠️ DÉFAUT DE HARNAIS MESURÉ (et corrigé ici) : la version précédente posait
+/// les tickets dans `SharedPreferences` PUIS appelait `_reset()`, lequel refait
+/// `setMockInitialValues` avec `tracked: []`. Le ticket était donc EFFACÉ
+/// avant le montage de l'écran → `AlertService.trackedCourses` vide → l'écran
+/// n'avait aucune course à afficher, donc `_chargerRapportsPmu` n'était jamais
+/// atteint (`datesRapportsDemandees=[]`). C'est la cause réelle, mesurée.
+/// Le montage ci-dessous suit désormais EXACTEMENT `_preparer` du témoin
+/// validé `bloc3_lot2_a47_chaine_12_etapes_test.dart` (T12-1b).
 Future<void> _resetSuivi(List<TrackedCourse> tickets) async {
   // ★ MESURÉ : sous `testWidgets` (zone FakeAsync), `AlertService.recharger()`
   //   ne rend JAMAIS la main sans handler de canal natif — le double doit donc
   //   être installé AVANT le reset, pas au montage de l'écran.
   installerDoubleCanalFileNotifs(null);
-  // Les tickets SONT persistés au format de production (`toJson`), relus par
-  // `AlertService._load()` — exactement comme un redémarrage d'application.
-  // Le chemin de CRÉATION par `ajouterSuivi` est exercé par T-DJ-1.
-  SharedPreferences.setMockInitialValues(_prefs(
-    tracked: <String>[
-      for (final t in tickets) json.encode(t.toJson()),
-    ],
-  ));
-  SharedPreferences.resetStatic();
-  await _reset();
+  // Les tickets sont passés AU RESET (et non posés puis écrasés) : ils sont
+  // écrits au format de production (`toJson`) et relus par `AlertService._load()`.
+  await _reset(tracked: tickets);
+  // TÉMOIN du harnais : le ticket doit être RÉELLEMENT suivi après le reset.
+  expect(AlertService.instance.trackedCourses.isNotEmpty, isTrue,
+      reason: 'HARNAIS : le ticket suivi survit au reset (sinon l\'écran n\'a '
+          'rien à afficher et l\'acquisition ne peut pas être atteinte)');
 }
 
 /// Monte l'ÉCRAN RÉEL (`MesPariScreen`) : c'est le seul chemin qui écrit le

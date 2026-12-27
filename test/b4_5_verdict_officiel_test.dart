@@ -484,6 +484,9 @@ void main() {
             date: DateTime(2026, 11, 15),
             numReunion: 1,
             numCourse: 6,
+            // ★ BLOC 3 / LOT 2 — A05/A47 : le JOUR DU PROGRAMME détermine
+            //   l'identité et l'URL de la course. Sans lui, aucune acquisition.
+            dateStrProgramme: '15112026',
           ));
       expect(res, isNotNull,
           reason: 'arrivée présente ET rapports non vides ⇒ résultat rendu');
@@ -513,6 +516,9 @@ void main() {
             date: DateTime(2026, 11, 15),
             numReunion: 5,
             numCourse: 7,
+            // ★ BLOC 3 / LOT 2 — A05/A47 : le JOUR DU PROGRAMME détermine
+            //   l'identité et l'URL de la course. Sans lui, aucune acquisition.
+            dateStrProgramme: '15112026',
           ));
       expect(cheminsAppeles, isNotEmpty);
       for (final p in cheminsAppeles) {
@@ -532,6 +538,9 @@ void main() {
             date: DateTime(2026, 11, 15),
             numReunion: 1,
             numCourse: 6,
+            // ★ BLOC 3 / LOT 2 — A05/A47 : le JOUR DU PROGRAMME détermine
+            //   l'identité et l'URL de la course. Sans lui, aucune acquisition.
+            dateStrProgramme: '15112026',
           ));
       expect(res!.arriveeGroupes, isNotNull);
       expect(
@@ -549,6 +558,9 @@ void main() {
           date: DateTime(2026, 11, 15),
           numReunion: 1,
           numCourse: 6,
+          // ★ BLOC 3 / LOT 2 — A05/A47 : le JOUR DU PROGRAMME détermine
+          //   l'identité et l'URL de la course. Sans lui, aucune acquisition.
+          dateStrProgramme: '15112026',
         ),
         rapportsVides: true,
       );

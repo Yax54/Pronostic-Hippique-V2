@@ -1745,10 +1745,24 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
 
     try {
       // ★ Utiliser chargerResultatsCourseComplet pour récupérer aussi les DQ
+      //
+      // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF A05/A29/A47 (PC-02 / NA-02).
+      //   L'IDENTITÉ DE LA COURSE EST LE JOUR DU PROGRAMME.
+      //   `heureDepart` reste l'INSTANT RÉEL du départ (il pilote les seuils
+      //   temporels de l'écran), mais il n'est PLUS la source de la date
+      //   d'acquisition : le service construisait son URL sur le jour CIVIL de
+      //   cet instant, ce qui, pour une course du programme du 27/12 partie le
+      //   28/12 à 00h15, interrogeait `/programme/28122026/…` — une course
+      //   inexistante ce jour-là. `arriveeGroupes` n'était alors jamais reçu
+      //   et le verdict n'était JAMAIS écrit (défaut mesuré, témoin T-DJ-2).
+      //   ⇒ On transmet `jjmmaaaaDepuisDateStr(course.jourProgramme)`. S'il est
+      //   `null` (jour non établi), le service rend `null` SANS REQUÊTE :
+      //   aucune acquisition ni écriture fondée sur une date supposée.
       final resultat = await ZoneTurfService.chargerResultatsCourseComplet(
         heureDepart: course.heureDepart,
         numReunion: course.numReunion,
         numCourse: course.numCourse,
+        dateStrProgramme: jjmmaaaaDepuisDateStr(course.jourProgramme),
       );
       final arrivee = resultat?.arriveeOfficielle;
       final disqualifies = resultat?.disqualifies ?? [];

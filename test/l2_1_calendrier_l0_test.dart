@@ -185,6 +185,20 @@ void _semerShard(Map<String, List<List<int>>> arrivees, {String? mois}) {
 /// Heure de départ 3 h dans le passé → `isTerminee` vrai partout.
 DateTime get _heurePassee => DateTime.now().subtract(const Duration(hours: 3));
 
+/// ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF A05/A29/A47 (PC-02 / NA-02).
+/// Jour du programme de la course utilisée par le test L2-X, au format
+/// `JJMMAAAA`. Ce test porte sur les EX ÆQUO (lot B-2 bis) : il ne met en
+/// scène aucun décalage veille/minuit, donc le jour du programme est le jour
+/// civil de `_heurePassee`. Il est désormais FOURNI EXPLICITEMENT —
+/// `chargerResultatsCourseComplet` n'a plus AUCUN repli sur le jour civil de
+/// `heureDepart` : sans `dateStrProgramme`, elle rend `null` sans requête.
+String get _jourProgrammeHeurePassee {
+  final d = _heurePassee;
+  return '${d.day.toString().padLeft(2, '0')}'
+      '${d.month.toString().padLeft(2, '0')}'
+      '${d.year}';
+}
+
 /// Vide l'état IA (pronostics) : RAM **et** les deux clés de stockage.
 ///
 /// POURQUOI CE N'EST PAS REDONDANT AVEC `setUp` : `IaMemoryService` est un
@@ -1029,6 +1043,9 @@ void main() {
         heureDepart: _heurePassee,
         numReunion: 1,
         numCourse: 1,
+        // ★ L'identité de la course est le JOUR DU PROGRAMME, fourni ici
+        //   explicitement : aucun repli sur le jour civil de `heureDepart`.
+        dateStrProgramme: _jourProgrammeHeurePassee,
       ),
       () => client,
     );

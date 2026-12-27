@@ -46,10 +46,19 @@ typedef SourceRapports = Future<DiagnosticRapports> Function(
 
 /// Lit l'arrivée d'une course. Signature EXACTEMENT celle de
 /// `ZoneTurfService.chargerResultatsCourseComplet`.
+///
+/// ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF A05/A29/A47 (PC-02 / NA-02).
+///   `dateStrProgramme` (jour du programme, `DDMMYYYY`) détermine l'identité
+///   et l'URL de la course. `heureDepart` reste l'instant réel du départ et
+///   n'est JAMAIS converti en date d'acquisition. Le paramètre est optionnel
+///   (compatibilité des signatures) mais son absence n'autorise aucun repli :
+///   sans jour de programme établi, la source de production rend `null` sans
+///   aucune requête.
 typedef SourceArrivee = Future<ResultatCourse?> Function({
   required DateTime heureDepart,
   required int numReunion,
   required int numCourse,
+  String? dateStrProgramme,
 });
 
 /// ⚠️ CES DEUX DÉLÉGUÉS EXISTENT POUR UNE SEULE RAISON : rendre la
@@ -507,6 +516,9 @@ class DetecteurGainsTardifs {
         heureDepart: date,
         numReunion: id.numReunion,
         numCourse: id.numCourse,
+        // ★ L'identité de la course est le jour porté par la persistance
+        //   (`IdentiteCourseTardive.dateStr`), pas le jour civil de l'instant.
+        dateStrProgramme: id.dateStr,
       );
       if (resultat == null) {
         return ResultatDetectionCourse(
