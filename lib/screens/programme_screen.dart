@@ -129,6 +129,45 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
           _loading = false;
           _error = svc.lastError;
         });
+      } else if (!svc.loading &&
+          _reunions.isEmpty &&
+          _error != svc.lastError) {
+        // ★ BLOC 3 / LOT 2 — A21 (3ᵉ passe) : LA PANNE DU SERVICE ATTEINT
+        //   L'ÉCRAN, MÊME APRÈS LA FIN DU PREMIER CHARGEMENT.
+        //
+        //   ── DÉFAUT MESURÉ AVANT CETTE CORRECTION ────────────────────────
+        //   `_error` n'était resynchronisé que dans la branche
+        //   `_loading && !svc.loading` — donc UNE SEULE FOIS, à la fin du
+        //   chargement initial. Or au montage, `_chargerDonnees()` lit
+        //   `svc.lastError` AVANT qu'aucun cycle réseau ait eu lieu : il vaut
+        //   `null`, et `_loading` retombe à `false`. Ensuite, le cycle échoue :
+        //   `svc.lastError` est renseigné et `notifyListeners()` reconstruit
+        //   l'écran — mais `needsUpdate` est faux (aucune réunion) et
+        //   `_loading` est déjà `false` : aucune branche ne s'exécute.
+        //   `_error` restaituait `null` et `_buildBody()` tombait sur
+        //   `_buildEmpty()` : l'écran affichait « Aucune course disponible »
+        //   PENDANT UNE PANNE RÉSEAU. C'est exactement « une panne présentée
+        //   comme une absence réelle de courses » (§2).
+        //   Mesuré : `titrePanne=false absenceAffichee=true`.
+        //
+        //   ── CE QUI EST CORRIGÉ, ET RIEN DE PLUS ──────────────────────────
+        //   Le message d'échec publié par le service est recopié dans l'état
+        //   local quand — et seulement quand — il DIFFÈRE de celui déjà porté
+        //   et qu'aucune donnée n'est disponible. La condition
+        //   `_error != svc.lastError` est un prédicat de CHANGEMENT RÉEL :
+        //   après un passage, `_error` égale la valeur du service, la
+        //   condition devient fausse et aucune reconstruction n'est plus
+        //   programmée. Aucune boucle n'est introduite (même mécanisme que
+        //   `_synchronisationNecessaire` de `races_screen.dart`).
+        //   Une réussite remet `svc.lastError` à `null` : `_error` redevient
+        //   `null` par le même chemin, et l'écran retrouve son état normal.
+        //
+        //   ⚠️ Les connaissances DÉJÀ chargées ne sont pas touchées : la
+        //      branche exige `_reunions.isEmpty`. Une tentative ratée
+        //      n'efface donc jamais un programme affiché.
+        setState(() {
+          _error = svc.lastError;
+        });
       }
     });
 
