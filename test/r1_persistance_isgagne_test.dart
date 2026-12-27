@@ -222,6 +222,12 @@ Map<String, dynamic> _predJson({
       'combinaisonPmu': null,
     };
 
+/// Jour au format PMU `JJMMAAAA` — jour du PROGRAMME du ticket.
+String _dmy(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}'
+    '${d.month.toString().padLeft(2, '0')}'
+    '${d.year}';
+
 /// Course suivie. [storageKey] est OBLIGATOIRE ici : c'est l'objet du test.
 TrackedCourse _suivi({
   String? storageKey,
@@ -236,6 +242,12 @@ TrackedCourse _suivi({
       nomCourse: 'PRIX R1 C$numC',
       hippodrome: 'VINCENNES',
       heureDepart: depart ?? kDepart,
+      // ★ MANDAT CORRECTIF A05/A29/A47 : le jour du PROGRAMME est la seule
+      //   identité admise pour une écriture financière. En production, les
+      //   producteurs l'écrivent toujours (`bet_bottom_sheet`, `_AjouterCourseSheet`).
+      //   La fixture le fournit donc aussi — sans quoi le montage ne
+      //   représenterait plus l'état réel du ticket produit.
+      jourProgramme: _dmy(depart ?? kDepart),
       numeroCheval: kCheval,
       nomCheval: 'CHEVAL_$kCheval',
       miseEngagee: kMise,

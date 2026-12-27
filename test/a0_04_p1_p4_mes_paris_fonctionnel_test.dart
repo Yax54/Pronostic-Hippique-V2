@@ -65,6 +65,16 @@ import 'package:pronostic_hippique/services/zone_turf_service.dart';
 
 import 'support/double_canal_file_notifs.dart';
 
+/// Jour au format PMU `JJMMAAAA` — jour du PROGRAMME du ticket
+/// (MANDAT CORRECTIF A05/A29/A47 : seule identité admise pour une
+/// écriture financière, comme en production).
+String _dmy(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}'
+    '${d.month.toString().padLeft(2, '0')}'
+    '${d.year}';
+
+
+
 // ─────────────────────────── Constantes du scénario ────────────────────────
 
 const int kNumR = 1;
@@ -130,6 +140,7 @@ TrackedCourse _suivi(
       nomCourse: kNomCourse,
       hippodrome: kHippodrome,
       heureDepart: dep,
+      jourProgramme: _dmy(dep),
       nomCheval: 'CHEVAL_$kNumeroCheval',
       numeroCheval: kNumeroCheval,
       miseEngagee: kMise,

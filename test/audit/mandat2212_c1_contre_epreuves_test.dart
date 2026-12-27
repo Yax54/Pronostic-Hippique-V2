@@ -50,7 +50,17 @@ import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 import 'package:pronostic_hippique/services/gain_pmu_types.dart' show EtatGain;
 import 'package:pronostic_hippique/models/decision_gain_pmu.dart'
+
+
     show DecisionGainPmu;
+
+/// Jour au format PMU `JJMMAAAA` — jour du PROGRAMME du ticket
+/// (MANDAT CORRECTIF A05/A29/A47 : seule identité admise pour une
+/// écriture financière, comme en production).
+String _dmy(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}'
+    '${d.month.toString().padLeft(2, '0')}'
+    '${d.year}';
 
 // ─────────────────────────── Constantes de scénario ─────────────────────────
 
@@ -263,6 +273,7 @@ TrackedCourse _suivi({
       nomCourse: 'PRIX K R$numR C$numC',
       hippodrome: 'VINCENNES',
       heureDepart: heureDepart,
+      jourProgramme: _dmy(heureDepart),
       numeroCheval: cheval,
       nomCheval: 'CHEVAL_$cheval',
       miseEngagee: mise,

@@ -35,6 +35,16 @@ import 'package:pronostic_hippique/services/elo_service.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 
+/// Jour au format PMU `JJMMAAAA` — jour du PROGRAMME du ticket
+/// (MANDAT CORRECTIF A05/A29/A47 : seule identité admise pour une
+/// écriture financière, comme en production).
+String _dmy(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}'
+    '${d.month.toString().padLeft(2, '0')}'
+    '${d.year}';
+
+
+
 // ─────────────────────────── Constantes de scénario ─────────────────────────
 
 /// Arrivée officielle servie par le faux serveur : 7 gagnant, 4 et 2 placés.
@@ -265,6 +275,7 @@ TrackedCourse _suivi({
       nomCourse: 'PRIX A0 P3 R$numR C$numC',
       hippodrome: 'VINCENNES',
       heureDepart: heureDepart,
+      jourProgramme: _dmy(heureDepart),
       numeroCheval: 7,
       nomCheval: 'CHEVAL_7',
       miseEngagee: mise,
