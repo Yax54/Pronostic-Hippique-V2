@@ -128,6 +128,13 @@ TrackedCourse _suiviGagne(DateTime dep) => TrackedCourse(
       nomCourse: kNomCourse,
       hippodrome: kHippodrome,
       heureDepart: dep,
+      // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF §3 : l'IDENTITÉ est le JOUR DU
+      //   PROGRAMME. La boucle de synchronisation post-restauration
+      //   (`profile_profil_tab.dart`) n'écrit QUE sur une identité démontrée ;
+      //   sans cette clé, `IdentiteCourse.memeQue` rend `false` pour tout
+      //   candidat et le Simple Gagnant ne serait plus synchronisé. Le fixture
+      //   porte donc l'identité de la course restaurée (jour civil du départ).
+      jourProgramme: _ddmmyyyy(dep),
       nomCheval: 'CHEVAL_$kNumeroCheval',
       numeroCheval: kNumeroCheval,
       miseEngagee: kMise,
@@ -431,6 +438,12 @@ void main() {
       nomCourse: kNomCourse,
       hippodrome: kHippodrome,
       heureDepart: dep,
+      // ★ Même raison que `_suiviGagne` : l'identité démontrée est le jour du
+      //   programme. Ce scénario mesure qu'un G+P PERDANT ne reçoit AUCUNE
+      //   écriture (garde A-0 / P2) — il faut donc que la boucle atteigne
+      //   réellement le candidat, sans quoi le test passerait pour la mauvaise
+      //   raison (`jour == null` ⇒ aucun candidat).
+      jourProgramme: _ddmmyyyy(dep),
       nomCheval: 'CHEVAL_$kNumeroCheval',
       numeroCheval: kNumeroCheval,
       miseEngagee: kMise,

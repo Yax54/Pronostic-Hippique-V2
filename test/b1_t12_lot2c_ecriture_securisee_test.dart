@@ -873,11 +873,21 @@ void main() {
         expect(decl.contains('async'), isTrue,
             reason: '$f : la méthode doit être `async`. Ligne : « $decl »');
         // L'appel doit être attendu.
+        //
+        // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF §3 (7ᵉ passe) : ANCRE DÉPLACÉE,
+        //   INTENTION CONSERVÉE. Dans `mes_paris_screen.dart`, le paramètre de
+        //   l'appel n'est plus `rapports` mais `_rapportsRecus` : les rapports
+        //   sont CONSERVÉS jusqu'à ce que l'arrivée officielle soit disponible
+        //   (l'ordre réseau ne doit plus décider du verdict). La garde porte
+        //   toujours sur la MÊME propriété — la méthode est `async` ET son
+        //   appel est ATTENDU. Seul le nom de l'argument change.
+        //   `paris_detail_screen.dart` est inchangé (`rapports`).
+        final motif = f == 'lib/screens/mes_paris_screen.dart'
+            ? '_majGainReelDansProfil(_rapportsRecus)'
+            : '_majGainReelDansProfil(rapports)';
         final appel = File(f)
             .readAsLinesSync()
-            .where((l) =>
-                !l.trimLeft().startsWith('//') &&
-                l.contains('_majGainReelDansProfil(rapports)'))
+            .where((l) => !l.trimLeft().startsWith('//') && l.contains(motif))
             .map((l) => l.trim())
             .toList();
         expect(appel, isNotEmpty, reason: '$f : aucun appel trouvé');

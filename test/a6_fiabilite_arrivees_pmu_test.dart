@@ -264,6 +264,15 @@ TrackedCourse _suivi({
       nomCourse: 'PRIX A6',
       hippodrome: 'VINCENNES',
       heureDepart: heureDepart,
+      // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF §3 : l'IDENTITÉ de la course est le
+      //   JOUR DU PROGRAMME, et lui seul. Depuis la 3ᵉ passe, toute écriture
+      //   (acquisition des rapports, verdict officiel) est REFUSÉE quand ce
+      //   jour n'est pas démontré : « aucune date n'est inventée ». Le fixture
+      //   doit donc porter l'identité de la course qu'il simule — ici le jour
+      //   civil du départ, car le scénario n'est pas une course d'après-minuit.
+      //   Sans cette clé, P5 (AlertService) ne peut plus RIEN acquérir : c'est
+      //   le comportement VOULU, pas une régression.
+      jourProgramme: _fmt(heureDepart),
       numeroCheval: numeroCheval,
       nomCheval: numeroCheval == null ? null : 'CHEVAL_$numeroCheval',
       miseEngagee: 10.0,

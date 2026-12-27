@@ -188,12 +188,28 @@ void main() {
       final src = _lire('lib/screens/mes_paris_screen.dart');
       // `_rapportsPmu = rapports` doit être affecté avant l'appel à la
       // méthode qui contient P4 → l'affichage des rapports reste intact.
+      //
+      // ★ BLOC 3 / LOT 2 — MANDAT CORRECTIF §3 (7ᵉ passe) : ANCRE DÉPLACÉE,
+      //   INTENTION CONSERVÉE. L'appel direct `_majGainReelDansProfil(rapports)`
+      //   n'existe plus : les rapports sont d'abord CONSERVÉS (`_rapportsRecus`)
+      //   puis le point d'entrée UNIQUE `_tenterVerdictOfficiel()` déclenche le
+      //   calcul dès que l'arrivée officielle est disponible (l'ordre réseau ne
+      //   doit plus décider du verdict). La propriété défendue est inchangée :
+      //   l'affichage des rapports est posé AVANT toute écriture financière.
+      //   ⚠️ Le calcul ne s'exécute plus ici en ligne droite : il est déclenché
+      //   par `_tenterVerdictOfficiel()`, qui appelle `_majGainReelDansProfil`.
+      //   On vérifie donc les deux maillons : (a) les rapports sont posés avant
+      //   le déclencheur, (b) le déclencheur appelle bien la méthode protégée.
       _attendreAvant(
         src,
         '_rapportsPmu = rapports;',
-        '_majGainReelDansProfil(rapports);',
+        'await _tenterVerdictOfficiel();',
         motif: 'T3 — les rapports sont posés avant la garde financière',
       );
+      expect(src.contains('_majGainReelDansProfil(_rapportsRecus)'), isTrue,
+          reason: 'T3 — le déclencheur doit appeler la méthode protégée');
+      expect(src.contains('_majGainReelDansProfil(rapports);'), isFalse,
+          reason: 'T3 — aucun appel direct ne doit subsister hors déclencheur');
     });
 
     test('T3c — l\'arrivée officielle n\'est jamais conditionnée par A-0', () {
