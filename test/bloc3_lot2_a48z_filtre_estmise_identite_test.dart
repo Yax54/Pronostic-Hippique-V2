@@ -327,8 +327,12 @@ Future<List<AppAlert>> _scenario({
     await _fermerAlertes();
   }
 
+  // L'identifiant de production est
+  // `'derniere_chance_${item.course.nom}_${item.reunion.lieu}_<date>'` et
+  // `item.course.nom` vaut ici `'PRIX A48Z_<n>'` : le marqueur cherché est
+  // donc `nomCourse` lui-même — et non un second préfixe.
   return AlertService.instance.alerts
-      .where((AppAlert a) => a.id.contains('A48Z_$nomCourse'))
+      .where((AppAlert a) => a.id.contains(nomCourse))
       .toList();
 }
 
