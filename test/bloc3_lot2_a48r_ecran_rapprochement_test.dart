@@ -12,6 +12,25 @@
 //
 //  ⚠️ FICHIER DE TEST UNIQUEMENT. Aucune ligne de production n'est modifiée
 //  ici. Aucune formule, aucun poids, aucun seuil n'est touché.
+//
+//  ── §7.1 — DÉFAUT DE HARNAIS MESURÉ, RÉPARATION NON ENCORE APPLIQUÉE ─────
+//
+//  DÉFAUT MESURÉ (relevé du 28/12/2026, non corrigé par la présente édition) :
+//  `_monter` construit un `MockClient` … puis ne l'injecte NULLE PART. Le
+//  `MultiProvider` crée un `PmuProvider()`, dont le CONSTRUCTEUR déclenche
+//  `loadProgramme()` ; la requête part donc sur le vrai `http.get` et se
+//  heurte à `_MockHttpOverrides` de `flutter_test`, qui répond **400** à toute
+//  requête réelle. Le journal de la suite porte
+//  `❌ fetchProgramme error: Exception: API PMU: HTTP 400` TROIS FOIS.
+//  Et `expect(clientSimule, isNotNull)` ne prouve rien : c'est une assertion
+//  sur une variable locale, pas sur le réseau.
+//
+//  RÉPARATION À APPLIQUER (§7.1 du mandat, RESTE À FAIRE) : placer la
+//  construction du fournisseur, son chargement, le montage et les traitements
+//  asynchrones DANS `http.runWithClient`, avec un client qui ENREGISTRE chaque
+//  URI demandée ; asserter explicitement les URI attendues ; répondre
+//  différemment pour J/J+1 et pour deux réunions ; faire échouer le témoin sur
+//  toute URI non prévue ; ajouter le témoin du repli IA réellement utilisé.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import 'dart:convert';

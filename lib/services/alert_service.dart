@@ -1111,15 +1111,30 @@ class AlertService extends ChangeNotifier {
   /// `_scrollToCourse` retombait sur la PREMIÈRE carte. Un tap sur une
   /// notification d'hier pouvait ainsi ouvrir le suivi d'aujourd'hui.
   ///
-  /// Ici, la cible est résolue AVANT la navigation, sur les DONNÉES RÉELLES
-  /// des suivis :
-  ///   ① identifiant durable EXACT : le payload EST la `storageKey` d'un suivi
-  ///     (c'est la liaison certaine que produit `ajouterSuivi`) ⇒ ce ticket ;
-  ///   ② sinon, le payload porte une identité `R{n}C{n}_{jour}` complète : elle
-  ///     n'est retenue que si le suivi porte LUI-MÊME un jour de programme
-  ///     ÉTABLI et identique, et les mêmes numéros (`identiteCourseDemontree`).
-  ///     Un jour de programme inconnu du ticket ⇒ identité indéterminée ⇒
-  ///     AUCUNE cible spécifique.
+  /// PROVENANCE MESURÉE DU PAYLOAD (alert_service.dart) :
+  ///   • `'${(tc.storageKey ?? tc.key)}_imminent'`, `'_encours'`,
+  ///     `'_depart_<h><m>'`, `'_reanalyse'` ;
+  ///   • `'${resultKey}_resultat'` où
+  ///     `resultKey = '${(tc.storageKey ?? tc.key)}_<jour du départ>'` ;
+  ///   • `'${courseKey}_disq_…'` / `'_retrait_…'` (courseKey datée du jour
+  ///     du programme depuis §4.1) ; `'gainTardif_<idTicket>'` ;
+  ///     `'derniere_chance_…'` ; `'conseil_ia_…'`.
+  ///
+  /// DEUX ESPÈCES SEULEMENT :
+  ///   • les identifiants qui portent `R{n}C{n}_{jour}` — la date y vient, pour
+  ///     un ticket HISTORIQUE, de `tc.key` (jour du DÉPART) : elle n'est PAS
+  ///     une preuve officielle ;
+  ///   • les identifiants qui ne portent aucune identité (`conseil_ia_…`,
+  ///     `derniere_chance_…`, `gainTardif_…`).
+  ///
+  /// ⚠️ RÈGLE UNIQUE, SANS EXCEPTION POUR LES CLÉS HISTORIQUES : le payload
+  ///    est confronté aux DONNÉES RÉELLES des suivis et n'est retenu que si
+  ///    l'identité est DÉMONTRÉE sur les TROIS critères (réunion, course,
+  ///    JOUR OFFICIEL DU PROGRAMME) par `identiteCourseDemontree`. Un suivi
+  ///    dont `jourProgramme` n'est pas établi est INDÉTERMINÉ : il n'est
+  ///    jamais retenu, même si sa `storageKey` est littéralement égale au
+  ///    payload — une clé de stockage datée du jour du départ n'est pas une
+  ///    preuve, et coïncider avec elle n'en crée pas une.
   /// Plusieurs suivis démontrés pour une même course ⇒ aucune sélection
   /// arbitraire : on ouvre l'onglet Suivi, sans ticket ciblé.
   CibleDeepLink resoudreCibleDeepLink(String payload) {
@@ -1128,19 +1143,7 @@ class AlertService extends ChangeNotifier {
       return const CibleDeepLink(ouvrirSuivi: false, motif: 'payload vide');
     }
 
-    // ① Identifiant durable exact (liaison certaine).
-    final tcExact = _trackedCourses[brut] ?? _trackedCourses.values
-        .where((t) => t.storageKey == brut)
-        .firstOrNull;
-    if (tcExact != null) {
-      return CibleDeepLink(
-        storageKey: brut,
-        ouvrirSuivi: true,
-        motif: 'identifiant durable exact',
-      );
-    }
-
-    // ② Identité complète du payload, comparée aux données RÉELLES du suivi.
+    // Identité complète portée par le payload (R, C, jour).
     final identifiant = identiteDepuisCourseKey(brut);
     if (identifiant == null || identifiant.jour == null) {
       return const CibleDeepLink(
