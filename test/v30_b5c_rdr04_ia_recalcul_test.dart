@@ -830,17 +830,34 @@ void main() {
     expect(_nbPronostics(), 0,
         reason: 'CORRECTION R-DR-04 : `_pronostics` reste vide');
 
-    // ── FAIT 4 : LE FAUX SIGNALEMENT SUBSISTE, ET C'EST DOCUMENTÉ ────────
+    // ── FAIT 4 : ★ MANDAT IDENTITE (§4.2) — LE FAUX SIGNALEMENT EST CORRIGÉ.
     //
-    //  DÉCISION : il n'est PAS corrigé dans cette intervention.
-    //  Cause : `invaliderEtRecalculer()` retourne `Future<void>` — aucun
-    //  canal de retour n'indique à `reAnalyserCourse` que le recalcul a été
-    //  refusé. Corriger exige soit un changement de signature (interdit ici),
-    //  soit un compteur public dédié (correctif séparé).
-    //  Ce test FIXE le comportement actuel pour qu'il ne passe pas inaperçu :
-    //  le jour où le signalement sera corrigé, cette assertion devra être
-    //  inversée, ce qui rendra la correction visible dans le diff.
+    //  ⚠️ NOTE DE MISE À JOUR (A49-B, §2.3) — L'ANCIEN COMMENTAIRE CI-DESSOUS
+    //     EST OBSOLÈTE, IL EST CONSERVÉ ICI POUR MÉMOIRE :
+    //       « DÉCISION : il n'est PAS corrigé dans cette intervention.
+    //         Cause : `invaliderEtRecalculer()` retourne `Future<void>` —
+    //         aucun canal de retour n'indique à `reAnalyserCourse` que le
+    //         recalcul a été refusé. […] le jour où le signalement sera
+    //         corrigé, cette assertion devra être inversée. »
+    //
+    //     Ce jour est venu : `reAnalyserCourse` rend désormais `Future<bool>`,
+    //     et l'assertion `expect(deltaNotifs, 0)` ci-dessus a été INVERSÉE
+    //     (commit `d02866e`, §4.2) exactement comme ce commentaire le
+    //     prévoyait. La cause citée n'existe plus.
+    //
+    //  JUSTIFICATION FONCTIONNELLE MESURÉE (§2.3) : le témoin permanent
+    //  `test/bloc3_lot2_a49b_r04g_identite_refusee_test.dart` démontre, par
+    //  observation des traitements réels, qu'aucun recalcul n'a eu lieu
+    //  lorsque l'identité est refusée — ZÉRO notification sur les DEUX canaux
+    //  (`DataRefreshService.notifyListeners()` ET
+    //  `IaMemoryService.notifyListeners()`), instantanés mémoire et disque
+    //  identiques avant/après, `_reunions` intactes. Et la contrepartie :
+    //  le recalcul LÉGITIME rend `true`, écrit, réinjecte et NOTIFIE.
+    //  Aucune protection acquise n'est donc affaiblie.
+    //
+    //  Ce debugPrint reste : il porte le même fait, avec un libellé à jour.
     debugPrint('R04-G RAM après refus : ${_nbPronostics()} '
-        'pronostic=${pronostic != null} — faux signalement CONSERVÉ (documenté)');
+        'pronostic=${pronostic != null} — aucun recalcul, aucune notification '
+        '(CORRIGÉ §4.2, mesuré par A49-B)');
   });
 }
