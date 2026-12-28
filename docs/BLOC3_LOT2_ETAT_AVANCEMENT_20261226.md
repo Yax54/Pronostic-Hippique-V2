@@ -715,3 +715,96 @@ jamais**) : elle documente la mesure avant correctif.
 sous-lot, aucune APK, aucun push.**
 
 **Fin §11. — MANDAT CORRECTIF A05/A29/A47 DÉFINITIVEMENT CLOS (clôture 2).**
+
+
+---
+
+## §12 — MANDAT CORRECTIF A48 (28/12/2026) : AUTORITÉ DE CONCORDANCE DE L'IDENTITÉ MÉMOIRE IA
+
+### §12.1 — Défaut mesuré avant correction
+
+`alert_service.dart` (l. 5456, écriture du résultat officiel) exploitait
+`tc.iaMemKey` COMME PREUVE D'IDENTITÉ, sans contrôle, avant l'écriture ;
+même défaut aux deux sites de lecture (l. 3998 et 4048),
+`mes_paris_screen.dart` et `paris_detail_screen.dart`. En outre
+`bet_bottom_sheet.dart` FABRIQUAIT une identité — `(99, numCourse + 1000)`
+— et une clé `'${overrideKey}_ia'` dès que `overrideKey` était fourni.
+
+Mesure conservée : `/home/user/audit_a48/avant_correction.log`
+(SHA-256 `c6c50eca92737c8f87e1cd35f41809c973a2219b9a713e2be9319ec5c95139a2`) :
+5 passed / 3 failed, `EXIT=1`, avec
+`[MESURE T-A48-2] cleProg=R1C1_27122026 resultatsReels=false`,
+`[MESURE T-A48-3] prog.resultatsReels=false etranger.resultatsReels=true`,
+`[MESURE T-A48-6] prog=false/null | autre=true/[7,4,2,9,1]`.
+
+### §12.2 — Correction (commit `04bcc9e`)
+
+* `lib/utils/date_utils.dart` : autorité centralisée `verifierCleMemoireIa`
+  (jour officiel du PROGRAMME + numéro de réunion + numéro de course),
+  `StatutCleMemoireIa` / `CleMemoireIa`. Clé historique retenue TELLE QUELLE
+  si elle concorde (suffixes légitimes `_ia`, horodatages préservés),
+  écartée si contradictoire, clé canonique sinon, AUCUNE clé si l'identité
+  est indéterminée. Aucune migration, aucune suppression, aucune réécriture
+  rétroactive.
+* Cinq sites raccordés : 2 lectures + 1 écriture dans `alert_service.dart`,
+  `mes_paris_screen.dart`, `paris_detail_screen.dart`. Les replis
+  `?? course.key` / `?? tc.key` sont SUPPRIMÉS (ils réintroduisaient la clé
+  que l'autorité venait de refuser).
+* `bet_bottom_sheet.dart` : identité = identité officielle du programme,
+  `iaMemKey` issue de l'autorité, `overrideKey` reste STRICTEMENT la clé de
+  stockage unique du ticket.
+
+### §12.3 — Sept témoins + autorité + producteur
+
+| Fichier | Tests |
+|---|---|
+| `test/bloc3_lot2_a48_identite_memoire_ia_test.dart` | 8 (T-A48-ISO + T-A48-1..7) |
+| `test/bloc3_lot2_a48_autorite_concordance_test.dart` | 15 |
+| `test/bloc3_lot2_a48_producteur_bet_sheet_test.dart` | 3 (P-A48-1..3) |
+
+`EXIT=0`, 26/26 — journal `/home/user/audit_a48/apres_correction.log`
+(SHA-256 `9fd1f1fe3a46219056cbf48bcc054933544256dfaca1193d3f9f5fb1bd7c092b`).
+Mesures après correction :
+`[MESURE T-A48-3] prog.resultatsReels=true etranger.resultatsReels=false`,
+`[MESURE T-A48-6] prog=true/[7,4,2,9,1] | autre=false/null`,
+`[MESURE P-A48-1b] numReunion=1 numCourse=3 jourProgramme=28122026
+iaMemKey=R1C3_28122026 storageKey=CLE_STOCKAGE_UNIQUE_A48_<µs>`,
+`[MESURE P-A48-3b]` deux tickets de la même course → clés de stockage
+DISTINCTES, même `iaMemKey` `R1C3_28122026`, pronostic présent.
+
+Fixtures historiques : `/home/user/audit_a48/impact_fixtures.log`
+(SHA-256 `cb4235697dfbc8d182b531e5fa981d93738e609bd1d8485b5a83bec0f2006713`)
+— 272 tests, `EXIT=0`.
+
+### §12.4 — Analyse statique
+
+`flutter analyze --no-fatal-infos` → **87 issues, 0 erreur, 0 warning**,
+niveau identique à la référence.
+
+### §12.5 — Suite globale : état honnête (NON CLÔTURÉE)
+
+* Passe 1 sur `04bcc9e` : **8 277 testDone, 3 skipped, 2 échecs**, `EXIT=1`
+  — les SEULS échecs sont `TG83-a` et `TG83-b`
+  (`test/mandat2312_tg83_resume_hebdo_refus_test.dart`).
+* Ces deux échecs ont été **reproduits à l'identique sur le commit de base
+  `8a74e69`** (worktree isolé) : c'est un **défaut de fixture daté**,
+  antérieur à A48 — le lundi visé était figé au 21/12/2026 alors que
+  `calculerRapportHebdo()` borne la semaine avec `DateTime.now()` et le
+  lundi 28/12/2026 la semaine a basculé.
+* Correctif (commit `33c14c6`) : seul le fixture de date devient relatif
+  (lundi de la semaine en cours, 9 h). Aucune assertion modifiée.
+  `flutter test test/mandat2312_tg83_resume_hebdo_refus_test.dart` → 2/2
+  verts (`[TG83-a] bullesEmises=0 | erreur=marqueur d'envoi REFUSÉ …`,
+  `[TG83-b] bullesApres1=1 | bullesApres3=1 | marqueur=20261228`).
+* Passe 2 sur `33c14c6` (`/home/user/audit_a48/suite_globale_finale.log`,
+  SHA-256 `88892d5b7a70c82226be240b38cc82df4eb5b3ff19c76e1cef185288f7b547fa`) :
+  6 650 tests verts, 1 skipped, 2 échecs **interrompus** — l'exécution a
+  dépassé 22 minutes et n'a pas rendu de `EXIT=` ; la passe n'est donc
+  **PAS un `EXIT=0`**. Un échec observé dans cette passe
+  (`l2_e5_extractions_reference_test.dart`, H0) est un test qui lit le dépôt
+  par `git show <commit>` : la mesure est à rejouer.
+
+**Conclusion §12 : la correction A48 est livrée, commitée et prouvée par
+26 témoins ; la suite globale complète avec `EXIT=0` reste À EXÉCUTER.**
+Aucun test obligatoire n'est hors du dépôt (les 3 fichiers A48 sont dans
+`test/`). LOT 3 non engagé.

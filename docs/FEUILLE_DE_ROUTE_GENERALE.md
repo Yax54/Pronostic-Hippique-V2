@@ -6041,3 +6041,43 @@ aucune APK, aucun push.**
 Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§11**.
 
 **Fin §39. — MANDAT CORRECTIF A05/A29/A47 DÉFINITIVEMENT CLOS (clôture 2).**
+
+
+---
+
+## §40 — MANDAT CORRECTIF A48 (28/12/2026) : AUTORITÉ DE CONCORDANCE DE L'IDENTITÉ MÉMOIRE IA
+
+Correction résiduelle de l'identité mémoire IA (LOT 2, A48).
+
+**Défaut mesuré** : `iaMemKey` servait de preuve d'identité sans contrôle
+avant toute lecture (4 sites) et avant l'écriture du résultat officiel
+(`alert_service.dart` l. 5456) ; `bet_bottom_sheet.dart` inventait
+`(99, numCourse + 1000)` et `'${overrideKey}_ia'` quand `overrideKey`
+était fourni.
+
+**Correction** (`04bcc9e`) : autorité centralisée `verifierCleMemoireIa`
+(`lib/utils/date_utils.dart`) dont l'autorité est le triptyque
+« jour officiel du programme + numéro de réunion + numéro de course » ;
+5 sites raccordés ; replis `?? course.key` / `?? tc.key` supprimés ;
+producteur `bet_bottom_sheet` sécurisé ; `overrideKey` demeure une pure
+clé de stockage. Aucune migration, aucune suppression, aucune réécriture
+rétroactive, aucune donnée historique touchée.
+
+**Preuves** : 26 témoins verts (`8 + 15 + 3`), `EXIT=0`
+(`apres_correction.log`, SHA-256
+`9fd1f1fe3a46219056cbf48bcc054933544256dfaca1193d3f9f5fb1bd7c092b`) ;
+défaut reproduit avant correction
+(`avant_correction.log`, SHA-256
+`c6c50eca92737c8f87e1cd35f41809c973a2219b9a713e2be9319ec5c95139a2`) ;
+272 tests de compatibilité historique `EXIT=0`
+(`impact_fixtures.log`) ; `flutter analyze --no-fatal-infos` →
+87 issues, 0 erreur, 0 warning.
+
+**Suite globale** : première passe `04bcc9e` → 8 277 testDone, 2 échecs
+uniques `TG83-a`/`TG83-b`, **reproduits sur la base `8a74e69`** ⇒ fixture
+daté antérieur à A48 ; fixture rendu relatif (`33c14c6`, aucune assertion
+modifiée), TG83 2/2 verts. **La suite globale complète avec `EXIT=0` reste
+à exécuter** (passe 2 interrompue à 6 650 tests / 22 min).
+
+Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§12**.
+LOT 3 non engagé.
