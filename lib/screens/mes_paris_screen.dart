@@ -940,14 +940,21 @@ class _CoursesTabState extends State<_CoursesTab> {
   }
 
   void _scrollToCourse(String courseKey) {
-    // Chercher la clé qui correspond (storageKey contient courseKey comme préfixe)
-    final matchKey = _itemKeys.entries.firstWhere(
-      (e) => e.key.contains(courseKey) || courseKey.contains(e.key.split('_').first),
-      orElse: () => _itemKeys.entries.isNotEmpty ? _itemKeys.entries.first : MapEntry('', GlobalKey()),
-    );
-    if (matchKey.key.isEmpty) return;
-
-    final ctx = matchKey.value.currentContext;
+    // ★ MANDAT IDENTITE (§5.3) — PLUS DE SOUS-CHAÎNE NI DE PREMIÈRE CARTE.
+    //
+    //   AVANT : `e.key.contains(courseKey) ||
+    //           courseKey.contains(e.key.split('_').first)` puis, à défaut,
+    //           `_itemKeys.entries.first`. Deux défauts : collision de préfixe
+    //           (`R1C1` ⊂ `R1C10`) et sous-chaîne sans date (toutes les
+    //           journées) ; et le repli scrollait vers une carte arbitraire.
+    //
+    //   ICI : la clé reçue est DÉJÀ la `storageKey` d'un ticket démontré
+    //   (résolue par `AlertService.resoudreCibleDeepLink` avant la
+    //   navigation). On exige l'égalité EXACTE de la clé de carte ; sans
+    //   correspondance exacte, aucun scroll — jamais la première carte.
+    final GlobalKey? cible = _itemKeys[courseKey];
+    if (cible == null) return;
+    final ctx = cible.currentContext;
     if (ctx == null) return;
     Scrollable.ensureVisible(
       ctx,

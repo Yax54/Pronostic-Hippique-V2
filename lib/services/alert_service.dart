@@ -29,7 +29,8 @@ import '../utils/date_utils.dart'
         jjmmaaaaDepuisDateStr,
         verifierCleMemoireIa,
         CleMemoireIa,
-        identiteCourseDemontree;
+        identiteCourseDemontree,
+        identiteDepuisCourseKey; // ★ MANDAT IDENTITE (§5.3) — résolution deep-link
 import '../utils/type_pari_utils.dart'; // ★ A-0 — reconnaissance Gagnant+Placé
 // ★ ÉTAPE 2 — référentiel central : reconnaissance EN LECTURE des types de
 //   paris historiques. Module pur, sans état et sans import : aucune boucle
@@ -306,8 +307,29 @@ class AppAlert {
 }
 
 // ─── Périmètre de surveillance des alertes ────────────────────────────────────
-// ★ v10.16 : AlertScope remplacé par 3 booleans indépendants dans AlertConfig
-// Conservé pour rétrocompatibilité fromJson des anciens backups
+// ★ MANDAT IDENTITE (§5.3) — CIBLE RÉSOLUE D'UN DEEP-LINK.
+//
+// [storageKey] non nul ⇒ le ticket à cibler est DÉMONTRÉ (identifiant durable
+// exact, ou identité officielle unique). `null` avec [ouvrirSuivi] vrai ⇒
+// ouvrir l'onglet Suivi sans sélection arbitraire (aucun ticket ou plusieurs).
+// `ouvrirSuivi` faux ⇒ aucune cible démontrée : ouvrir Mes Paris sans scroll.
+class CibleDeepLink {
+  final String? storageKey;
+  final bool ouvrirSuivi;
+  final String motif;
+
+  const CibleDeepLink({
+    this.storageKey,
+    required this.ouvrirSuivi,
+    required this.motif,
+  });
+
+  @override
+  String toString() =>
+      'CibleDeepLink(storageKey: $storageKey, ouvrirSuivi: $ouvrirSuivi, '
+      'motif: $motif)';
+}
+
 enum AlertScope {
   toutesLesCourses,
   coursesFavoris,
@@ -1081,6 +1103,89 @@ class AlertService extends ChangeNotifier {
     final cle = 'R${numReunion}C${numCourse}_$jp';
     return (_disqDetectes[cle] ?? {}).toList()..sort();
   }
+  /// ★ MANDAT IDENTITE (§5.3) — RÉSOLUTION DE LA CIBLE D'UN DEEP-LINK.
+  ///
+  /// Le payload natif (`deep_link_course_key`) porte un `id` d'alerte, pas une
+  /// identité officielle. L'ancien code le rapprochait des suivis par
+  /// `contains` puis par `identitesCompatibles` (jour inconnu ⇒ `true`), et
+  /// `_scrollToCourse` retombait sur la PREMIÈRE carte. Un tap sur une
+  /// notification d'hier pouvait ainsi ouvrir le suivi d'aujourd'hui.
+  ///
+  /// Ici, la cible est résolue AVANT la navigation, sur les DONNÉES RÉELLES
+  /// des suivis :
+  ///   ① identifiant durable EXACT : le payload EST la `storageKey` d'un suivi
+  ///     (c'est la liaison certaine que produit `ajouterSuivi`) ⇒ ce ticket ;
+  ///   ② sinon, le payload porte une identité `R{n}C{n}_{jour}` complète : elle
+  ///     n'est retenue que si le suivi porte LUI-MÊME un jour de programme
+  ///     ÉTABLI et identique, et les mêmes numéros (`identiteCourseDemontree`).
+  ///     Un jour de programme inconnu du ticket ⇒ identité indéterminée ⇒
+  ///     AUCUNE cible spécifique.
+  /// Plusieurs suivis démontrés pour une même course ⇒ aucune sélection
+  /// arbitraire : on ouvre l'onglet Suivi, sans ticket ciblé.
+  CibleDeepLink resoudreCibleDeepLink(String payload) {
+    final brut = payload.trim();
+    if (brut.isEmpty) {
+      return const CibleDeepLink(ouvrirSuivi: false, motif: 'payload vide');
+    }
+
+    // ① Identifiant durable exact (liaison certaine).
+    final tcExact = _trackedCourses[brut] ?? _trackedCourses.values
+        .where((t) => t.storageKey == brut)
+        .firstOrNull;
+    if (tcExact != null) {
+      return CibleDeepLink(
+        storageKey: brut,
+        ouvrirSuivi: true,
+        motif: 'identifiant durable exact',
+      );
+    }
+
+    // ② Identité complète du payload, comparée aux données RÉELLES du suivi.
+    final identifiant = identiteDepuisCourseKey(brut);
+    if (identifiant == null || identifiant.jour == null) {
+      return const CibleDeepLink(
+        ouvrirSuivi: false,
+        motif: 'payload sans identité officielle complète',
+      );
+    }
+
+    final correspondants = <String>[];
+    for (final e in _trackedCourses.entries) {
+      final tc = e.value;
+      final jourTicket = jjmmaaaaDepuisDateStr(tc.jourProgramme);
+      if (jourTicket == null) continue; // jour non établi ⇒ indéterminé
+      if (!identiteCourseDemontree(
+        numReunionTicket: tc.numReunion,
+        numCourseTicket: tc.numCourse,
+        jourProgrammeTicket: jourTicket,
+        codeReunionCourse: 'R${identifiant.numReunion}',
+        numCourseCourse: identifiant.numCourse,
+        jourProgrammeCourse: identifiant.jour,
+      )) {
+        continue;
+      }
+      correspondants.add(e.key);
+    }
+
+    if (correspondants.length == 1) {
+      return CibleDeepLink(
+        storageKey: correspondants.single,
+        ouvrirSuivi: true,
+        motif: 'identité officielle démontrée (ticket unique)',
+      );
+    }
+    if (correspondants.length > 1) {
+      return const CibleDeepLink(
+        ouvrirSuivi: true,
+        motif: 'identité officielle démontrée, plusieurs tickets',
+      );
+    }
+    return const CibleDeepLink(
+      ouvrirSuivi: false,
+      motif: 'aucune cible démontrée',
+    );
+  }
+
   NotificationPermissionStatus get permissionStatus => _permissionStatus;
   bool get hasNotificationPermission => _permissionStatus == NotificationPermissionStatus.granted;
 

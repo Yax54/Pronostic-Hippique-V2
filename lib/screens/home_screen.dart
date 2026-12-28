@@ -153,20 +153,34 @@ class _HomeScreenState extends State<HomeScreen> {
   List<ZtCourse> get _toutesLesCourses =>
       _reunions.expand((r) => r.courses).toList();
 
-  List<ZtCourse> get _prochainesCourses {
-    // ★ MANDAT 23/12 — l'instant de référence vient de l'horloge INJECTABLE
-    //   (`DateTime.now` en production). La RÈGLE des 30 minutes est inchangée,
-    //   au caractère près : `isAfter(now − 30 min)`.
+  /// Les prochaines courses **avec leur réunion parente RÉELLE**, gardée par
+  /// appartenance de l'objet (`identical(rc, c)`) au moment de la sélection.
+  ///
+  /// ★ MANDAT IDENTITE (§5.4) — DÉFAUT MESURÉ AVANT CORRECTION : l'accueil
+  ///   retrouvait la réunion par le seul numéro de course
+  ///   (`_reunions.firstWhere((r) => r.courses.any((rc) => rc.numCourse == c.numCourse))`)
+  ///   et, à défaut, fabriquait une réunion bidon `ZtReunion(code:'?', lieu:'?')`.
+  ///   Deux réunions du même programme peuvent porter un `C1` (R1C1 et R2C1) :
+  ///   la ligne de R2C1 affichait alors le lieu de R1 et `_ouvrirCourse`
+  ///   poussait `CourseDetailScreen` avec la MAUVAISE réunion parente.
+  ///   Ici, le couple est constitué à la source, sur l'objet réel de la
+  ///   réunion qui contient la course. Aucune reconstruction par numéro, par
+  ///   nom, par réunion par défaut ou par date supposée. Une course sans
+  ///   parent trouvé n'a pas de couple : elle reste affichée (lieu vide) mais
+  ///   n'ouvre AUCUNE navigation spécifique.
+  List<({ZtReunion? reunion, ZtCourse course})> get _prochainesCoursesCouples {
     final now = HomeScreen.maintenantProchainesCourses();
-    final courses = _toutesLesCourses.where((c) {
-      final h = c.heureDateTime;
-      return h.isAfter(now.subtract(const Duration(minutes: 30)));
-    }).toList();
-    courses.sort((a, b) {
-      final ha = a.heureDateTime, hb = b.heureDateTime;
-      return ha.compareTo(hb);
-    });
-    return courses;
+    final couples = <({ZtReunion? reunion, ZtCourse course})>[];
+    for (final r in _reunions) {
+      for (final c in r.courses) {
+        if (!c.heureDateTime.isAfter(now.subtract(const Duration(minutes: 30)))) {
+          continue;
+        }
+        couples.add((reunion: r, course: c));
+      }
+    }
+    couples.sort((a, b) => a.course.heureDateTime.compareTo(b.course.heureDateTime));
+    return couples;
   }
 
   /// Meilleur pari du jour : course avec partant #1 IA le plus confiant
@@ -2464,23 +2478,28 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // ── Prochaines Courses ────────────────────────────────────────────
   Widget _buildProchainesCourses() {
-    final courses = _prochainesCourses.take(6).toList();
-    if (courses.isEmpty) return const SizedBox();
+    // ★ MANDAT IDENTITE (§5.4) — le couple (réunion réelle, course) est
+    //   constitué à la source par `_prochainesCoursesCouples` : plus de
+    //   `firstWhere` par numéro de course, plus de `ZtReunion(code:'?')`.
+    //   Limite de six, tri par heure et fenêtre des 30 minutes inchangés.
+    final couples = _prochainesCoursesCouples.take(6).toList();
+    if (couples.isEmpty) return const SizedBox();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _sectionTitle('⏰ Prochaines Courses', action: 'Programme complet', onAction: _allerProgramme),
-        ...courses.map((c) {
-          final reunion = _reunions.firstWhere(
-            (r) => r.courses.any((rc) => rc.numCourse == c.numCourse),
-            orElse: () => ZtReunion(code: '?', lieu: '?', discipline: '', dateStr: '', courses: []),
-          );
+        ...couples.map((couple) {
+          final c = couple.course;
+          final reunion = couple.reunion;
           final top1 = c.partantsParRangIA.isNotEmpty ? c.partantsParRangIA.first : null;
           return _ProchainesCourseRow(
             course: c,
-            lieu: reunion.lieu,
+            // Lieu de la réunion parente RÉELLE ; vide si le parent n'est pas
+            // démontrable (aucun lieu inventé, aucun « ? » affiché).
+            lieu: reunion?.lieu ?? '',
             top1: top1,
+            // `_ouvrirCourse` ne pousse rien quand `reunion == null`.
             onTap: () => _ouvrirCourse(c, reunion),
           );
         }),
