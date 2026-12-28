@@ -1546,7 +1546,10 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
             Colors.white70),
         if (_course != null) ...[
           const Divider(color: Colors.white10, height: 16),
-          _InfoRow('Distance', _course!.distance, Colors.white70),
+          // ★ BLOC 3 / LOT 2 — §2.4 : AFFICHAGE. Une seule unité garantie
+          //   (`'2100'` → `'2100m'`, `'2100m'` → `'2100m'`). Le champ brut
+          //   `_course!.distance` n'est pas modifié.
+          _InfoRow('Distance', _course!.distanceAffichee, Colors.white70),
           const Divider(color: Colors.white10, height: 16),
           _InfoRow('Type', '${_course!.typeIcon} ${_course!.type}',
               Colors.white70),

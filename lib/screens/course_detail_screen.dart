@@ -306,7 +306,12 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
         children: [
           _infoItem('⏰', widget.course.heure, 'Départ'),
           _divider(),
-          _infoItem('📏', widget.course.distance, 'Distance'),
+          // ★ BLOC 3 / LOT 2 — §2.4 : AFFICHAGE. Une seule unité garantie,
+          //   que la source porte `'2100'` ou `'2100m'`. Le champ brut
+          //   `widget.course.distance` reste intact (calculs, favoris
+          //   persistés, `toJson`) — cf. `_infoItem` ci-dessus et la ligne
+          //   `distM` plus bas, qui continuent de lire la valeur brute.
+          _infoItem('📏', widget.course.distanceAffichee, 'Distance'),
           _divider(),
           _infoItem('💰', '${widget.course.prix}€', 'Dotation'),
           _divider(),

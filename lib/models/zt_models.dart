@@ -2029,11 +2029,25 @@ class ZtCourse {
   ///    [distance] dans un calcul : les scores IA, les distances spécifiques
   ///    et les fixtures continuent de lire le champ BRUT (`course.distance`),
   ///    dont le contrat est inchangé.
-  String get distanceAffichee {
-    final String brut = distance.trim();
-    if (brut.isEmpty || brut == '?') return '?';
-    if (brut.toLowerCase().endsWith('m')) return brut;
-    return '${brut}m';
+  String get distanceAffichee => formaterDistanceAffichage(distance);
+
+  /// ★ BLOC 3 / LOT 2 — §2.4 : AUTORITÉ UNIQUE DE FORMATAGE DE LA DISTANCE
+  ///   À L'AFFICHAGE. Extraite du getter pour être partagée par les widgets
+  ///   qui ne détiennent pas un [ZtCourse] mais seulement la chaîne brute
+  ///   (ex. `FavoriButton`, qui reçoit `String distance`).
+  ///
+  ///   RÈGLES (inchangées, identiques au getter d'origine) :
+  ///     • vide ou `'?'`  ⇒ `'?'` (aucune unité inventée) ;
+  ///     • finit par `m`/`M` ⇒ rendue telle quelle ;
+  ///     • sinon ⇒ suffixée `m`.
+  ///
+  ///   ⚠️ AFFICHAGE SEULEMENT. Ne remplace JAMAIS une valeur BRUTE dans un
+  ///      calcul, une persistance ou un mécanisme métier.
+  static String formaterDistanceAffichage(String brut) {
+    final String v = brut.trim();
+    if (v.isEmpty || v == '?') return '?';
+    if (v.toLowerCase().endsWith('m')) return v;
+    return '${v}m';
   }
 
   DateTime get heureSurDateProgramme {

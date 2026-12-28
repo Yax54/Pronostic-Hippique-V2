@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import '../services/alert_service.dart';
+// ★ BLOC 3 / LOT 2 — §2.4 : autorité unique de formatage de la distance à
+//   l'affichage (`ZtCourse.formaterDistanceAffichage`) — lecture seule.
+import '../models/zt_models.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 // FavoriButton v2 — Bouton étoile ⭐ avec bottom sheet dorée
@@ -315,7 +318,13 @@ class _FavoriConfirmSheet extends StatelessWidget {
               children: [
                 _infoChip(Icons.access_time_rounded, heure.isNotEmpty ? heure : '--:--', const Color(0xFF4CAF7D)),
                 if (distance.isNotEmpty)
-                  _infoChip(Icons.straighten_rounded, distance, const Color(0xFF80DEEA)),
+                  // ★ BLOC 3 / LOT 2 — §2.4 : AFFICHAGE seulement (une seule
+                  //   unité, que la source porte `'2100'` ou `'2100m'`).
+                  //   La PERSISTANCE, elle, garde la valeur BRUTE :
+                  //   `ajouterFavoriPourWorker(distance: widget.distance)`.
+                  _infoChip(Icons.straighten_rounded,
+                      ZtCourse.formaterDistanceAffichage(distance),
+                      const Color(0xFF80DEEA)),
                 if (prix.isNotEmpty)
                   _infoChip(Icons.monetization_on_outlined, '$prix€', const Color(0xFFFFB74D)),
                 if (scoreIA > 0)
