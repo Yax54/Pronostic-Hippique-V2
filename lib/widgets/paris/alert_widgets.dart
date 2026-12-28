@@ -2,31 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../main.dart' show NavigationNotifier;
 import '../../models/zt_models.dart';
+import '../../models/pmu_models.dart' show UserPrediction; // ★ MANDAT IDENTITE (§5.2)
 import '../../providers/pmu_provider.dart';
 import '../../services/alert_service.dart';
 import '../../services/data_refresh_service.dart';
 import '../../services/decisions_en_attente_course.dart';
+import '../../utils/date_utils.dart'
+    show jjmmaaaaDepuisDateStr, identiteCourseDemontree; // ★ MANDAT IDENTITE (§5.2)
 import '../../screens/paris_detail_screen.dart';
 import '../../screens/course_detail_screen.dart';
 import '../bloc_decision_gain_tardif.dart';
-
-/// Convertit le `dateStrCourse` d'une alerte (format `AAAAMMJJ`) en `DateTime`,
-/// ou rend `null` si la valeur est illisible.
-///
-/// ⚠️ AUCUNE DATE N'EST INVENTÉE : une valeur absente ou malformée rend `null`,
-///    et l'appelant ne rattache alors aucun ticket par ressemblance.
-DateTime? _jourDepuisApi(String s) {
-  if (s.length != 8) return null;
-  final a = int.tryParse(s.substring(0, 4));
-  final m = int.tryParse(s.substring(4, 6));
-  final j = int.tryParse(s.substring(6, 8));
-  if (a == null || m == null || j == null) return null;
-  final d = DateTime(a, m, j);
-  // Relecture : le constructeur de DateTime RÉÉCRIT une date impossible
-  // (le 31 avril devient le 1er mai). On refuse donc de la rattacher.
-  if (d.year != a || d.month != m || d.day != j) return null;
-  return d;
-}
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  Widget : Onglet Alertes
@@ -170,30 +155,67 @@ class AlertTile extends StatelessWidget {
           });
 
           if (alert.numReunion != null && alert.numCourse != null) {
+            // ★ MANDAT IDENTITE (§5.2) — UNE ALERTE NE DOIT OUVRIR NI UN PARI
+            //   NI UNE COURSE ÉTRANGÈRE.
+            //
+            //   DÉFAUTS MESURÉS AVANT CORRECTION :
+            //     • `foundCourse` était cherché par le SEUL couple R/C — la
+            //       première course de ce numéro, y compris dans une AUTRE
+            //       réunion ou une AUTRE journée ;
+            //     • `foundTracked` de même, et le PREMIER ticket trouvé était
+            //       retenu même si plusieurs paris existaient sur la course ;
+            //     • la date de l'alerte (`dateStrCourse`) provenait, pour
+            //       plusieurs producteurs historiques, de l'INSTANT DE DÉPART.
+            //
+            //   APRÈS : le rapprochement exige l'identité OFFICIELLE complète
+            //   (`jourProgramme` de l'alerte, écrit seulement lorsqu'il est
+            //   établi) et, pour la course, le vrai code de la réunion parente
+            //   (`identiteCourseDemontree`). Une date absente ou contradictoire
+            //   n'autorise AUCUNE sélection spécifique : on retombe sur la
+            //   navigation générale, jamais sur une course supposée.
+            final String? jourOfficiel =
+                jjmmaaaaDepuisDateStr(alert.jourProgramme);
+
             final drs = DataRefreshService.instance;
             ZtReunion? foundReunion;
             ZtCourse? foundCourse;
-            for (final r in drs.reunions) {
-              final rNum = int.tryParse(r.code.replaceAll('R', '')) ?? -1;
-              if (rNum != alert.numReunion) continue;
-              for (final c in r.courses) {
-                if (c.numCourse == alert.numCourse) {
+            if (jourOfficiel != null) {
+              for (final r in drs.reunions) {
+                for (final c in r.courses) {
+                  if (!identiteCourseDemontree(
+                    numReunionTicket: alert.numReunion!,
+                    numCourseTicket: alert.numCourse!,
+                    jourProgrammeTicket: alert.jourProgramme,
+                    codeReunionCourse: r.code,
+                    numCourseCourse: c.numCourse,
+                    jourProgrammeCourse: c.jourProgrammeJjmmaaaa,
+                  )) {
+                    continue;
+                  }
                   foundReunion = r;
                   foundCourse = c;
                   break;
                 }
+                if (foundCourse != null) break;
               }
-              if (foundCourse != null) break;
             }
 
+            // Suivi : identité officielle complète exigée. Si PLUSIEURS
+            // tickets correspondent (même course, même jour), on ne choisit
+            // pas arbitrairement : aucun n'est retenu comme cible.
             TrackedCourse? foundTracked;
-            for (final entry in alertSvc.trackedCourses.entries) {
-              final tc = entry.value;
-              if (tc.numReunion == alert.numReunion &&
-                  tc.numCourse == alert.numCourse) {
-                foundTracked = tc;
-                break;
+            if (jourOfficiel != null) {
+              final candidats = <TrackedCourse>[];
+              for (final entry in alertSvc.trackedCourses.entries) {
+                final tc = entry.value;
+                if (tc.numReunion != alert.numReunion) continue;
+                if (tc.numCourse != alert.numCourse) continue;
+                if (jjmmaaaaDepuisDateStr(tc.jourProgramme) != jourOfficiel) {
+                  continue;
+                }
+                candidats.add(tc);
               }
+              if (candidats.length == 1) foundTracked = candidats.first;
             }
 
             // ★ CHANTIER 2/3 — UNE ALERTE DE GAIN TARDIF MÈNE À LA DÉCISION.
@@ -233,14 +255,34 @@ class AlertTile extends StatelessWidget {
               }
 
               final pmu = context.read<PmuProvider>();
-              final jour = alert.dateStrCourse != null
-                  ? _jourDepuisApi(alert.dateStrCourse!)
-                  : null;
+              // ★ MANDAT IDENTITE (§5.2) — LA LIAISON DURABLE AUTHENTIQUE.
+              //
+              //  Le producteur `emettreAlerteGainTardif` compose l'identifiant
+              //  exact `gainTardif_$idTicket`. On retrouve CE ticket par son
+              //  identifiant durable, jamais par un suivi étranger de mêmes
+              //  R/C. S'il est absent ou ambigu, aucune sélection spécifique :
+              //  on retombe sur la liste générale de Mes Paris.
+              UserPrediction? ticketLie;
+              const prefixe = 'gainTardif_';
+              if (alert.id.startsWith(prefixe)) {
+                final idTicket = alert.id.substring(prefixe.length);
+                if (idTicket.isNotEmpty) {
+                  for (final p in pmu.predictions) {
+                    if (p.id == idTicket) {
+                      ticketLie = p;
+                      break;
+                    }
+                  }
+                }
+              }
+              // Le jour vient du champ OFFICIEL (jamais de la date historique
+              // de départ). `null` ⇒ seul le ticket lié exact est présenté.
               final decisions = decisionsEnAttenteDeCourse(
                 pmu.predictions,
                 numReunion: alert.numReunion!,
                 numCourse: alert.numCourse!,
-                heureDepart: jour,
+                jourProgramme: jourOfficiel,
+                ticketLie: ticketLie,
               );
 
               if (decisions.isNotEmpty) {

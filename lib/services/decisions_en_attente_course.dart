@@ -36,6 +36,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import '../models/pmu_models.dart' show UserPrediction;
+import '../utils/date_utils.dart'
+    show jjmmaaaaDepuisDateStr; // ★ MANDAT IDENTITE (§5.1) — normalisation du jour
 import 'gains_tardifs_en_attente.dart'
     show DecisionEnAttente, attendDecisionGain;
 
@@ -76,19 +78,37 @@ String? jourAuFormatTicket(DateTime? d) {
 /// ⚠️ AUCUN MONTANT N'EST CHOISI ICI : on ne retient QUE les tickets pour
 ///    lesquels `attendDecisionGain` est vrai, et le gain affiché reste celui que
 ///    le modèle rend. Aucune sélection de dividende, aucun maximum.
+///
+/// ★ MANDAT IDENTITE (§5.1) — [jourProgramme] EST LE JOUR OFFICIEL DU
+/// PROGRAMME, fourni EXPLICITEMENT par l'appelant (`JJMMAAAA` ou ISO).
+///
+/// DÉFAUT MESURÉ AVANT CORRECTION : le jour était dérivé de `heureDepart`
+/// (`jourAuFormatTicket(heureDepart)`), et `p.dateStr` était comparé sans
+/// normalisation. Pour une course du programme du 27 partant le 28 à 00h15, le
+/// filtre portait le 28 : la décision du ticket de J+1 était proposée à la
+/// place de celle du ticket de J.
+///
+/// APRÈS : le jour vient de l'autorité (`jjmmaaaaDepuisDateStr`), il est
+/// comparé à `jjmmaaaaDepuisDateStr(p.dateStr)` (les deux formats persistés,
+/// `JJMMAAAA` et ISO, sont acceptés par l'autorité). **Aucun repli
+/// implicite sur `heureDepart`** : sans jour démontré, aucun rapprochement
+/// par R/C n'est fait — seul le ticket lié EXACT (identifiant durable) peut
+/// être présenté.
 List<DecisionEnAttente> decisionsEnAttenteDeCourse(
   Iterable<UserPrediction> predictions, {
   required int numReunion,
   required int numCourse,
-  DateTime? heureDepart,
+  required String? jourProgramme,
   UserPrediction? ticketLie,
 }) {
-  final jour = jourAuFormatTicket(heureDepart);
+  final jour = jjmmaaaaDepuisDateStr(jourProgramme);
 
   final out = <DecisionEnAttente>[];
   final vus = <String>{};
 
   // ① La liaison certaine d'abord — elle désigne CE ticket, sans ambiguïté.
+  //    ⚠️ Sélection EXPLICITE par identifiant durable exact (`idTicketLie`),
+  //    jamais une ressemblance R/C : elle ne dépend donc pas du jour.
   final liee = decisionEnAttenteDuTicket(ticketLie);
   if (liee != null) {
     out.add(liee);
@@ -100,10 +120,10 @@ List<DecisionEnAttente> decisionsEnAttenteDeCourse(
     if (vus.contains(p.id)) continue;
     if (p.numReunion != numReunion) continue;
     if (p.numCourse != numCourse) continue;
-    // Sans jour connu de la course, on ne rattache RIEN par ressemblance :
+    // Sans jour démontré de la course, on ne rattache RIEN par ressemblance :
     // c'est ce qui empêche de confondre deux courses de dates différentes.
     if (jour == null) break;
-    if (p.dateStr != jour) continue;
+    if (jjmmaaaaDepuisDateStr(p.dateStr) != jour) continue;
 
     final d = decisionEnAttenteDuTicket(p);
     if (d == null) continue;

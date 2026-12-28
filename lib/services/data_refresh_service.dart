@@ -49,7 +49,11 @@ import 'recalibration_dynamique_store.dart' show MagasinCalibration;
 import '../widgets/ia/ia_bubble_widget.dart'; // ★ v9.93 : bulle non-partant
 import 'widget_service.dart'; // ★ Lot 4
 import '../models/zt_models.dart';
-import '../utils/date_utils.dart' show jjmmaaaaDepuisDateStr; // ★ BLOC 3 / LOT 2 — A05/A47
+import '../utils/date_utils.dart'
+    show
+        jjmmaaaaDepuisDateStr,
+        identiteDepuisCourseKey,
+        identiteCourseDemontree; // ★ BLOC 3 / LOT 2 — A05/A47 ; MANDAT IDENTITE (§4.3) garde d'identite
 
 // ─── Payload pour compute() isolate ─────────────────────────────────────────
 // Tout ce qui entre dans un isolate doit être sérialisable (pas de méthodes).
@@ -875,6 +879,7 @@ class DataRefreshService extends ChangeNotifier {
         await reAnalyserCourse(
           courseKey:  courseKey,
           course:     course,
+          codeReunionSource: reunion.code,
           retraits:   vraimentsNouveaux,
         );
       }
@@ -1539,9 +1544,19 @@ class DataRefreshService extends ChangeNotifier {
   Future<void> refresh() => _doRefresh(force: true);
 
   // ── Re-analyse après DQ/retrait ───────────────────────────────────
-  Future<void> reAnalyserCourse({
+  /// ★ MANDAT IDENTITE (§4.3) — [codeReunionSource] est la réunion
+  /// RÉELLEMENT PARENTE de [course] (le `reunion.code` de la réunion dont la
+  /// course a été extraite). Il ne doit JAMAIS être reconstruit depuis
+  /// [courseKey] : une clé est une chaîne de stockage, pas une preuve.
+  ///
+  /// Rend `true` seulement si le recalcul a été réellement effectué ET
+  /// réinjecté dans `_reunions`. `false` pour un refus d'identité, un reset
+  /// intervenu, une absence de partants actifs, ou une course absente du
+  /// programme chargé — l'appelant ne doit alors annoncer AUCUN recalcul.
+  Future<bool> reAnalyserCourse({
     required String courseKey,
     required ZtCourse course,
+    required String codeReunionSource,
     List<int> disqualifies = const [],
     List<int> retraits     = const [],
   }) async {
@@ -1550,10 +1565,37 @@ class DataRefreshService extends ChangeNotifier {
     //   `_reunions`, plus bas.
     final generationAuDemarrage = _generationCache;
     try {
+      // ── ★ MANDAT IDENTITE (§4.3) — GARDE D'IDENTITÉ AVANT TOUT CALCUL ET
+      //    TOUTE ÉCRITURE MÉMOIRE.
+      //
+      //    La clé `courseKey` porte l'identité qu'on s'apprête à écrire ; elle
+      //    doit CONCORDER avec la course réelle (`jourProgrammeJjmmaaaa`) et
+      //    avec la réunion parente réellement fournie. Sans identité démontrée,
+      //    le moteur n'est pas appelé et la mémoire IA n'est pas touchée — un
+      //    pronostic d'une autre course ne peut pas être écrit.
+      final id = identiteDepuisCourseKey(courseKey);
+      if (id == null ||
+          id.jour == null ||
+          !identiteCourseDemontree(
+            numReunionTicket: id.numReunion,
+            numCourseTicket: id.numCourse,
+            jourProgrammeTicket: id.jour,
+            codeReunionCourse: codeReunionSource,
+            numCourseCourse: course.numCourse,
+            jourProgrammeCourse: course.jourProgrammeJjmmaaaa,
+          )) {
+        if (kDebugMode) {
+          debugPrint('[DataRefresh] ⛔ reAnalyserCourse: identité non démontrée '
+              '($courseKey / réunion « $codeReunionSource ») — aucun calcul, '
+              'aucune écriture');
+        }
+        return false;
+      }
+
       final partantsActifs = course.partants
           .where((p) => !p.estHorsCourse)
           .toList();
-      if (partantsActifs.isEmpty) return;
+      if (partantsActifs.isEmpty) return false;
 
       // ★ CHANTIER 63 — RECONSTRUCTION REMPLACÉE PAR `copyWith`.
       //
@@ -1574,7 +1616,7 @@ class DataRefreshService extends ChangeNotifier {
 
       final (partantsClasses, scoresCriteres) =
           IaPronosticEngine.analyserCourseAvecCriteres(courseFiltre);
-      if (partantsClasses.isEmpty) return;
+      if (partantsClasses.isEmpty) return false;
 
       final confiance = courseFiltre.confianceIA;
 
@@ -1622,14 +1664,29 @@ class DataRefreshService extends ChangeNotifier {
           debugPrint('[DataRefresh] ⏭️ reAnalyserCourse: $courseKey — reset '
               'intervenu, mise à jour de `_reunions` annulée');
         }
-        return;
+        return false;
       }
 
       // Mettre à jour _reunions en mémoire
+      //
+      // ★ MANDAT IDENTITE (§4.3) — LE PRÉDICAT D'IDENTITÉ REMPLACE LE SEUL
+      //   NUMÉRO C. Avant : `c.numCourse == course.numCourse` écrasait la
+      //   PREMIÈRE course de ce numéro, y compris dans une AUTRE réunion et une
+      //   AUTRE journée — une R2C1 recalculée écrasait une R1C1. Désormais la
+      //   réunion parente ET le jour du programme sont exigés.
+      bool reinjecte = false;
       for (int i = 0; i < _reunions.length; i++) {
         final r   = _reunions[i];
         final idx = r.courses.indexWhere(
-            (c) => c.numCourse == course.numCourse);
+          (c) => identiteCourseDemontree(
+            numReunionTicket: id.numReunion,
+            numCourseTicket: id.numCourse,
+            jourProgrammeTicket: id.jour,
+            codeReunionCourse: r.code,
+            numCourseCourse: c.numCourse,
+            jourProgrammeCourse: c.jourProgrammeJjmmaaaa,
+          ),
+        );
         if (idx >= 0) {
           final newCourses = List<ZtCourse>.from(r.courses);
           newCourses[idx] = courseFiltre;
@@ -1638,15 +1695,26 @@ class DataRefreshService extends ChangeNotifier {
             discipline: r.discipline, dateStr: r.dateStr,
             courses: newCourses,
           );
+          reinjecte = true;
           break;
         }
+      }
+
+      if (!reinjecte) {
+        if (kDebugMode) {
+          debugPrint('[DataRefresh] ⏭️ reAnalyserCourse: $courseKey — course '
+              'absente du programme chargé, aucune réinjection RAM');
+        }
+        return false;
       }
 
       debugPrint('[DataRefresh] ✅ Pronostic recalculé pour $courseKey'
           '${infoMvt.isNotEmpty ? " ($infoMvt)" : ""}');
       notifyListeners();
+      return true;
     } catch (e) {
       debugPrint('[DataRefresh] ❌ reAnalyserCourse erreur: $e');
+      return false;
     }
   }
 

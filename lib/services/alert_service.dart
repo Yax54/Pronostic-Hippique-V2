@@ -25,7 +25,11 @@ import '../utils/format_euros.dart';
 //   l'identité mémoire IA (`verifierCleMemoireIa`) — les cinq sites de lecture
 //   et d'écriture y sont raccordés.
 import '../utils/date_utils.dart'
-    show jjmmaaaaDepuisDateStr, verifierCleMemoireIa, CleMemoireIa;
+    show
+        jjmmaaaaDepuisDateStr,
+        verifierCleMemoireIa,
+        CleMemoireIa,
+        identiteCourseDemontree;
 import '../utils/type_pari_utils.dart'; // ★ A-0 — reconnaissance Gagnant+Placé
 // ★ ÉTAPE 2 — référentiel central : reconnaissance EN LECTURE des types de
 //   paris historiques. Module pur, sans état et sans import : aucune boucle
@@ -184,6 +188,18 @@ class AppAlert {
   final int? numReunion;
   final int? numCourse;
   final String? dateStrCourse; // format 'YYYYMMDD' pour l'API PMU
+  /// ★ MANDAT IDENTITE (§5.2) — JOUR OFFICIEL DU PROGRAMME (`JJMMAAAA`),
+  ///   écrit SEULEMENT lorsqu'il est établi, lu de manière tolérante.
+  ///
+  /// Pourquoi un champ distinct : `dateStrCourse` est bâti, dans plusieurs
+  /// producteurs historiques, sur l'INSTANT DE DÉPART (`heureDepart`). Une
+  /// course du programme du 27 partant le 28 à 00h15 y figure au 28 — une
+  /// date bien formée qui n'est PAS une preuve d'identité. Ce champ-ci porte la
+  /// seule date PROUVÉE.
+  ///   • absent ⇒ comportement historique intact, aucune réinterprétation des
+  ///     anciennes notifications, aucune clé stockée modifiée ;
+  ///   • présent ⇒ identité officielle utilisable pour un rapprochement.
+  final String? jourProgramme;
   final DateTime? heureDepart;  // heure réelle de la course (pour affichage)
   // ★ R21 tour 19 (§2/§3) — ÉTAT DE PRISE EN CHARGE, DISTINCT DE L'ENREGISTREMENT.
   //
@@ -240,6 +256,7 @@ class AppAlert {
     this.numReunion,
     this.numCourse,
     this.dateStrCourse,
+    this.jourProgramme,
     this.heureDepart,
     this.priseEnCharge = true,
   });
@@ -254,6 +271,10 @@ class AppAlert {
     'numReunion': numReunion,
     'numCourse': numCourse,
     'dateStrCourse': dateStrCourse,
+    // ⚠️ ÉCRIT SEULEMENT QUAND IL PORTE UNE INFORMATION (même contrat que
+    //    `priseEnCharge` : le cas historique reste IDENTIQUE au caractère près,
+    //    donc aucune version antérieure n'a rien à ignorer).
+    if (jourProgramme != null) 'jourProgramme': jourProgramme,
     'heureDepart': heureDepart?.toIso8601String(),
     // ⚠️ ÉCRIT SEULEMENT QUAND IL PORTE UNE INFORMATION.
     //   Le cas normal (alerte prise en charge) est CELUI D'AVANT : le champ
@@ -273,6 +294,7 @@ class AppAlert {
     numReunion: j['numReunion'] as int?,
     numCourse: j['numCourse'] as int?,
     dateStrCourse: j['dateStrCourse'] as String?,
+    jourProgramme: j['jourProgramme'] as String?,
     heureDepart: j['heureDepart'] != null
         ? DateTime.tryParse(j['heureDepart'] as String)
         : null,
@@ -1038,6 +1060,26 @@ class AlertService extends ChangeNotifier {
   /// Retourne une liste vide si aucun DQ détecté.
   List<int> disqPourCourse(String courseKey) {
     return (_disqDetectes[courseKey] ?? {}).toList()..sort();
+  }
+
+  /// Numéros DQ/retirés d'une course désignée par son identité OFFICIELLE
+  /// (jour du programme + n° réunion + n° course).
+  ///
+  /// ★ MANDAT IDENTITE (§6) — `_disqDetectes` est écrit sous la clé datée
+  ///   par le JOUR DU PROGRAMME. Lire avec `TrackedCourse.key` quand
+  ///   `jourProgramme` est inconnu fabriquerait une clé depuis `heureDepart`
+  ///   et pourrait rencontrer l'entrée d'une AUTRE course de mêmes R/C.
+  ///   Ici, jour non établi ⇒ aucune lecture : liste vide, jamais une
+  ///   identification par ressemblance.
+  List<int> disqPourCourseIdentite({
+    required int numReunion,
+    required int numCourse,
+    required String? jourProgramme,
+  }) {
+    final jp = jjmmaaaaDepuisDateStr(jourProgramme);
+    if (jp == null) return const <int>[];
+    final cle = 'R${numReunion}C${numCourse}_$jp';
+    return (_disqDetectes[cle] ?? {}).toList()..sort();
   }
   NotificationPermissionStatus get permissionStatus => _permissionStatus;
   bool get hasNotificationPermission => _permissionStatus == NotificationPermissionStatus.granted;
@@ -3038,6 +3080,7 @@ class AlertService extends ChangeNotifier {
     required int numReunion,
     required int numCourse,
     String? dateStrCourse,
+    String? jourProgramme,
   }) async {
     // Le filtre de configuration le plus proche du sens métier : un
     // utilisateur qui coupe les alertes de résultats ne veut pas non plus
@@ -3059,6 +3102,12 @@ class AlertService extends ChangeNotifier {
       numReunion: numReunion,
       numCourse: numCourse,
       dateStrCourse: dateStrCourse,
+      // ★ MANDAT IDENTITE (§5.2) — jour OFFICIEL du programme, seulement s'il
+      // est établi ; `null` ⇒ le champ n'est pas écrit (aucune réinterprétation
+      // des anciennes notifications).
+      jourProgramme:
+          jjmmaaaaDepuisDateStr(jourProgramme) ??
+          jjmmaaaaDepuisDateStr(dateStrCourse),
     ));
 
     // ⚠️ `_addAlert` ne rend rien et `_save()` est lancé sans être attendu à
@@ -3924,11 +3973,26 @@ class AlertService extends ChangeNotifier {
         if (diffMin < 25 || diffMin > 35) continue;
 
         // Vérifier qu'aucun pari n'est déjà enregistré pour cette course
+        //
+        // ★ MANDAT IDENTITE (§5.2) — l'ancienne comparaison `numCourse` +
+        //   `hippodrome` (C + nom d'hippodrome) rapprochait le suivi d'une
+        //   AUTRE course : deux courses de même numéro dans deux réunions du
+        //   même hippodrome, ou la même course un autre jour, supprimaient
+        //   l'alerte légitime. L'identité se démontre désormais par le triplet
+        //   OFFICIEL (jour du programme + code réunion + n° course) via
+        //   `identiteCourseDemontree`. Une identité indéterminée ne supprime
+        //   pas l'alerte : elle ne démontre rien.
         final estMise = _trackedCourses.values.any((tc) =>
-          tc.numCourse == item.course.numCourse &&
-          tc.hippodrome.toUpperCase() == item.reunion.lieu.toUpperCase() &&
           tc.miseEngagee != null &&
-          tc.miseEngagee! > 0
+          tc.miseEngagee! > 0 &&
+          identiteCourseDemontree(
+            numReunionTicket: tc.numReunion,
+            numCourseTicket: tc.numCourse,
+            jourProgrammeTicket: tc.jourProgramme,
+            codeReunionCourse: item.reunion.code,
+            numCourseCourse: item.course.numCourse,
+            jourProgrammeCourse: item.course.jourProgrammeJjmmaaaa,
+          )
         );
         if (estMise) continue;
 
@@ -4043,6 +4107,7 @@ class AlertService extends ChangeNotifier {
             numReunion: tc.numReunion,
             numCourse:  tc.numCourse,
             dateStrCourse: _dateStrYYYYMMDD(tc.heureDepart),
+            jourProgramme: _jourProgrammeOfficiel(tc),
             heureDepart: tc.heureDepart,
           ));
         }
@@ -4093,6 +4158,7 @@ class AlertService extends ChangeNotifier {
             numReunion: tc.numReunion,
             numCourse:  tc.numCourse,
             dateStrCourse: _dateStrYYYYMMDD(tc.heureDepart),
+            jourProgramme: _jourProgrammeOfficiel(tc),
             heureDepart: tc.heureDepart,
           ));
         }
@@ -4117,6 +4183,7 @@ class AlertService extends ChangeNotifier {
             numReunion: tc.numReunion,
             numCourse:  tc.numCourse,
             dateStrCourse: _dateStrYYYYMMDD(tc.heureDepart),
+            jourProgramme: _jourProgrammeOfficiel(tc),
             heureDepart: tc.heureDepart,
           ));
         }
@@ -4256,6 +4323,7 @@ class AlertService extends ChangeNotifier {
           numReunion: tc.numReunion,
           numCourse:  tc.numCourse,
           dateStrCourse: _dateStrYYYYMMDD(tc.heureDepart),
+          jourProgramme: _jourProgrammeOfficiel(tc),
         ));
         if (kDebugMode) {
           if (kDebugMode) debugPrint('[AlertService] DQ détecté: $numsStr dans $courseKey');
@@ -4276,6 +4344,7 @@ class AlertService extends ChangeNotifier {
           numReunion: tc.numReunion,
           numCourse:  tc.numCourse,
           dateStrCourse: _dateStrYYYYMMDD(tc.heureDepart),
+          jourProgramme: _jourProgrammeOfficiel(tc),
         ));
       }
 
@@ -4297,59 +4366,103 @@ class AlertService extends ChangeNotifier {
   }
 
   /// Déclenche la re-analyse IA après un DQ/retrait.
-  /// Cherche la ZtCourse dans DataRefreshService, sinon construit une version
-  /// minimale pour forcer un rechargement des partants depuis l'API.
-  Future<void> _triggerReanalyseCourse({
+  ///
+  /// ★ MANDAT IDENTITE (§4.2) — LA CLÉ ET LA COURSE SONT IDENTIFIÉES PAR LE
+  /// TRIPLET jour officiel du programme + n° réunion + n° course.
+  ///
+  /// DÉFAUTS MESURÉS AVANT CORRECTION :
+  ///   • la clé mémoire était reconstruite à partir du jour civil de
+  ///     `heureDepart` — pour une course du programme du 27 partant le 28 à
+  ///     00h15, la clé devenait `…_28122026`, donc l'écriture IA visait une
+  ///     AUTRE journée que celle du pronostic réel ;
+  ///   • la course était cherchée par le SEUL couple R/C et s'arrêtait au
+  ///     premier même numéro — y compris dans une autre journée ou une autre
+  ///     réunion ;
+  ///   • un `refresh()` sur absence était annoncé comme un recalcul.
+  ///
+  /// APRÈS : la clé vient de l'autorité centralisée (`verifierCleMemoireIa`,
+  /// symétrie lecture/écriture d'A48-R) ; le rapprochement exige
+  /// `identiteCourseDemontree` avec le VRAI `reunion.code` et le vrai jour du
+  /// programme ; la course et son code de réunion parente sont conservés
+  /// ENSEMBLE ; la confirmation n'est émise que si le recalcul a réellement
+  /// eu lieu (retour d'exécution explicite de `reAnalyserCourse`).
+  ///
+  /// Rend `true` seulement si un recalcul a réellement été effectué et
+  /// réinjecté. Aucun cours minimal n'est inventé.
+  Future<bool> _triggerReanalyseCourse({
     required TrackedCourse tc,
     List<int> disqualifies = const [],
     List<int> retraits = const [],
   }) async {
     try {
-      // Construire la courseKey au format IaMemoryService
-      final d = tc.heureDepart;
-      final dj = d.day.toString().padLeft(2, '0');
-      final dm = d.month.toString().padLeft(2, '0');
-      final memKey = 'R${tc.numReunion}C${tc.numCourse}_$dj$dm${d.year}';
+      // ── Clé mémoire : autorité centralisée, symétrie lecture/écriture ──
+      final decision = verifierCleMemoireIa(
+        iaMemKey: tc.iaMemKey,
+        numReunion: tc.numReunion,
+        numCourse: tc.numCourse,
+        jourProgramme: tc.jourProgramme,
+        ecriture: true,
+      );
+      final memKey = decision.cle;
+      if (memKey == null) {
+        if (kDebugMode) {
+          debugPrint('[AlertService] reanalyse R${tc.numReunion}'
+              'C${tc.numCourse} : identité non démontrée — aucun recalcul, '
+              'aucune écriture');
+        }
+        return false;
+      }
 
-      // Chercher la ZtCourse dans DataRefreshService.
-      // On identifie la course par son numéro ET son heure de départ
-      // (ZtCourse n'a pas de numReunion, on utilise l'heure comme discriminant).
+      // ── Course réelle : trois critères, vrai code de réunion parente ──
+      ZtReunion? foundReunion;
       ZtCourse? ztCourse;
       final reunions = DataRefreshService.instance.reunions;
       for (final reunion in reunions) {
-        // Vérifier le numéro de réunion via le code "R1", "R2", etc.
-        final numRMatch = RegExp(r'R(\d+)').firstMatch(reunion.code);
-        final numR = numRMatch != null
-            ? int.tryParse(numRMatch.group(1) ?? '') ?? 0
-            : 0;
-        if (numR != tc.numReunion) continue;
-
         for (final course in reunion.courses) {
-          if (course.numCourse == tc.numCourse) {
-            ztCourse = course;
-            break;
+          if (!identiteCourseDemontree(
+            numReunionTicket: tc.numReunion,
+            numCourseTicket: tc.numCourse,
+            jourProgrammeTicket: tc.jourProgramme,
+            codeReunionCourse: reunion.code,
+            numCourseCourse: course.numCourse,
+            jourProgrammeCourse: course.jourProgrammeJjmmaaaa,
+          )) {
+            continue;
           }
+          foundReunion = reunion;
+          ztCourse = course;
+          break;
         }
         if (ztCourse != null) break;
       }
 
-      if (ztCourse == null) {
-        // Course introuvable en mémoire → déclencher un refresh du programme
-        // qui rechargera automatiquement les partants (sans les DQ)
+      if (ztCourse == null || foundReunion == null) {
+        // La bonne course est ABSENTE du programme chargé. On conserve le
+        // rafraîchissement légitime existant (il rechargera les partants),
+        // mais on N'INVENTE aucune course minimale et on n'annonce AUCUN
+        // recalcul : il n'en a pas eu lieu.
         if (kDebugMode) {
-          if (kDebugMode) debugPrint('[AlertService] Course $memKey introuvable en mémoire → refresh programme');
+          debugPrint('[AlertService] Course $memKey absente du programme '
+              'chargé → refresh programme (aucun recalcul annoncé)');
         }
         await DataRefreshService.instance.refresh();
-        return;
+        return false;
       }
 
-      // Déclencher la re-analyse avec les partants actifs
-      await DataRefreshService.instance.reAnalyserCourse(
+      // ── Re-analyse : la réunion parente est transmise TELLE QUELLE ──
+      final recalculReel = await DataRefreshService.instance.reAnalyserCourse(
         courseKey: memKey,
         course: ztCourse,
+        codeReunionSource: foundReunion.code,
         disqualifies: disqualifies,
         retraits: retraits,
       );
+
+      if (!recalculReel) {
+        // Refus d'identité, reset intervenu, aucun partant actif ou échec :
+        // le recalcul n'a PAS eu lieu — aucune confirmation n'est émise.
+        return false;
+      }
 
       // Mettre à jour la notification précédente pour confirmer le recalcul
       if (disqualifies.isNotEmpty || retraits.isNotEmpty) {
@@ -4366,10 +4479,13 @@ class AlertService extends ChangeNotifier {
           numReunion: tc.numReunion,
           numCourse:  tc.numCourse,
           dateStrCourse: _dateStrYYYYMMDD(tc.heureDepart),
+          jourProgramme: _jourProgrammeOfficiel(tc),
         ));
       }
+      return true;
     } catch (e) {
       if (kDebugMode) debugPrint('[AlertService] _triggerReanalyseCourse: $e');
+      return false;
     }
   }
 
@@ -5150,12 +5266,22 @@ class AlertService extends ChangeNotifier {
         numReunion: tc.numReunion,
         numCourse:  tc.numCourse,
         dateStrCourse: _dateStrYYYYMMDD(tc.heureDepart),
+        jourProgramme: _jourProgrammeOfficiel(tc),
         heureDepart: tc.heureDepart,
       ));
 
       // ★ Notification supplémentaire si l'arrivée finale contient des DQ
       // (chevaux disqualifiés APRÈS la course qui modifient le classement)
-      final disqFinaux = _disqDetectes[tc.key] ?? {};
+      // ★ MANDAT IDENTITE (§6) — lecture SYMÉTRIQUE de l'écriture : la clé du
+      //   détecteur est datée par le jour du programme. `tc.key` peut, pour un
+      //   ticket sans jour de programme établi, fabriquer une clé depuis
+      //   `heureDepart` et rencontrer l'entrée d'une autre course. On passe
+      //   donc par l'accesseur d'identité, qui refuse toute lecture sans jour.
+      final disqFinaux = disqPourCourseIdentite(
+        numReunion: tc.numReunion,
+        numCourse: tc.numCourse,
+        jourProgramme: tc.jourProgramme,
+      ).toSet();
       // On considère qu'il y a un DQ significatif si on en a détecté pendant
       // la course ET qu'il n'est pas dans l'arrivée officielle
       final disqNonDansArrivee = disqFinaux.where(
@@ -5669,6 +5795,14 @@ class AlertService extends ChangeNotifier {
   /// Formate une date en 'YYYYMMDD' pour l'API PMU et RaceDetailScreen.
   static String _dateStrYYYYMMDD(DateTime dt) =>
       '${dt.year}${dt.month.toString().padLeft(2, '0')}${dt.day.toString().padLeft(2, '0')}';
+
+  /// ★ MANDAT IDENTITE (§5.2) — JOUR OFFICIEL DU PROGRAMME d'un suivi, en
+  /// `JJMMAAAA`, ou `null` s'il n'est PAS ÉTABLI.
+  ///
+  /// Ne retombe JAMAIS sur `heureDepart` : une date « bien formée » tirée de
+  /// l'instant de départ n'est pas une preuve officielle d'identité.
+  static String? _jourProgrammeOfficiel(TrackedCourse tc) =>
+      jjmmaaaaDepuisDateStr(tc.jourProgramme);
 
   // ══════════════════════════════════════════════════════════════════════════
   //  ★ B5c — Reset complet sous barrière d'écriture

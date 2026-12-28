@@ -336,7 +336,15 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
                   ]),
                   // ── Badge DQ (si des chevaux ont été disqualifiés/retirés) ──
                   Builder(builder: (ctx) {
-                    final disqNums = widget.alertSvc.disqPourCourse(tc.key);
+                    // ★ MANDAT IDENTITE (§6) — lecture par identité OFFICIELLE
+                    //   (jour du programme + R + C) : `tc.key` retombe sur
+                    //   `heureDepart` quand le jour est inconnu, ce qui pourrait
+                    //   lire les DQ d'une autre course de mêmes numéros.
+                    final disqNums = widget.alertSvc.disqPourCourseIdentite(
+                      numReunion: tc.numReunion,
+                      numCourse: tc.numCourse,
+                      jourProgramme: tc.jourProgramme,
+                    );
                     if (disqNums.isEmpty) return const SizedBox.shrink();
                     return Padding(
                       padding: const EdgeInsets.only(top: 8),
@@ -1475,7 +1483,9 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
       provider.predictions,
       numReunion: tc.numReunion,
       numCourse: tc.numCourse,
-      heureDepart: tc.heureDepart,
+      // ★ MANDAT IDENTITE (§5.1) : le jour OFFICIEL du programme du ticket,
+      // transmis tel quel — plus de dérivation depuis `heureDepart`.
+      jourProgramme: tc.jourProgramme,
       ticketLie: lie,
     );
     if (decisions.isEmpty) return const SizedBox.shrink();

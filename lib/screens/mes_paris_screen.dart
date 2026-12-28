@@ -2321,7 +2321,14 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
 
         // ── Badge DQ (si des chevaux ont été disqualifiés/retirés) ──────
         Builder(builder: (ctx) {
-          final disqNums = alertSvc.disqPourCourse(course.key);
+          // ★ MANDAT IDENTITE (§6) — lecture par identité OFFICIELLE
+          //   (jour du programme + R + C), jamais par une clé qui retombe sur
+          //   l'instant de départ quand le jour est inconnu.
+          final disqNums = alertSvc.disqPourCourseIdentite(
+            numReunion: course.numReunion,
+            numCourse: course.numCourse,
+            jourProgramme: course.jourProgramme,
+          );
           if (disqNums.isEmpty) return const SizedBox.shrink();
           return Container(
             margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),

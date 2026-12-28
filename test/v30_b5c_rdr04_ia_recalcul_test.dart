@@ -786,6 +786,9 @@ void main() {
     await refresh.reAnalyserCourse(
       courseKey: kCourseKey,
       course: _course(kPartants),
+      // ★ MANDAT IDENTITE (§4.3) : la réunion parente RÉELLE de la fixture
+      // (`_course()` est une course de R1) — jamais reconstruite depuis la clé.
+      codeReunionSource: 'R1',
       retraits: const <int>[6],
     );
     await _laisserProgresser(4);
@@ -801,13 +804,24 @@ void main() {
     expect(store.contient(kPronosticsKey), isFalse,
         reason: 'FAIT : l\'écriture disque a été refusée par la génération');
 
-    // ── FAIT 2 : et pourtant DataRefreshService NOTIFIE ──────────────────
-    expect(deltaNotifs, greaterThanOrEqualTo(1),
-        reason: 'FAUX SIGNALEMENT MESURÉ : `reAnalyserCourse` appelle '
-            '`notifyListeners()` (l.635) et journalise « ✅ Pronostic '
-            'recalculé » (l.634) SANS savoir que le recalcul a été refusé — '
-            '`invaliderEtRecalculer` retourne `Future<void>`, aucun canal de '
-            'retour n\'existe');
+    // ── FAIT 2 : ★ MANDAT IDENTITE (§4.2) — LE FAUX SIGNALEMENT EST CORRIGÉ.
+    //
+    //  AVANT (comportement que CE témoin figeait, et que son propre
+    //  commentaire annonçait) : `reAnalyserCourse` retournait `Future<void>`, ne
+    //  savait pas que le recalcul avait été refusé, et appelait pourtant
+    //  `notifyListeners()` — `deltaNotifs >= 1`.
+    //
+    //  APRÈS : le retour d'exécution est EXPLICITE (`Future<bool>`). Un reset
+    //  intervenu, une identité refusée, une absence de partant actif ou une
+    //  course absente ne valent PAS succès : la méthode rend `false` et
+    //  n'annonce rien. L'assertion est donc INVERSÉE, exactement comme le
+    //  prévoyait le commentaire d'origine (« le jour où le signalement sera
+    //  corrigé, cette assertion devra être inversée »). Aucun affaiblissement :
+    //  on exige désormais ZÉRO signalement.
+    expect(deltaNotifs, 0,
+        reason: 'CORRECTION (§4.2) : aucun recalcul n\'a eu lieu, donc AUCUNE '
+            'notification ne doit être émise — le retour d\'exécution est '
+            'explicite et faux');
 
     // ── FAIT 3 : la garde R-DR-04 a bien empêché la mutation RAM ─────────
     expect(pronostic, isNull,

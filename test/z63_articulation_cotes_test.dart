@@ -599,6 +599,9 @@ void main() {
         () => DataRefreshService.instance.reAnalyserCourse(
           courseKey: cle,
           course: courseAvecRetrait,
+          // ★ MANDAT IDENTITE (§4.3) : la réunion parente RÉELLE de la fixture
+          // (`r1.first.code`, ici « R1 ») — jamais reconstruite depuis la clé.
+          codeReunionSource: r1.first.code,
           retraits: const [4],
         ),
         () => pmu.client,
