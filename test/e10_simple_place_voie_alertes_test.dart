@@ -35,6 +35,8 @@ import 'package:pronostic_hippique/services/elo_service.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 
+import 'support/double_canal_file_notifs.dart';
+
 /// Jour au format PMU `JJMMAAAA` — jour du PROGRAMME du ticket
 /// (MANDAT CORRECTIF A05/A29/A47 : seule identité admise pour une
 /// écriture financière, comme en production).
@@ -334,6 +336,21 @@ Future<void> _reset({
   List<Map<String, dynamic>> predictions = const <Map<String, dynamic>>[],
   List<TrackedCourse> tracked = const <TrackedCourse>[],
 }) async {
+  // ★ A48 — HARNAIS SEULEMENT : le canal natif `file_notifs` n'a pas de
+  //   propriétaire dans l'environnement de test. Sans double, la chaîne
+  //   `AlertService._chaineFile` échouait à chaque écriture
+  //   (« AlertService[§6] écriture de file refusée (echec) ») et, sur les
+  //   scénarios à verdict NÉGATIF (AS-06 / AS-07, `attendreEcriture: false`),
+  //   le worker de test mourait pendant l'attente — « AS-06 … did not
+  //   complete [E] » en cascade, de façon intermittente.
+  //   C'est EXACTEMENT le remède déjà éprouvé du dépôt, appliqué pour la même
+  //   cause dans `test/l0_correctifs_test.dart:129-130` :
+  //        installerDoubleCanalFileNotifs(null);
+  //        AlertService.instance.reinitialiserChaineFilePourTest();
+  //   Mode « apathique » (aucun état) : ce fichier ne mesure pas la file, il
+  //   exige seulement qu'elle ne bloque ni n'échoue.
+  installerDoubleCanalFileNotifs(null);
+  AlertService.instance.reinitialiserChaineFilePourTest();
   SharedPreferences.setMockInitialValues(_prefs(
     predictions: predictions,
     tracked: tracked,
@@ -509,6 +526,30 @@ Future<UserPrediction> _jouer(
 }
 
 void main() {
+  // ★ A48 — HARNAIS SEULEMENT : la liaison de test doit exister.
+  //
+  //   DÉFAUT MESURÉ (28/12/2026) : ce fichier n'appelle QUE `test()` (aucun
+  //   `testWidgets`, donc aucune initialisation implicite du binding). Chaque
+  //   scénario imprimait « FileNotifsDart[migrer] échec : Binding has not yet
+  //   been initialized », puis
+  //   « AlertService[§6] écriture de file refusée (echec) — l'entrée n'est PAS
+  //   persistée » : la chaîne de la file de notifications échouait donc à
+  //   CHAQUE écriture. Ensuite, sur les scénarios à verdict NÉGATIF (AS-06,
+  //   AS-07 : `attendreEcriture: false`), le worker de test mourait pendant
+  //   l'attente de 5 s — « AS-06 … did not complete [E] » puis AS-07, AS-08 et
+  //   `tearDownAll` en cascade — de façon INTERMITTENTE (2 échecs sur 3 en
+  //   isolation ; reproduit à l'identique sur `8a74e69`, worktree isolé).
+  //
+  //   `TestWidgetsFlutterBinding.ensureInitialized()` est IDEMPOTENT et n'est
+  //   requis par aucun testWidgets ici (il n'y en a pas) : c'est exactement ce
+  //   que le harnais déjà éprouvé de ce dépôt fait dans
+  //   `test/support/double_canal_file_notifs.dart:295` (« une liaison de test
+  //   doit exister … sans `testWidgets`, donc aucune initialisation
+  //   implicite »).
+  //
+  //   AUCUNE ligne de `lib/`, AUCUNE assertion, AUCUN délai n'est touché.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   tearDownAll(() {
     AlertService.instance.dispose();
   });
