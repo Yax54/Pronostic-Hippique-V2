@@ -759,7 +759,7 @@ class _CourseCard extends StatelessWidget {
                 runSpacing: 4,
                 children: [
                   _info(reunion.disciplineIcon, reunion.lieu),
-                  _info('📏', '${course.distance}m'),
+                  _info('📏', course.distanceAffichee),
                   if (course.prix.isNotEmpty && course.prix != '0' && course.prix != '0€')
                     _info('💰', course.prix),
                   _info('🐴', '${course.partants.length} partants'),

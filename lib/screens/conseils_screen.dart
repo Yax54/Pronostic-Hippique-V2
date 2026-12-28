@@ -1494,7 +1494,7 @@ class _ConseilCard extends StatelessWidget {
                             ),
                           ],
                         ),
-                        Text('${reunion.lieu} • ${course.heure} • ${course.distance}m',
+                        Text('${reunion.lieu} • ${course.heure} • ${course.distanceAffichee}',
                             style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 11)),
                       ],
                     ),

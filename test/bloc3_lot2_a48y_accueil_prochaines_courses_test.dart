@@ -147,21 +147,26 @@ List<String> _textes(WidgetTester tester) => tester
 
 /// La ligne « Prochaines Courses » d'une course : son sous-titre porte
 /// `'$lieu • ${course.distance}m • ${course.type} • N🐴'`.
-/// ⚠️ L'accueil concatène `distance` (qui porte DÉJÀ son suffixe « m », ex.
-/// `'2100m'`) avec un « m » littéral : le sous-titre de la ligne se lit donc
-/// `'<lieu> • <distance>m • <type> • N🐴'`, soit `'2100mm'`. On n'écrit PAS
-/// autre chose : c'est la chaîne réellement produite par la production.
+/// Le sous-titre de la ligne « Prochaines Courses » se lit désormais
+/// `'<lieu> • <distance normalisée> • <type> • N🐴'` — UNE SEULE unité.
+/// Le défaut corrigé : l'accueil ajoutait un « m » littéral à `course.distance`
+/// qui portait DÉJÀ l'unité (`'2100m'`) ⇒ `'2100mm'`. Les témoins EXIGENT
+/// désormais le rendu correct et INTERDISENT le doublon.
 bool _ligneRendue(WidgetTester tester, String lieu, String distance) =>
     _textes(tester).any((String t) =>
-        t.startsWith('$lieu • ${distance}m • ') && t.contains('🐴'));
+        t.startsWith('$lieu • $distance • ') && t.contains('🐴'));
 
 /// Le texte EXACT de la ligne « Prochaines Courses » d'une course — le marqueur
 /// `🐴` est propre à cette section (les autres cartes affichent le prix).
 Finder _ligneTextuelle(String lieu, String distance) =>
     find.byWidgetPredicate((Widget w) =>
         w is Text &&
-        (w.data ?? '').startsWith('$lieu • ${distance}m • ') &&
+        (w.data ?? '').startsWith('$lieu • $distance • ') &&
         (w.data ?? '').contains('🐴'));
+
+/// ★ Contre-épreuve d'affichage : aucune ligne ne doit porter deux unités.
+bool _doublonUniteRendu(WidgetTester tester) => _textes(tester)
+    .any((String t) => RegExp(r'\dmmm?|\d+mm\b').hasMatch(t));
 
 Future<void> _preparer() async {
   SharedPreferences.setMockInitialValues(<String, Object>{
@@ -259,6 +264,15 @@ void main() {
           reason: '★ JAMAIS le lieu de la R1 sur la course de la R2');
       expect(_ligneRendue(tester, 'DEAUVILLE', '2850m'), isFalse,
           reason: '★ JAMAIS le lieu de la R2 sur la course de la R1');
+
+      // ★ ②-bis AFFICHAGE DE LA DISTANCE : une seule unité, jamais deux.
+      expect(_doublonUniteRendu(tester), isFalse,
+          reason: '★ AUCUN doublon d\'unité (« 2100mm », « 2850mm ») : '
+              '${_textes(tester).where((t) => t.contains("m •")).toList()}');
+      expect(_textes(tester).any((String t) => t.contains('2850mm')), isFalse,
+          reason: '★ « 2850mm » interdit');
+      expect(_textes(tester).any((String t) => t.contains('2100mm')), isFalse,
+          reason: '★ « 2100mm » interdit');
 
       // ★ ③ Aucune réunion inventée : le `?` de `ZtReunion(code:'?')` ne
       //    doit pas apparaître comme lieu.

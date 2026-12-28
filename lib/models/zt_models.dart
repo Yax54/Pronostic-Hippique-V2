@@ -2009,6 +2009,33 @@ class ZtCourse {
     return dateStr;
   }
 
+  /// ★ MANDAT IDENTITE (§ affichage) — LA DISTANCE TELLE QU'ELLE DOIT ÊTRE
+  ///   MONTRÉE : **une seule unité, jamais deux, jamais aucune**.
+  ///
+  /// DÉFAUT MESURÉ : le champ [distance] porte DÉJÀ son unité quand il vient du
+  /// programme PMU (`zone_turf_service.dart` : `distance: '${distanceM}m'`,
+  /// ex. `'2100m'`), mais certains producteurs (cache ancien, fixtures, une
+  /// partie de `ZtCourse` construite à la main) portent la valeur NUE
+  /// (`'2100'`). Les écrans qui écrivaient `'${course.distance}m'` rendaient
+  /// donc `'2100mm'` sur les premiers et `'2100m'` sur les seconds — un
+  /// doublon d'unité visible à l'utilisateur.
+  ///
+  /// Ici, on NORMALISE À L'AFFICHAGE SEULEMENT :
+  ///   • valeur vide ou `'?'` ⇒ `'?'` (aucune unité inventée) ;
+  ///   • valeur se terminant déjà par `m`/`M` ⇒ rendue TELLE QUELLE ;
+  ///   • sinon ⇒ suffixée `m`.
+  ///
+  /// ⚠️ CE GETTER N'EST QU'UN FORMAT D'AFFICHAGE. Il ne remplace JAMAIS
+  ///    [distance] dans un calcul : les scores IA, les distances spécifiques
+  ///    et les fixtures continuent de lire le champ BRUT (`course.distance`),
+  ///    dont le contrat est inchangé.
+  String get distanceAffichee {
+    final String brut = distance.trim();
+    if (brut.isEmpty || brut == '?') return '?';
+    if (brut.toLowerCase().endsWith('m')) return brut;
+    return '${brut}m';
+  }
+
   DateTime get heureSurDateProgramme {
     try {
       final parts = heure.split(':');

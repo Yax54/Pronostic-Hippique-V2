@@ -1588,7 +1588,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
                           ),
                           Text(
-                            '$lieu • ${course.distance}m • ${course.prix}',
+                            '$lieu • ${course.distanceAffichee} • ${course.prix}',
                             style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 14),
                           ),
                         ],
@@ -3107,7 +3107,7 @@ class _ProchainesCourseRow extends StatelessWidget {
                     ],
                   ),
                   Text(
-                    '$lieu • ${course.distance}m • ${course.type} • ${course.partants.length}🐴',
+                    '$lieu • ${course.distanceAffichee} • ${course.type} • ${course.partants.length}🐴',
                     style: const TextStyle(color: Colors.white38, fontSize: 14),
                     overflow: TextOverflow.ellipsis,
                   ),
