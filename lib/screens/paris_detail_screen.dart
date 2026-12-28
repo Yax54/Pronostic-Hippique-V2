@@ -455,7 +455,11 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
       runSpacing: 4,
       children: [
         _Chip('${c.typeIcon} ${c.type}', Colors.white30),
-        _Chip('📏 ${c.distance}', Colors.white30),
+        // ★ BLOC 3 / LOT 2 — §2.4 : AFFICHAGE. `distanceAffichee` garantit UNE
+        //   seule unité, que la valeur d'origine soit `'2100'` ou `'2100m'`
+        //   (le champ brut `distance`, lui, reste lu par les calculs et n'est
+        //   pas modifié).
+        _Chip('📏 ${c.distanceAffichee}', Colors.white30),
         if (c.isQuinte) _Chip('🎯 Quinté+', _kGold),
         if (c.partants.isNotEmpty)
           _Chip('👥 ${c.partants.length} partants', Colors.white30),

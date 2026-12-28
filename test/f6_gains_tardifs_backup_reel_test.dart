@@ -39,6 +39,8 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -94,6 +96,38 @@ class _FakeFilePicker extends FilePicker {
 // ───────────────────────────────────────────────────────────────────────────
 //  Outils
 // ───────────────────────────────────────────────────────────────────────────
+
+// ───────────────────────────────────────────────────────────────────────────
+//  ★ DÉFAUT DE HARNAIS CORRIGÉ — le `PmuProvider()` déclenche `loadProgramme()`
+//  à la construction. Construit HORS d'un client simulé, il partait sur le vrai
+//  `http.get` et `flutter_test` répondait HTTP 400 (parasite mesuré dans le
+//  journal de cette suite, 5 sites). Sous `http.runWithClient`, le réseau est
+//  intercepté : `programme: {reunions: []}` en 200. Le service testé ne lit
+//  AUCUN résultat réseau — seule sa liste de tickets persistée l'intéresse.
+//  Aucune assertion n'est modifiée, aucune ligne de production n'est touchée.
+// ───────────────────────────────────────────────────────────────────────────
+
+/// ★ URI réellement demandées : consignées pour être VÉRIFIÉES par les
+/// témoins (hôte PMU, chemin `/programme/`), et non seulement interceptées.
+final List<Uri> urisDemandees = <Uri>[];
+
+http.Client _clientProgrammeVide() => MockClient((http.Request r) async {
+  urisDemandees.add(r.url);
+  return http.Response(
+      jsonEncode(<String, Object?>{
+        'programme': <String, Object?>{'reunions': <Object?>[]},
+      }),
+      200,
+      headers: const <String, String>{'content-type': 'application/json'},
+  );
+});
+
+/// Construit le fournisseur réel SOUS un réseau simulé, puis recharge.
+Future<PmuProvider> _providerSousClientSimule() => http.runWithClient(() async {
+      final PmuProvider p = PmuProvider();
+      await p.reloadPredictions();
+      return p;
+    }, _clientProgrammeVide);
 
 UserPrediction _ticket({
   required String id,
@@ -290,8 +324,23 @@ void main() {
       await _restaurerOctets(octets);
 
       // Le ticket est restauré, la décision est TOUJOURS attendue.
-      final provider = PmuProvider();
-      await provider.reloadPredictions();
+      urisDemandees.clear();
+      final provider = await _providerSousClientSimule();
+      // Laisse le `loadProgramme()` lancé par le constructeur (asynchrone,
+      // non attendu par `reloadPredictions`) s'exécuter jusqu'au client simulé.
+      for (int i = 0; i < 20; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      // ★ URI réellement demandées : ce sont bien des URL PMU `/programme/…`,
+      //   interceptées par le client simulé — aucune requête réelle.
+      expect(urisDemandees, isNotEmpty,
+          reason: 'HARNAIS : le programme a été tenté sur le réseau simulé');
+      for (final Uri u in urisDemandees) {
+        expect(u.path.contains('/programme/'), isTrue,
+            reason: 'seules des URL PMU /programme/ sont demandées : $u');
+        expect(u.host.contains('pmu'), isTrue,
+            reason: 'hôte PMU attendu pour le programme : $u');
+      }
       final t = provider.predictions.firstWhere((p) => p.id == 'b2');
       expect(t.montantOfficielPmu, 75.0);
       expect(t.montantGainManuel, 20.0);
@@ -325,8 +374,7 @@ void main() {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       await _restaurerOctets(octets);
 
-      final provider = PmuProvider();
-      await provider.reloadPredictions();
+      final provider = await _providerSousClientSimule();
       final t = provider.predictions.firstWhere((p) => p.id == 'b3');
 
       expect(t.montantGainManuel, 12.34);
@@ -359,8 +407,7 @@ void main() {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       await _restaurerOctets(octets);
 
-      final provider = PmuProvider();
-      await provider.reloadPredictions();
+      final provider = await _providerSousClientSimule();
       final t = provider.predictions.firstWhere((p) => p.id == 'b4');
 
       expect(t.decisionGainPmu, DecisionGainPmu.accepte);
@@ -391,8 +438,7 @@ void main() {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       await _restaurerOctets(octets);
 
-      final provider = PmuProvider();
-      await provider.reloadPredictions();
+      final provider = await _providerSousClientSimule();
       final t = provider.predictions.firstWhere((p) => p.id == 'b5');
 
       expect(t.decisionGainPmu, DecisionGainPmu.refuse);
@@ -580,8 +626,7 @@ void main() {
       expect(prefs.getString(MemoireGainsTardifsNotifies.clePrefs), isNull,
           reason: 'une clé absente reste absente — elle n\'est pas inventée');
 
-      final provider = PmuProvider();
-      await provider.reloadPredictions();
+      final provider = await _providerSousClientSimule();
       final t = provider.predictions.firstWhere((p) => p.id == 'old1');
       expect(t.montantOfficielPmu, 75.0);
       expect(t.montantGainManuel, 20.0);

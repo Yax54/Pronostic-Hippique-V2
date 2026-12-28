@@ -913,7 +913,11 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
                   style: TextStyle(color: Colors.white.withValues(alpha: 0.4),
                       fontSize: 16)),
               const SizedBox(height: 4),
-              Text(course.distance,
+              // ★ BLOC 3 / LOT 2 — §2.4 : AFFICHAGE. Une seule unité garantie
+              //   (`'2100'` → `'2100m'`, `'2100m'` → `'2100m'`). Le champ brut
+              //   `course.distance` (calculs, favoris persistés, `toJson`) est
+              //   inchangé et continue d'être lu par le reste du code.
+              Text(course.distanceAffichee,
                   style: const TextStyle(color: Color(0xFF80DEEA), fontSize: 14)),
               if (course.prix.isNotEmpty && course.prix != '?')
                 Text('${course.prix}€',

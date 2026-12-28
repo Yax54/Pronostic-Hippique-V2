@@ -18,7 +18,10 @@
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pronostic_hippique/models/pmu_models.dart';
 import 'package:pronostic_hippique/providers/pmu_provider.dart';
@@ -62,14 +65,40 @@ UserPrediction _ticket({
       etatGain: etatGain,
     );
 
+/// ★ DÉFAUT DE HARNAIS CORRIGÉ — `PmuProvider()` déclenche `loadProgramme()`
+/// à la construction. Construit HORS d'un client simulé, il partirait sur le
+/// vrai `http.get` et `flutter_test` répondrait HTTP 400 (parasite mesuré dans
+/// le journal de cette suite). Sous `http.runWithClient`, le réseau est
+/// intercepté : `programme: {reunions: []}` en 200, sans effet sur le service
+/// testé, qui n'utilise de toute façon AUCUN résultat réseau (détecteur
+/// silencieux). Aucune assertion n'est modifiée.
+/// ★ Les URI RÉELLEMENT demandées sont consignées (et vérifiées par F3/7.1) :
+/// c'est ce qui montre que ce sont bien des URL PMU `…/programme/…` qui sont
+/// interceptées, et non un appel quelconque.
+final List<Uri> urisDemandees = <Uri>[];
+
+http.Client _clientProgrammeVide() => MockClient((http.Request r) async {
+  urisDemandees.add(r.url);
+  return http.Response(
+      jsonEncode(<String, Object?>{
+        'programme': <String, Object?>{'reunions': <Object?>[]},
+      }),
+      200,
+      headers: const <String, String>{'content-type': 'application/json'},
+  );
+});
+
 /// Amorce le support puis construit le service réel, avec un détecteur
 /// silencieux (aucune requête réseau, aucun résultat).
 Future<ServiceGainsTardifs> _service(List<UserPrediction> tickets) async {
   SharedPreferences.setMockInitialValues(<String, Object>{
     _cleTickets: tickets.map((t) => jsonEncode(t.toJson())).toList(),
   });
-  final provider = PmuProvider();
-  await provider.reloadPredictions();
+  final provider = await http.runWithClient(() async {
+    final p = PmuProvider();
+    await p.reloadPredictions();
+    return p;
+  }, _clientProgrammeVide);
   final prefs = await SharedPreferences.getInstance();
   return ServiceGainsTardifs(
     provider: provider,
@@ -374,11 +403,38 @@ void main() {
         () async {
       final s = await _service([_ticket(id: 'w1', gainOfficiel: 5.0)]);
       // Lancement simultané : le second doit rendre un bilan vide.
-      final futures = await Future.wait([s.executerCycle(), s.executerCycle()]);
+      // ★ DÉFAUT DE HARNAIS CORRIGÉ (même cause que `_service`) : `executerCycle`
+      //   interroge les rapports officiels. Sans client simulé, `flutter_test`
+      //   répondait HTTP 400 (`⏳ Rapports non disponibles R1C3: HTTP 400`) —
+      //   un parasite, car ce témoin porte sur la NON-RÉENTRANCE, pas sur une
+      //   erreur HTTP. Sous `http.runWithClient`, la réponse est un 200 bien
+      //   formé et vide : aucune assertion n'est touchée.
+      urisDemandees.clear();
+      final List<Object?> futures = await http.runWithClient(
+        () => Future.wait(<Future<Object?>>[
+          s.executerCycle(),
+          s.executerCycle(),
+        ]),
+        _clientProgrammeVide,
+      );
       // Un seul des deux a fait un travail effectif.
       expect(s.cyclesTermines, 1,
           reason: 'aucun cycle concurrent ne doit s\'exécuter');
       expect(futures.length, 2);
+
+      // ★ VÉRIFICATION DES URI RÉELLEMENT DEMANDÉES : ce sont des URL PMU
+      //   `…/programme/…` (et une seule fois par cycle, le second cycle étant
+      //   refusé). Aucun autre hôte n'est contacté.
+      expect(urisDemandees, isNotEmpty,
+          reason: 'HARNAIS : le cycle a bien tenté le réseau simulé');
+      for (final Uri u in urisDemandees) {
+        expect(u.path.contains('/programme/'), isTrue,
+            reason: 'seules des URL PMU /programme/ sont demandées : $u');
+        expect(u.host.contains('pmu'), isTrue,
+            reason: 'l\'hôte est bien celui de l\'API PMU : $u');
+      }
+      debugPrint('URIs demandées (F3/7.1) : '
+          '${urisDemandees.map((Uri u) => u.toString()).toList()}');
     });
   });
 }

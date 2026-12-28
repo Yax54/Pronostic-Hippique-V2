@@ -3146,7 +3146,11 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
             const SizedBox(width: 3),
             Text(c.heure, style: const TextStyle(color: Colors.white54, fontSize: 13)),
             const SizedBox(width: 12),
-            Text(c.distance, style: const TextStyle(color: Colors.white38, fontSize: 14)),
+            // ★ BLOC 3 / LOT 2 — §2.4 : AFFICHAGE. Une seule unité garantie,
+            //   que la source porte `'2100'` ou `'2100m'`. Le champ brut
+            //   `c.distance` n'est pas modifié (il reste lu par les calculs
+            //   et par la sérialisation).
+            Text(c.distanceAffichee, style: const TextStyle(color: Colors.white38, fontSize: 14)),
             if (c.isQuinte) ...[
               const SizedBox(width: 8),
               Container(
