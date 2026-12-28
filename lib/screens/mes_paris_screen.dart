@@ -10,7 +10,7 @@ import '../services/data_refresh_service.dart';
 import 'course_detail_screen.dart';
 import '../providers/pmu_provider.dart';
 import '../utils/format_euros.dart';
-import '../utils/date_utils.dart' show identiteDepuisDateStr, jjmmaaaaDepuisDateStr, IdentiteCourse, verifierCleMemoireIa, CleMemoireIa; // ★ BLOC 3 / LOT 2 — A05/A45, A48
+import '../utils/date_utils.dart' show identiteDepuisDateStr, jjmmaaaaDepuisDateStr, IdentiteCourse, verifierCleMemoireIa, CleMemoireIa, identiteCourseDemontree; // ★ BLOC 3 / LOT 2 — A05/A45, A48, A48-R
 import '../models/pmu_models.dart';
 import '../models/zt_models.dart';
 import '../services/alert_service.dart';
@@ -3916,36 +3916,61 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
 
   /// Retrouve la `ZtCourse` du programme chargé correspondant au ticket.
   ///
+  /// ★ A48 — TROIS CRITÈRES D'IDENTITÉ (réunion + course + JOUR DU PROGRAMME).
+  ///   Le rapprochement se fait uniquement par `_ztCourseIdentique` : une
+  ///   course de mêmes numéros mais d'une AUTRE journée n'est JAMAIS
+  ///   rapprochée, et un jour du programme non démontré d'un côté ou de
+  ///   l'autre ne permet aucun rapprochement (état indéterminé conservé).
+  ///
   /// Rend `null` si le programme n'est pas (ou plus) chargé : l'appelant
   /// n'affiche alors aucune probabilité. Aucune donnée n'est fabriquée.
+  /// AUCUN REPLI ne contourne cette vérification.
   ZtCourse? _retrouverCourseZt() {
     final svc = DataRefreshService.instance;
     for (final reunion in svc.reunions) {
-      if (reunion.code == 'R${widget.course.numReunion}') {
-        for (final c in reunion.courses) {
-          if (c.numCourse == widget.course.numCourse) return c;
-        }
-        return null;
+      if (reunion.code != 'R${widget.course.numReunion}') continue;
+      for (final c in reunion.courses) {
+        if (_ztCourseIdentique(c)) return c;
       }
+      return null;
     }
     return null;
   }
 
+  /// ★ A48-R — LE SEUL RAPPROCHEMENT AUTORISÉ entre ticket et course du
+  /// programme chargé : réunion, course ET jour du programme démontrés et
+  /// identiques. RÈGLE UNIQUE, portée par `identiteCourseDemontree`
+  /// (`date_utils.dart`) : elle n'est pas réécrite ici, donc elle ne peut pas
+  /// dériver d'un site à l'autre.
+  ///
+  /// Un jour inconnu d'un côté, ou une date calendairement inexistante ⇒
+  /// `false` : aucun rapprochement, état indéterminé conservé.
+  bool _ztCourseIdentique(ZtCourse c) => identiteCourseDemontree(
+        numReunionTicket: widget.course.numReunion,
+        numCourseTicket: widget.course.numCourse,
+        jourProgrammeTicket: widget.course.jourProgramme,
+        codeReunionCourse: 'R${widget.course.numReunion}',
+        numCourseCourse: c.numCourse,
+        jourProgrammeCourse: c.jourProgrammeJjmmaaaa,
+      );
+
   /// Pronostic PMU : numéros favoris par cote, récupérés depuis DataRefreshService
   Widget _buildPronosticPMU(BuildContext context) {
-    // Chercher la course ZtCourse correspondante dans le programme chargé
+    // Chercher la course ZtCourse correspondante dans le programme chargé.
+    // ★ A48 : mêmes TROIS critères que `_retrouverCourseZt` (réunion, course
+    //   ET jour du programme démontré) — aucune course d'une autre journée ne
+    //   peut fournir son pronostic PMU, aucun repli.
     final svc = DataRefreshService.instance;
     ZtCourse? ztCourse;
     for (final reunion in svc.reunions) {
-      if (reunion.code == 'R${course.numReunion}') {
-        for (final c in reunion.courses) {
-          if (c.numCourse == course.numCourse) {
-            ztCourse = c;
-            break;
-          }
+      if (reunion.code != 'R${course.numReunion}') continue;
+      for (final c in reunion.courses) {
+        if (_ztCourseIdentique(c)) {
+          ztCourse = c;
+          break;
         }
-        if (ztCourse != null) break;
       }
+      if (ztCourse != null) break;
     }
 
     final pmu = ztCourse?.pronosticPMU ?? [];

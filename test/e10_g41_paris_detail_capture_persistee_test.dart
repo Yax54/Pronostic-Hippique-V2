@@ -136,12 +136,20 @@ ZtCourse courseFixture(String dateStr) {
 }
 
 /// Le suivi du ticket, tel que `bet_bottom_sheet` le produit.
-TrackedCourse suiviTicket(DateTime dep, {String? iaMemKey}) => TrackedCourse(
+TrackedCourse suiviTicket(DateTime dep,
+    {String? iaMemKey, String? jourProgramme}) => TrackedCourse(
       numReunion: kNumR,
       numCourse: kNumC,
       nomCourse: kNomCourse,
       hippodrome: kHippodrome,
       heureDepart: dep,
+      // ★ A48-R — FIXTURE RECTIFIÉE. Le ticket doit porter le JOUR DU
+      //   PROGRAMME de sa course : sans lui, l'identité n'est pas démontrée
+      //   et l'autorité A48 refuse désormais la lecture (l'exception
+      //   `jourNonDemonstreEnLecture`, non autorisée, a été SUPPRIMÉE).
+      //   Aucune assertion n'est modifiée : la fixture satisfait enfin le
+      //   contrat d'identité que la production exige.
+      jourProgramme: jourProgramme,
       miseEngagee: 10.0,
       typePari: kTypePari,
       numerosJoues: kNumerosJoues,
@@ -361,7 +369,11 @@ void main() {
       await _avecPmu(dep, () async {
         pmu = PmuProvider();
         await pmu.reloadPredictions();
-        await _monterDetail(tester, suiviTicket(dep, iaMemKey: cle), pmu);
+        await _monterDetail(
+            tester,
+            suiviTicket(dep,
+                iaMemKey: cle, jourProgramme: _ddmmyyyy(dep)),
+            pmu);
       });
 
       // ── P.1 TÉMOIN : `_course == null`, la vue d'erreur est affichée ─────

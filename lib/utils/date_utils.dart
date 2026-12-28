@@ -460,14 +460,17 @@ class CleMemoireIa {
 /// ET le même jour que l'identité officielle. Un suffixe (`_ia`, horodatage)
 /// est toléré : une clé spécifique légitime est conservée TELLE QUELLE.
 ///
-/// [ecriture] distingue les deux usages, sans changer la règle de fond :
-///   • `true`  (écriture d'un résultat officiel en mémoire IA) : l'identité
-///     doit être DÉMONTRÉE. Sans jour de programme établi, aucune clé n'est
-///     rendue — l'état indéterminé est conservé, aucune écriture erronée ;
-///   • `false` (lecture) : la contradiction est refusée de la même manière,
-///     mais une clé historique dont les NUMÉROS concordent n'est pas écartée
-///     au seul motif que le jour du programme n'est pas connu : aucun jour
-///     n'est alors inventé, la clé est lue telle qu'elle a été enregistrée.
+/// RÈGLE UNIQUE, IDENTIQUE EN LECTURE ET EN ÉCRITURE (A48) : la concordance
+/// DÉMONTRÉE du jour du programme, de la réunion ET de la course est exigée.
+/// [ecriture] n'atténue jamais cette exigence.
+///
+///   • Jour du programme inconnu ou calendairement invalide ⇒ aucune clé n'est
+///     rendue (`cle == null`, statut `indeterminee`) : l'état indéterminé est
+///     conservé, la clé historique est écartée sans être supprimée.
+///   • Aucune exception, aucun repli, aucune asymétrie lecture/écriture : une
+///     clé historique dont seuls les numéros concordent n'est PAS retenue.
+///   • Aucune donnée historique n'est réécrite, migrée ni supprimée : la
+///     fonction ne fait que DÉCIDER d'une clé pour l'appel en cours.
 CleMemoireIa verifierCleMemoireIa({
   required String? iaMemKey,
   required int numReunion,
@@ -490,14 +493,13 @@ CleMemoireIa verifierCleMemoireIa({
         id.numReunion == numReunion &&
         id.numCourse == numCourse;
     // Jour démontré des deux côtés et identique ⇒ concordance totale.
+    // Aucune exception : le jour doit être DÉMONTRÉ, en lecture comme en
+    // écriture. Un jour inconnu d'un côté ne prouve rien et n'autorise
+    // aucune supposition.
     final bool jourConcorde =
         jourOfficiel != null && id != null && id.jour == jourOfficiel;
-    // Jour non démontré côté officiel : pour une LECTURE seulement, et à
-    // condition que les numéros concordent, la clé historique est conservée.
-    final bool jourNonDemonstreEnLecture =
-        !ecriture && jourOfficiel == null && numerosConcordent;
 
-    if (numerosConcordent && (jourConcorde || jourNonDemonstreEnLecture)) {
+    if (numerosConcordent && jourConcorde) {
       return CleMemoireIa._(
         cle: historique,
         cleHistoriqueEcartee: null,
@@ -523,5 +525,42 @@ CleMemoireIa verifierCleMemoireIa({
         ? StatutCleMemoireIa.historiqueContradictoire
         : StatutCleMemoireIa.canonique,
   );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  A48-R — RAPPROCHEMENT TICKET ↔ COURSE DU PROGRAMME CHARGÉ
+//
+//  ★ MÊME AUTORITÉ QUE `verifierCleMemoireIa` : LES TROIS CRITÈRES.
+//  Réunion + course + JOUR DU PROGRAMME, tous DÉMONTRÉS et identiques.
+//
+//  Un rapprochement qui ne compare que les numéros (réunion, course) sans le
+//  jour du programme constitue la SECONDE ÉCART de l'audit A48 : deux courses
+//  de mêmes numéros sur deux journées différentes étaient rapprochées l'une
+//  de l'autre. Ce n'est PAS une optimisation, c'est un défaut.
+//
+//  Aucun repli n'est possible : une identité non démontrée d'un côté ou de
+//  l'autre ⇒ `false`. L'appelant conserve alors l'état indéterminé (il
+//  n'affiche rien) et AUCUNE donnée historique n'est supprimée ni migrée.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// `codeReunion` est de la forme `R1`, `R12`… ; [jourProgrammeCourse] et
+/// [jourProgrammeTicket] acceptent `JJMMAAAA` ou ISO, et sont normalisés par
+/// [jjmmaaaaDepuisDateStr] (calendairement validés : une date inexistante
+/// comme `31022026` rend `null`, donc AUCUN rapprochement).
+bool identiteCourseDemontree({
+  required int numReunionTicket,
+  required int numCourseTicket,
+  required String? jourProgrammeTicket,
+  required String? codeReunionCourse,
+  required int numCourseCourse,
+  required String? jourProgrammeCourse,
+}) {
+  if (numCourseTicket != numCourseCourse) return false;
+  if (codeReunionCourse == null) return false;
+  if (codeReunionCourse != 'R$numReunionTicket') return false;
+  final String? jourTicket = jjmmaaaaDepuisDateStr(jourProgrammeTicket);
+  final String? jourCourse = jjmmaaaaDepuisDateStr(jourProgrammeCourse);
+  if (jourTicket == null || jourCourse == null) return false;
+  return jourTicket == jourCourse;
 }
 
