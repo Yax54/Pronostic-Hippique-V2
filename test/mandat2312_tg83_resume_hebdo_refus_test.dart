@@ -55,8 +55,22 @@ void main() {
 
   late StoreRefuseur store;
 
-  // Un lundi (2026-12-21 est un lundi).
-  final DateTime lundi = DateTime(2026, 12, 21, 9);
+  // Le LUNDI de la SEMAINE EN COURS, à 9 h.
+  //
+  // ⚠️ HARNAIS UNIQUEMENT — défaut de fixture daté, MESURÉ comme ANTÉRIEUR à
+  //    A48 : la date était figée au 21/12/2026 alors que
+  //    `IaMemoryService.calculerRapportHebdo()` borne la semaine avec
+  //    `DateTime.now()`. Le lundi 28/12/2026, la semaine a basculé et le
+  //    rapport simulé du 21/12 est tombé hors fenêtre : `calculerRapportHebdo()`
+  //    rend `null` et AUCUNE assertion TG83 n'est plus atteinte. Reproduit à
+  //    l'identique sur le commit de base `8a74e69` (worktree isolé) ⇒ ce n'est
+  //    pas une régression de A48.
+  //    Aucune assertion n'est touchée : seul le fixture de date est désormais
+  //    relatif, comme l'est déjà `calculerRapportHebdo()`.
+  final DateTime maintenant = DateTime.now();
+  final DateTime lundi =
+      DateTime(maintenant.year, maintenant.month, maintenant.day, 9)
+          .subtract(Duration(days: maintenant.weekday - 1));
 
   setUp(() async {
     store = installerStoreRefuseur();
