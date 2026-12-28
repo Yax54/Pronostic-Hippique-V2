@@ -808,3 +808,121 @@ niveau identique à la référence.
 26 témoins ; la suite globale complète avec `EXIT=0` reste À EXÉCUTER.**
 Aucun test obligatoire n'est hors du dépôt (les 3 fichiers A48 sont dans
 `test/`). LOT 3 non engagé.
+
+---
+
+## §12bis — AJOUT DU 28/12/2026 : LE DERNIER BLOCAGE DE VALIDATION EST LEVÉ
+
+### §12bis.1 — Le blocage mesuré : un harnais de test, pas une correction A48
+
+Après `33c14c6`, la suite globale butait sur **un seul fichier** :
+`test/e10_simple_place_voie_alertes_test.dart` — 2 échecs puis 4
+« did not complete ». Le phénomène a été **reproduit à l'identique sur
+`8a74e69`** (worktree isolé : 3 échecs sur 4 exécutions) ⇒ **il n'est pas
+imputable à A48**.
+
+Cause mesurée, en deux temps :
+
+1. Ce fichier n'appelle que `test()` (aucun `testWidgets`, donc aucune
+   initialisation implicite du binding) et n'appelle jamais
+   `TestWidgetsFlutterBinding.ensureInitialized()`. Chaque scénario
+   imprimait donc `FileNotifsDart[migrer] échec : Binding has not yet been
+   initialized`, puis `AlertService[§6] écriture de file refusée (echec) —
+   l'entrée n'est PAS persistée` : la chaîne de la file de notifications
+   échouait à **chaque** écriture.
+2. Le canal natif `file_notifs` n'a aucun propriétaire dans l'environnement
+   de test. Sur les scénarios à verdict **négatif** (AS-06, AS-07 :
+   `attendreEcriture: false`), le worker de test mourait pendant l'attente
+   de 5 s → « AS-06 … did not complete [E] », puis AS-07, AS-08 et
+   `tearDownAll` en cascade.
+
+### §12bis.2 — Correctif de HARNAIS (mécanismes déterministes du dépôt)
+
+Commit **`529b03c`** — `test/e10_simple_place_voie_alertes_test.dart`
+uniquement (**41 lignes ajoutées, 0 supprimée, 0 ligne de `lib/`**) :
+
+* `TestWidgetsFlutterBinding.ensureInitialized();` en tête de `main()`
+  (idempotent ; même exigence que
+  `test/support/double_canal_file_notifs.dart:295`) ;
+* dans `_reset` :
+  `installerDoubleCanalFileNotifs(null);` puis
+  `AlertService.instance.reinitialiserChaineFilePourTest();`
+  — exactement le remède déjà appliqué pour la même cause dans
+  `test/l0_correctifs_test.dart:129-130` (double « apathique » : ce fichier
+  ne mesure pas la file, il exige seulement qu'elle ne bloque ni n'échoue).
+
+**Aucun délai augmenté, aucune assertion retirée ni affaiblie.**
+
+### §12bis.3 — Démonstration de stabilité (isolation, 3 exécutions)
+
+| Exécution | Résultat | `EXIT` |
+|---|---|---|
+| `apres2_as_run1.log` | `00:14 +9: All tests passed!` | 0 |
+| `apres2_as_run2.log` | `00:14 +9: All tests passed!` | 0 |
+| `apres2_as_run3.log` | `00:14 +9: All tests passed!` | 0 |
+
+Co-exécution avec les suites `AlertService`
+(`a0_06_p3_alert_service_fonctionnel`, `mandat2312_tg74_alert_refus`,
+`v24_b5c_reset_alertes`, `l0_correctifs` + les 3 fichiers A48) :
+**81 tests, All tests passed!, `EXIT=0`**.
+
+### §12bis.4 — Suite globale sur SHA figé `529b03c` : **EXIT=0**
+
+Journal machine : `/home/user/audit_a48/a48_harness/suite_machine.jsonl`
+(12 300 275 o), `suite_machine.err` **vide** (0 o), comptage par
+`tool/compter_suite_machine_cloture.py` :
+`RECONCILIATION_COMPTEURS.txt`.
+
+```
+suites annoncées (allSuites)   : 648
+suites vues (événements suite) : 648
+testDone bruts                 : 9151
+  réussites visibles           : 8279
+  réussites internes (hors load): 221
+  événements virtuels chargement: 648
+  tests ignorés (skipped)       : 3
+  ÉCHECS                        : 0
+  ERREURS                       : 0
+répartition par resultat       : {'success': 9151}
+done.success                   : True
+ligne EXIT                     : EXIT=0
+```
+
+Contrôle indépendant (relecture du JSONL) : `testDone = 9151`,
+**`non-success = 0`**, et les 3 suites A48 sont bien présentes dans la
+suite (`bloc3_lot2_a48_identite_memoire_ia_test.dart`,
+`bloc3_lot2_a48_autorite_concordance_test.dart`,
+`bloc3_lot2_a48_producteur_bet_sheet_test.dart`).
+
+### §12bis.5 — Réconciliation exacte des compteurs (référence → A48)
+
+| Grandeur | Référence `736c57f` | A48 `529b03c` | Écart | Justification |
+|---|---|---|---|---|
+| suites | 645 | 648 | **+3** | 3 nouveaux fichiers de test A48 |
+| `testDone` | 9 122 | 9 151 | **+29** | 26 tests visibles + 3 chargements |
+| visibles | 8 253 | 8 279 | **+26** | 15 autorité + 8 comportementaux + 3 producteur |
+| internes | 221 | 221 | 0 | aucun test interne apparu/disparu |
+| chargements | 645 | 648 | +3 | 1 par nouveau fichier |
+| skipped | 3 | 3 | 0 | aucun test ignoré ajouté/retiré |
+| échecs / erreurs | 0 / 0 | 0 / 0 | 0 | — |
+
+Détail : `RECONCILIATION_645_648.txt` (même dossier).
+
+### §12bis.6 — Analyse statique
+
+`flutter analyze --no-fatal-infos` → **87 issues, 0 erreur, 0 warning** —
+niveau identique à la référence.
+
+### §12bis.7 — Chaîne des commits de la passe A48
+
+| Commit | Contenu |
+|---|---|
+| `04bcc9e` | A48 : autorité `verifierCleMemoireIa`, 5 sites, producteur `bet_bottom_sheet`, 3 fichiers de témoins (26 tests) |
+| `33c14c6` | TG83 : fixture de date rendu relatif (aucune assertion) |
+| `9bf5374` | documentation §12 / §40 (ajout seul) |
+| `529b03c` | harnais `e10_simple_place_voie_alertes_test` : liaison de test + double du canal natif |
+
+**Conclusion §12bis : mandat A48 validé — suite globale complète sur SHA
+figé, 0 échec, 0 erreur, 0 timeout, `done.success=True`, `EXIT=0`.
+Aucun test obligatoire hors du dépôt. Aucune donnée historique supprimée,
+aucune migration. LOT 3 non engagé.**

@@ -6081,3 +6081,68 @@ modifiée), TG83 2/2 verts. **La suite globale complète avec `EXIT=0` reste
 
 Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§12**.
 LOT 3 non engagé.
+
+---
+
+## §41 — MANDAT CORRECTIF A48 : VALIDATION GLOBALE ATTEINTE (28/12/2026)
+
+Le blocage résiduel de la validation A48 (déjà décrit au **§40**) est levé.
+Il ne venait **pas** de la correction A48 mais d'un **harnais de test** :
+`test/e10_simple_place_voie_alertes_test.dart`, instable de façon
+intermittente (2 échecs sur 3 en isolation) et **reproduit à l'identique sur
+le commit de base `8a74e69`** (worktree isolé, 3 échecs sur 4).
+
+**Cause mesurée** : ce fichier n'utilise que `test()` (aucun `testWidgets`),
+n'appelle jamais `TestWidgetsFlutterBinding.ensureInitialized()`, et le canal
+natif `file_notifs` n'a aucun propriétaire dans l'environnement de test. La
+chaîne de la file de notifications échouait donc à chaque écriture
+(`AlertService[§6] écriture de file refusée (echec)`) et, sur les scénarios à
+verdict négatif (AS-06, AS-07), le worker de test mourait pendant l'attente :
+`AS-06 … did not complete [E]`, puis AS-07, AS-08 et `tearDownAll` en
+cascade.
+
+**Correctif — harnais seulement, commit `529b03c`** :
+`test/e10_simple_place_voie_alertes_test.dart`, +41 lignes / −0,
+**aucune ligne de `lib/`**, aucune assertion retirée ni affaiblie, aucun
+délai augmenté :
+* `TestWidgetsFlutterBinding.ensureInitialized();` en tête de `main()` ;
+* `installerDoubleCanalFileNotifs(null);` +
+  `AlertService.instance.reinitialiserChaineFilePourTest();` dans `_reset`
+  — le remède déjà éprouvé du dépôt pour cette cause exacte
+  (`test/l0_correctifs_test.dart:129-130`).
+
+**Stabilité démontrée** : 3 exécutions consécutives en isolation →
+`All tests passed!`, `EXIT=0` ; co-exécution avec les suites `AlertService`
+(`a0_06_p3_alert_service_fonctionnel`, `mandat2312_tg74_alert_refus`,
+`v24_b5c_reset_alertes`, `l0_correctifs`) + les 3 suites A48 → **81 tests
+verts, `EXIT=0`**.
+
+**Suite globale sur SHA figé `529b03c`** — journal
+`/home/user/audit_a48/a48_harness/suite_machine.jsonl`, `suite_machine.err`
+vide :
+
+```
+suites 648 | testDone 9151 | visibles 8279 | internes 221
+chargements 648 | skipped 3 | ÉCHECS 0 | ERREURS 0
+done.success = True | EXIT=0
+```
+
+**Réconciliation** avec la référence (645 suites / 9 122 `testDone`) :
++3 suites (les 3 fichiers A48), +29 `testDone` = +26 tests visibles
+(15 autorité + 8 comportementaux + 3 producteur) + 3 chargements ;
+internes 221 = 221 ; skipped 3 = 3.
+
+**Analyse statique** : `flutter analyze --no-fatal-infos` → **87 issues,
+0 erreur, 0 warning**.
+
+**Chaîne des commits A48** : `04bcc9e` (correction) → `33c14c6` (fixture de
+date TG83) → `9bf5374` (documentation §12/§40) → `529b03c` (harnais).
+
+**Conclusion §41 : mandat A48 validé et clos — suite globale complète sur
+SHA figé, 0 échec, 0 erreur, 0 timeout, `done.success=True`, `EXIT=0`.
+Aucun test obligatoire hors du dépôt ; aucune donnée historique supprimée ni
+migrée ; aucune formule, aucun poids, aucun seuil, aucun critère, aucun
+TOP3, aucun ELO, aucune règle financière ou de conservation modifié.
+LOT 3 non engagé.**
+
+Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§12bis**.
