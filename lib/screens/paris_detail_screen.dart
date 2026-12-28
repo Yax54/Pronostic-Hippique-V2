@@ -1652,7 +1652,26 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
           },
         ),
       const SizedBox(height: 10),
-      _BigButton(
+      _boutonSupprimerSuivi(tc),
+    ]);
+  }
+
+  // ★ BLOC 3 / LOT 2 — §3.2 (suite) : UNE SEULE AUTORITÉ POUR LA SUPPRESSION
+  //   DU SUIVI OUVERT.
+  //
+  //   DÉFAUT MESURÉ : quand `_charger()` refuse d'associer la course (jour du
+  //   programme non établi — cas réel d'un ticket HISTORIQUE antérieur au
+  //   champ `jourProgramme`), la vue d'erreur s'affichait et l'utilisateur
+  //   perdait TOUTE action sur son ticket déjà persisté : ni verdict officiel,
+  //   ni suppression. Or ces deux informations ne dépendent PAS du programme :
+  //   elles vivent dans le ticket lui-même.
+  //
+  //   Cette méthode isole EXACTEMENT le bouton existant et sa confirmation,
+  //   sans y mêler les actions qui exigent une course identifiée (« Parier sur
+  //   PMU.fr » reste hors de portée tant que l'identité n'est pas démontrée).
+  //   Le ciblage est INCHANGÉ : `tc.storageKey ?? tc.key` — la clé de stockage
+  //   exacte du suivi effectivement ouvert, jamais une sélection par R/C.
+  Widget _boutonSupprimerSuivi(TrackedCourse tc) => _BigButton(
         icon: Icons.delete_outline,
         label: 'Supprimer ce suivi',
         color: const Color(0xFFEF5350),
@@ -1683,9 +1702,7 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
             Navigator.pop(context);
           }
         },
-      ),
-    ]);
-  }
+      );
 
   // ── Onglet 2 : Pronostic IA ───────────────────────────────────────────────
 
@@ -2347,6 +2364,19 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
                   color: Colors.white54, fontSize: 14, height: 1.5),
             ),
             const SizedBox(height: 24),
+            // ★ BLOC 3 / LOT 2 — §3.2 (suite) : LE VERDICT OFFICIEL PERSISTÉ
+            //   SURVIT À L'ABSENCE DE COURSE.
+            //
+            //   `tc.etatGain` est enregistré dans le ticket : il ne dépend ni du
+            //   programme, ni d'une nouvelle acquisition. Le bandeau est donc
+            //   rendu ici, avec les quatre états et leurs montants/motifs
+            //   existants (`_buildVerdictOfficiel` lit `affichageGainSuivi` et
+            //   les seules données persistées). Aucun recalcul, aucune
+            //   écriture financière.
+            if (tc.etatGain != null) ...[
+              _buildVerdictOfficiel(tc),
+              const SizedBox(height: 16),
+            ],
             // Données enregistrées en fallback
             Container(
               width: double.infinity,
@@ -2438,6 +2468,19 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
                   side: const BorderSide(color: _kGreen)),
               onPressed: _charger,
             ),
+            // ★ BLOC 3 / LOT 2 — §3.2 (suite) : LA SUPPRESSION DU SUIVI RESTE
+            //   ACCESSIBLE QUAND LA COURSE N'EST PAS ASSOCIÉE.
+            //
+            //   « Supprimer ce suivi » ne dépend pas du programme : c'est
+            //   l'action légitime du ticket déjà identifié. Elle est rendue
+            //   par la MÊME méthode que la vue normale (`_boutonSupprimerSuivi`)
+            //   — ciblage inchangé : `tc.storageKey ?? tc.key`.
+            //
+            //   ⚠️ « Parier sur PMU.fr » n'est PAS rendu ici : cette action
+            //      suppose une course identifiée (elle construit une URL depuis
+            //      le jour du programme), elle reste donc hors de portée.
+            const SizedBox(height: 12),
+            _boutonSupprimerSuivi(tc),
           ],
         ),
       ),
