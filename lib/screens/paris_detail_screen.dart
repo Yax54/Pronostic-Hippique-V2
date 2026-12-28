@@ -21,7 +21,7 @@ import '../services/zone_turf_service.dart';
 import '../services/pmu_api_service.dart';
 import '../services/gain_calculator.dart';
 import '../utils/format_euros.dart';
-import '../utils/date_utils.dart' show jjmmaaaaDepuisDateStr, verifierCleMemoireIa, CleMemoireIa; // ★ BLOC 3 / LOT 2 — A29 (date transmise) + MANDAT CORRECTIF (§3) jour du programme + A48
+import '../utils/date_utils.dart' show jjmmaaaaDepuisDateStr, verifierCleMemoireIa, CleMemoireIa, identiteCourseDemontree; // ★ BLOC 3 / LOT 2 — A29 (date transmise) + MANDAT CORRECTIF (§3) jour du programme + A48 ; MANDAT IDENTITE (§3.2) identiteCourseDemontree
 import '../services/referentiel_paris_pmu.dart'; // ★ ÉTAPE 3 — codes API centraux
 import '../services/branchement_verdict_course.dart'; // ★ B-4.5 — verdict officiel
 import '../services/affichage_gain_structure.dart'; // ★ B-4.5 — affichage structuré
@@ -98,78 +98,80 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) => _chargerRapportsPmu());
   }
 
+  //  ★ MANDAT IDENTITE (§3.2) — L'IDENTITE DE LA COURSE EST LE TRIPLET
+  //    jour officiel du programme + n° reunion + n° course. Le programme est
+  //    demande AU JOUR DU TICKET (jamais le jour courant), et la course n'est
+  //    retenue que si le triple critere est demontre (vrai code de reunion
+  //    parente + meme n° de course + meme jour calendaire). Aucun repli par
+  //    ressemblance de lieu, par numero de reunion seul, ni par premier meme
+  //    numero C d'une autre reunion. Un jour inconnu ne permet rien.
   Future<void> _charger() async {
     setState(() {
       _loading = true;
       _error = null;
+      _course = null;
+      _reunion = null;
+      _pronostic = null;
     });
+
+    final tc = widget.tracked;
+    final jour = dateCourseDepuisDateStr(tc.jourProgramme);
+    if (jour == null) {
+      setState(() {
+        _loading = false;
+        _error = 'Course non trouvée : jour du programme non établi.';
+      });
+      return;
+    }
+
     try {
-      final reunions = await ZoneTurfService.chargerProgramme();
+      final reunions = await ZoneTurfService.chargerProgramme(date: jour);
       if (!mounted) return;
 
       ZtReunion? foundReunion;
       ZtCourse? foundCourse;
-
       for (final r in reunions) {
         for (final c in r.courses) {
-          if (c.numCourse == widget.tracked.numCourse) {
-            final lieuNorm = r.lieu.toLowerCase().trim();
-            final hippoNorm = widget.tracked.hippodrome.toLowerCase().trim();
-            if (lieuNorm.contains(hippoNorm) ||
-                hippoNorm.contains(lieuNorm) ||
-                _numReunionMatch(r, widget.tracked.numReunion)) {
-              foundReunion = r;
-              foundCourse = c;
-              break;
-            }
+          if (!identiteCourseDemontree(
+            numReunionTicket: tc.numReunion,
+            numCourseTicket: tc.numCourse,
+            jourProgrammeTicket: tc.jourProgramme,
+            codeReunionCourse: r.code,
+            numCourseCourse: c.numCourse,
+            jourProgrammeCourse: c.jourProgrammeJjmmaaaa,
+          )) {
+            continue;
           }
+          foundReunion = r;
+          foundCourse = c;
+          break;
         }
         if (foundCourse != null) break;
       }
 
-      // Fallback : chercher uniquement par numéro réunion + numéro course
-      if (foundCourse == null) {
-        for (final r in reunions) {
-          for (final c in r.courses) {
-            if (c.numCourse == widget.tracked.numCourse) {
-              foundReunion = r;
-              foundCourse = c;
-              break;
-            }
-          }
-          if (foundCourse != null) break;
-        }
+      if (foundCourse == null || foundReunion == null) {
+        setState(() {
+          _loading = false;
+          _error = 'Course non trouvée dans le programme du ticket.';
+        });
+        return;
       }
 
-      if (foundCourse != null && foundReunion != null) {
-        final pronostic = IaPronosticEngine.genererPronostic(
-            foundCourse, foundReunion.lieu);
-        setState(() {
-          _course = foundCourse;
-          _reunion = foundReunion;
-          _pronostic = pronostic;
-          _loading = false;
-        });
-      } else {
-        setState(() {
-          _loading = false;
-          _error = 'Course non trouvée dans le programme du jour.\n'
-              'Elle est peut-être terminée ou le programme a changé.';
-        });
-      }
+      final pronostic =
+          IaPronosticEngine.genererPronostic(foundCourse, foundReunion.lieu);
+      setState(() {
+        _course = foundCourse;
+        _reunion = foundReunion;
+        _pronostic = pronostic;
+        _loading = false;
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = 'Impossible de charger les données : $e';
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'Impossible de charger les données : $e';
+      });
     }
-  }
-
-  bool _numReunionMatch(ZtReunion r, int num) {
-    final code = r.code.replaceAll(RegExp(r'[^0-9]'), '');
-    return int.tryParse(code) == num;
   }
 
   /// Formate la date : "Aujourd'hui", "Demain", "Hier" ou "Lun 07/04"

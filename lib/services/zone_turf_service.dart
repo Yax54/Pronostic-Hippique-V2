@@ -3928,13 +3928,29 @@ class ZoneTurfService {
   /// Retourne null si la course n'est pas encore démarrée ou si l'API
   /// est indisponible. Permet de détecter les DISQUALIFIE/RETRAIT/ARRETE
   /// AVANT la fin de la course (pendant la course en cours).
+  ///
+  /// ★ MANDAT IDENTITE (§4.1) — L'IDENTITE DE LA COURSE EST LE JOUR OFFICIEL
+  /// DU PROGRAMME, jamais l'instant du depart. La date de l'URL vient de
+  /// [dateStrProgramme] normalisee par `jjmmaaaaDepuisDateStr` ; la
+  /// reconstruction depuis `heureDepart` est SUPPRIMEE (un depart le 28 a
+  /// 00h15 pour un programme du 27 doit viser le 27, pas le 28).
+  /// Sans jour de programme ETABLI, aucune requete n'est emise : `null`.
   static Future<Map<int, String>?> chargerStatutsPartants({
     required DateTime heureDepart,
     required int numReunion,
     required int numCourse,
+    String? dateStrProgramme,
   }) async {
     try {
-      final dateStr = _dateToStr(heureDepart);
+      final String? dateStr = jjmmaaaaDepuisDateStr(dateStrProgramme);
+      if (dateStr == null) {
+        if (kDebugMode) {
+          debugPrint('PMU statuts partants: jour de programme non etabli '
+              '(R$numReunion/C$numCourse) — AUCUNE acquisition, aucune date '
+              "n'est inventee");
+        }
+        return null;
+      }
       final rPad = numReunion.toString().padLeft(2, '0');
       final cPad = numCourse.toString().padLeft(2, '0');
 

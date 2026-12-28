@@ -4179,7 +4179,15 @@ class AlertService extends ChangeNotifier {
   /// Fréquence : appelé à chaque tick du watchdog (60 s) pendant [-2 … -35 min]
   /// mais le polling réseau n'est fait qu'une fois par minute (protection anti-spam).
   Future<void> _detecterDisqPendantCourse(TrackedCourse tc) async {
-    final courseKey = tc.key;
+    // ★ MANDAT IDENTITE (§4.1) — L'IDENTITE EST LE JOUR OFFICIEL DU PROGRAMME,
+    //   jamais l'instant du depart. Sans jour de programme ETABLI, aucune
+    //   acquisition n'est engagee (aucune date n'est invente depuis
+    //   `heureDepart`). La cle de deduplication est elle aussi datee par le
+    //   jour du programme, ce qui separe deux courses de memes numeros a deux
+    //   jours differents.
+    final jourProgramme = jjmmaaaaDepuisDateStr(tc.jourProgramme);
+    if (jourProgramme == null) return;
+    final courseKey = 'R${tc.numReunion}C${tc.numCourse}_$jourProgramme';
 
     // Anti-spam : une seule requête à la fois par course
     if (_reanalyseEnCours.contains(courseKey)) return;
@@ -4190,6 +4198,7 @@ class AlertService extends ChangeNotifier {
         heureDepart: tc.heureDepart,
         numReunion: tc.numReunion,
         numCourse: tc.numCourse,
+        dateStrProgramme: jourProgramme,
       );
 
       if (statuts == null) return;

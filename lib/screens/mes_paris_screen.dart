@@ -3925,14 +3925,27 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
   /// Rend `null` si le programme n'est pas (ou plus) chargé : l'appelant
   /// n'affiche alors aucune probabilité. Aucune donnée n'est fabriquée.
   /// AUCUN REPLI ne contourne cette vérification.
-  ZtCourse? _retrouverCourseZt() {
+  ///
+  /// ★ MANDAT IDENTITE (§5.5) — DEUX DÉFAUTS DE SÉLECTION CORRIGÉS ICI :
+  ///   1. le code de réunion parente était RECONSTRUIT depuis le ticket
+  ///      (`'R${widget.course.numReunion}'`) au lieu d'être le VRAI
+  ///      `reunion.code` de la donnée réellement parcourue ;
+  ///   2. la boucle rendait `null` dès la PREMIÈRE réunion de même code sans
+  ///      course concordante — une réunion réellement concordante plus loin
+  ///      n'était donc jamais atteinte.
+  ///   La recherche est désormais UNIQUE (`_retrouverCourseEtReunionZt`),
+  ///   parcourt toutes les cours de toutes les réunions, et ne s'arrête que
+  ///   sur une identité DÉMONTRÉE avec le vrai code de la réunion parente.
+  ZtCourse? _retrouverCourseZt() => _retrouverCourseEtReunionZt()?.course;
+
+  ({ZtReunion reunion, ZtCourse course})? _retrouverCourseEtReunionZt() {
     final svc = DataRefreshService.instance;
     for (final reunion in svc.reunions) {
-      if (reunion.code != 'R${widget.course.numReunion}') continue;
       for (final c in reunion.courses) {
-        if (_ztCourseIdentique(c)) return c;
+        if (_ztCourseIdentique(reunion, c)) {
+          return (reunion: reunion, course: c);
+        }
       }
-      return null;
     }
     return null;
   }
@@ -3945,11 +3958,13 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
   ///
   /// Un jour inconnu d'un côté, ou une date calendairement inexistante ⇒
   /// `false` : aucun rapprochement, état indéterminé conservé.
-  bool _ztCourseIdentique(ZtCourse c) => identiteCourseDemontree(
+  /// Le code de réunion est le VRAI `reunion.code` (jamais reconstruit).
+  bool _ztCourseIdentique(ZtReunion reunion, ZtCourse c) =>
+      identiteCourseDemontree(
         numReunionTicket: widget.course.numReunion,
         numCourseTicket: widget.course.numCourse,
         jourProgrammeTicket: widget.course.jourProgramme,
-        codeReunionCourse: 'R${widget.course.numReunion}',
+        codeReunionCourse: reunion.code,
         numCourseCourse: c.numCourse,
         jourProgrammeCourse: c.jourProgrammeJjmmaaaa,
       );
@@ -3960,18 +3975,9 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
     // ★ A48 : mêmes TROIS critères que `_retrouverCourseZt` (réunion, course
     //   ET jour du programme démontré) — aucune course d'une autre journée ne
     //   peut fournir son pronostic PMU, aucun repli.
-    final svc = DataRefreshService.instance;
-    ZtCourse? ztCourse;
-    for (final reunion in svc.reunions) {
-      if (reunion.code != 'R${course.numReunion}') continue;
-      for (final c in reunion.courses) {
-        if (_ztCourseIdentique(c)) {
-          ztCourse = c;
-          break;
-        }
-      }
-      if (ztCourse != null) break;
-    }
+    // ★ MANDAT IDENTITE (§5.5) : la MÊME recherche stricte unique est
+    //   réutilisée (contexte de ticket identique), plus de boucle divergente.
+    final ZtCourse? ztCourse = _retrouverCourseZt();
 
     final pmu = ztCourse?.pronosticPMU ?? [];
     if (pmu.isEmpty) return const SizedBox.shrink();
