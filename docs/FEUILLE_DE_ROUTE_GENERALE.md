@@ -6146,3 +6146,75 @@ TOP3, aucun ELO, aucune règle financière ou de conservation modifié.
 LOT 3 non engagé.**
 
 Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§12bis**.
+
+---
+
+## §42 — A48-R : SUPPRESSION DE L'EXCEPTION NON AUTORISÉE
+
+**Mandat** : « A48 — SUPPRESSION DE L'EXCEPTION NON AUTORISÉE », reprise depuis
+`5b48c16`. Correction : `1c23666`.
+
+### §42.1 — Ce qui était fautif
+
+1. `lib/utils/date_utils.dart` : `jourNonDemonstreEnLecture`
+   (`!ecriture && jourOfficiel == null && numerosConcordent`) — **exception
+   métier introduite de ma propre initiative**, alors que la règle d'identité
+   était imposée : jour officiel du programme + réunion + course.
+2. `lib/screens/mes_paris_screen.dart` : `_retrouverCourseZt()` (et le site
+   jumeau `_buildPronosticPMU()`) rapprochaient une course du programme par
+   **réunion + course seules**, sans le jour du programme.
+
+### §42.2 — Ce qui est corrigé
+
+- **Exception supprimée** ; condition de rétention réduite à
+  `numerosConcordent && jourConcorde` — **trois critères, lecture ET écriture**,
+  `ecriture` n'atténue plus rien. Doc réécrite.
+- **Règle unique et pure** `identiteCourseDemontree(...)` (module d'identité,
+  sans import) : réunion + course + **jour du programme démontré des deux
+  côtés** (date validée calendairement ; une date inexistante ⇒ refus).
+- `_retrouverCourseZt()` **et** `_buildPronosticPMU()` l'appellent.
+  **Aucun repli** ne contourne la vérification.
+- Jour non démontré ⇒ `cle == null`, `statut == indeterminee` ; **aucune
+  migration, aucune suppression, aucune réécriture rétroactive**. La clé
+  écartée est Rendue dans `cleHistoriqueEcartee` : elle reste sur disque.
+
+### §42.3 — Témoins
+
+- Le témoin qui validait l'exception est **inversé** (pas supprimé) :
+  « en LECTURE, jour inconnu ⇒ état indéterminé ».
+- Ajouts : **+5** cas « quatre cas du mandat » (deux courses mêmes numéros deux
+  journées ; date inconnue ; date contradictoire ; identité concordante) ;
+  **+5** cas de rapprochement ; **anti-récidive** : 10 combinaisons où lecture
+  et écriture doivent rendre une décision strictement identique.
+- Nouveau fichier `test/bloc3_lot2_a48r_ecran_rapprochement_test.dart` :
+  **3** témoins sur le véritable écran `MesPariScreen`.
+- Régression de fixture corrigée sans toucher aucune assertion :
+  `test/e10_g41_paris_detail_capture_persistee_test.dart` (le ticket porte
+  désormais le jour du programme de sa course).
+
+### §42.4 — Règle anti-récidive
+
+**Aucune règle d'identité ne peut être assouplie, fût-ce « seulement en
+lecture », sans mandat écrit explicite.** Toute asymétrie lecture/écriture est
+un défaut par défaut, jamais une optimisation. La règle vit à un seul endroit,
+est pure, et est **testée par symétrie** : un assouplissement unilatéral fait
+échouer un témoin.
+
+### §42.5 — Validation globale sur SHA figé `1c23666`
+
+suites **649** (+1) · testDone **9 166** (+15) · réussites visibles **8 292** ·
+internes **222** · chargements **649** · skipped **3** · **échecs 0** ·
+**erreurs 0** · **0 timeout réel** · `done.success=True` · **`EXIT=0`**.
+Contrôle JSONL indépendant : non-success **0**, 0 événement d'erreur.
+Analyse statique : **87 issues, 0 erreur, 0 warning**.
+
+Détail fermé des +15 : 1 témoin rectifié (renommé) + 5 + 5 + 3 + 1 chargement
++ 1 `tearDownAll` = 16 événements dont 1 en remplacement ⇒ +15.
+**Aucun test supprimé.**
+
+**Conclusion §42 : mandat A48-R validé et clos. Aucune formule, aucun poids,
+aucun seuil, aucun critère, aucun TOP3, aucun ELO, aucune règle financière ou de
+conservation modifié ; aucune donnée historique supprimée ni migrée.
+LOT 3 non engagé.**
+
+Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§12ter**.

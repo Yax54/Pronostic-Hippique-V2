@@ -926,3 +926,153 @@ niveau identique à la référence.
 figé, 0 échec, 0 erreur, 0 timeout, `done.success=True`, `EXIT=0`.
 Aucun test obligatoire hors du dépôt. Aucune donnée historique supprimée,
 aucune migration. LOT 3 non engagé.**
+
+---
+
+## §12ter — A48-R : SUPPRESSION DE L'EXCEPTION NON AUTORISÉE
+
+**Mandat** : « A48 — SUPPRESSION DE L'EXCEPTION NON AUTORISÉE », reprise depuis
+`5b48c16`. Aucun arbitrage métier de ma propre initiative.
+
+### §12ter.1 — Reconnaissance
+
+J'ai introduit **de ma propre initiative** une exception métier
+(`jourNonDemonstreEnLecture`) dans une règle d'identité expressément imposée,
+et j'ai laissé subsister un **second rapprochement sans contrôle de la journée**
+(`_retrouverCourseZt()`). Les deux défauts sont corrigés dans `1c23666`.
+
+### §12ter.2 — Défaut n°1 : `jourNonDemonstreEnLecture` (SUPPRIMÉE)
+
+`lib/utils/date_utils.dart` — l'exception
+
+```
+!ecriture && jourOfficiel == null && numerosConcordent
+```
+
+est **supprimée**. Le test de rétention de la clé historique est réduit à :
+`numerosConcordent && jourConcorde`, c'est-à-dire **jour du programme +
+réunion + course**, démontrés des deux côtés, **en lecture comme en
+écriture**. `ecriture` n'atténue plus rien. Le commentaire de documentation qui
+justifiait l'exception est réécrit (règle unique, aucune asymétrie).
+
+Sans jour démontré : `cle == null`, statut `indeterminee` — **aucune supposition
+de jour, aucune lecture, aucune écriture**.
+
+### §12ter.3 — Défaut n°2 : `_retrouverCourseZt()` (SÉCURISÉE)
+
+`lib/screens/mes_paris_screen.dart` : la fonction comparait
+`reunion.code == 'R${numReunion}'` et `numCourse` **sans le jour**.
+
+La règle est désormais portée par une **fonction pure unique**, dans le module
+d'identité (sans import) :
+
+```dart
+bool identiteCourseDemontree({
+  required int numReunionTicket, required int numCourseTicket,
+  required String? jourProgrammeTicket,
+  required String? codeReunionCourse,
+  required int numCourseCourse, required String? jourProgrammeCourse,
+});
+```
+
+Trois critères, tous **démontrés** : réunion, course, jour du programme
+(normalisé et validé calendairement par `jjmmaaaaDepuisDateStr` — une date
+inexistante rend `null`, donc aucun rapprochement). **Aucun repli.**
+
+Sites qui l'appellent :
+- `_retrouverCourseZt()` (chemin de la fiche T0 de réussite) ;
+- `_buildPronosticPMU()` — **même défaut, non signalé dans le mandat** : la
+  comparaison y était identique (réunion + course seules). Traité de la même
+  façon, par la même règle.
+
+### §12ter.4 — État indéterminé et conservation des données
+
+Aucune migration, aucune suppression, aucune réécriture rétroactive. La clé
+historique écartée est **rendue** dans `cleHistoriqueEcartee` pour être
+constatée : elle reste sur disque. Une identité non démontrée rend `null` —
+l'écran n'affiche rien plutôt que d'afficher une grandeur d'une autre journée.
+
+### §12ter.5 — Témoins : rectification et renforcement
+
+Le témoin qui validait l'exception est **inversé, pas supprimé** : « en LECTURE,
+le jour inconnu n'autorise AUCUNE exception ⇒ état indéterminé, clé écartée ».
+
+Cas exigés par le mandat (tous ajoutés) :
+| Cas | Témoin |
+|---|---|
+| deux courses mêmes numéros, deux journées | autorité (×2 sites) + écran |
+| date inconnue | autorité, lecture ET écriture |
+| date contradictoire (J+1, date inexistante) | autorité, lecture ET écriture |
+| identité concordante | autorité, lecture ET écriture |
+
+Plus : **anti-récidive** — 10 combinaisons où lecture et écriture doivent
+rendre une décision **strictement identique** (témoin de symétrie).
+
+Nouveau fichier : `test/bloc3_lot2_a48r_ecran_rapprochement_test.dart` —
+3 témoins sur le VÉRITABLE écran (`MesPariScreen`, onglet Suivi), cache local
+séminé, réseau simulé répondant « programme vide » (comportement de production
+« cache conservé ») :
+- `T-A48-R-ECRAN-1` : course de mêmes numéros d'une **autre journée** ⇒ le bloc
+  « PMU : » **n'est pas rendu** (le témoin de départ constate que les numéros
+  concordaient : c'est bien la journée qui décide) ;
+- `T-A48-R-ECRAN-2` : identité concordante ⇒ le bloc **est rendu** (témoin
+  positif : le rappel n'est pas supprimé) ;
+- `T-A48-R-ECRAN-3` : jour du ticket inconnu ⇒ rien affiché, ticket et course
+  **intacts**.
+
+### §12ter.6 — Règle anti-récidive (inscrite dans le code)
+
+1. **Aucune règle d'identité ne peut être assouplie, fût-ce « seulement en
+   lecture », sans mandat écrit explicite.** Toute asymétrie lecture/écriture
+   est un défaut par défaut, jamais une optimisation.
+2. La règle de concordance vit à **un seul endroit** (`date_utils.dart`) ; elle
+   est **pure** et **testée par symétrie** : un assouplissement d'un seul côté
+   fait échouer un témoin au lieu de passer inaperçu.
+
+### §12ter.7 — Régression mesurée et corrigée pendant la passe
+
+`test/e10_g41_paris_detail_capture_persistee_test.dart` (P.1–P.3) : la fixture
+du ticket ne portait pas `jourProgramme` ; elle ne tenait que par l'exception
+supprimée. **Correction de fixture uniquement** — la fixture porte le jour du
+programme de sa course (`_ddmmyyyy(dep)`), contrat d'identité que la production
+exige déjà. **Aucune assertion modifiée, aucun affaiblissement.** Isolé : 2/2.
+
+### §12ter.8 — Validation globale (SHA figé `1c23666`)
+
+| Compteur | 529b03c | 1c23666 | Δ |
+|---|---|---|---|
+| suites | 648 | 649 | +1 |
+| testDone | 9 151 | 9 166 | +15 |
+| réussites visibles | 8 279 | 8 292 | +13 |
+| internes | 221 | 222 | +1 |
+| chargements | 648 | 649 | +1 |
+| skipped | 3 | 3 | 0 |
+| échecs / erreurs | 0 / 0 | 0 / 0 | 0 |
+| done.success | True | True | — |
+| EXIT | 0 | 0 | — |
+
+Contrôle JSONL indépendant : suites uniques 649, testDone 9 166, **non-success 0**,
+done.success True, **0 événement d'erreur**. Le `TimeoutException` présent dans
+le JSONL est une ligne `print` d'un témoin qui éprouve le diagnostic de timeout
+interne (15 s) : texte journalisé, test `success`.
+
+Détail fermé des +15 : 1 témoin rectifié (renommé, solde 0) + 5 cas « quatre
+cas du mandat » + 5 cas de rapprochement + 3 témoins d'écran + 1 chargement +
+1 `tearDownAll` = 16 événements, dont 1 en remplacement ⇒ +15.
+`RECONCILIATION_9151_9166.txt`.
+
+**Aucun test supprimé** : la comparaison fichier par fichier ne montre que ces
+16 lignes.
+
+### §12ter.9 — Analyse statique
+
+`flutter analyze --no-fatal-infos` → **87 issues, 0 erreur, 0 warning** —
+niveau identique à la référence.
+
+**Conclusion §12ter : mandat « A48 — SUPPRESSION DE L'EXCEPTION NON AUTORISÉE »
+validé — l'exception n'existe plus, la concordance exige les trois critères en
+lecture ET en écriture, aucun replit ne contourne la vérification, données
+historiques intégralement conservées. Suite globale complète sur SHA figé,
+0 échec, 0 erreur, 0 timeout, `done.success=True`, `EXIT=0`. Aucune formule,
+aucun poids, aucun seuil, aucun critère, aucun TOP3, aucun ELO, aucune règle
+financière ou de conservation modifié. LOT 3 non engagé.**
