@@ -239,13 +239,48 @@ class AlertTile extends StatelessWidget {
             if (alert.type == AlertType.gainTardif) {
               alertSvc.markRead(alert.id);
 
-              if (foundTracked != null) {
+              // ★ MANDAT IDENTITE (§5.2) — LA LIAISON DURABLE AUTHENTIQUE.
+              //
+              //  Le producteur `emettreAlerteGainTardif` compose l'identifiant
+              //  exact `gainTardif_$idTicket`. On retrouve CE ticket par son
+              //  identifiant durable, jamais par un suivi étranger de mêmes
+              //  R/C. S'il est absent ou ambigu, aucune sélection spécifique :
+              //  on retombe sur la liste générale de Mes Paris.
+              //
+              //  ⚠️ LE SUIVI TEMPORAIRE N'EST OUVERT QUE S'IL EST LA LIAISON
+              //     CERTAINE DE CE TICKET (`idTicketLie == idTicket`).
+              //
+              //  DÉFAUT MESURÉ AVANT CORRECTION (témoin A49-A-6) : la branche
+              //  `foundTracked != null` s'exécutait AVANT toute lecture de la
+              //  liaison durable. Quand l'unique suivi de mêmes R/C/jour
+              //  appartenait à un AUTRE ticket — cas réel, plusieurs paris
+              //  possibles sur une même course — le tap ouvrait
+              //  `ParisDetailScreen` sur CE suivi étranger, et la décision du
+              //  ticket réellement concerné n'était jamais présentée.
+              //
+              //  APRÈS : l'identifiant durable est lu D'ABORD, et le suivi n'est
+              //  retenu que s'il s'y rattache explicitement. Sinon, la décision
+              //  du ticket lié est présentée (le suivi n'est pas une preuve
+              //  d'identité du ticket concerné).
+              String idTicket = '';
+              const prefixe = 'gainTardif_';
+              if (alert.id.startsWith(prefixe)) {
+                idTicket = alert.id.substring(prefixe.length);
+              }
+              final TrackedCourse? suiviDeCeTicket =
+                  (foundTracked != null &&
+                          idTicket.isNotEmpty &&
+                          foundTracked.idTicketLie == idTicket)
+                      ? foundTracked
+                      : null;
+
+              if (suiviDeCeTicket != null) {
                 if (context.mounted) {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (_) => ParisDetailScreen(
-                        tracked: foundTracked!,
+                        tracked: suiviDeCeTicket,
                         alertSvc: alertSvc,
                       ),
                     ),
@@ -255,23 +290,12 @@ class AlertTile extends StatelessWidget {
               }
 
               final pmu = context.read<PmuProvider>();
-              // ★ MANDAT IDENTITE (§5.2) — LA LIAISON DURABLE AUTHENTIQUE.
-              //
-              //  Le producteur `emettreAlerteGainTardif` compose l'identifiant
-              //  exact `gainTardif_$idTicket`. On retrouve CE ticket par son
-              //  identifiant durable, jamais par un suivi étranger de mêmes
-              //  R/C. S'il est absent ou ambigu, aucune sélection spécifique :
-              //  on retombe sur la liste générale de Mes Paris.
               UserPrediction? ticketLie;
-              const prefixe = 'gainTardif_';
-              if (alert.id.startsWith(prefixe)) {
-                final idTicket = alert.id.substring(prefixe.length);
-                if (idTicket.isNotEmpty) {
-                  for (final p in pmu.predictions) {
-                    if (p.id == idTicket) {
-                      ticketLie = p;
-                      break;
-                    }
+              if (idTicket.isNotEmpty) {
+                for (final p in pmu.predictions) {
+                  if (p.id == idTicket) {
+                    ticketLie = p;
+                    break;
                   }
                 }
               }
