@@ -21,7 +21,11 @@ import '../models/zt_models.dart';
 import '../providers/pmu_provider.dart';
 import 'resultat_ecriture_gain.dart'; // ★ B1-T12 lot 2-C — issue des écritures
 import '../utils/format_euros.dart';
-import '../utils/date_utils.dart' show jjmmaaaaDepuisDateStr; // ★ BLOC 3 / LOT 2 — A05/A29
+// ★ BLOC 3 / LOT 2 — A05/A29 ; ★ A48 : autorité centralisée de concordance de
+//   l'identité mémoire IA (`verifierCleMemoireIa`) — les cinq sites de lecture
+//   et d'écriture y sont raccordés.
+import '../utils/date_utils.dart'
+    show jjmmaaaaDepuisDateStr, verifierCleMemoireIa, CleMemoireIa;
 import '../utils/type_pari_utils.dart'; // ★ A-0 — reconnaissance Gagnant+Placé
 // ★ ÉTAPE 2 — référentiel central : reconnaissance EN LECTURE des types de
 //   paris historiques. Module pur, sans état et sans import : aucune boucle
@@ -3994,12 +3998,24 @@ class AlertService extends ChangeNotifier {
             //   La clé mémoire est une IDENTITÉ : elle vient du seul jour du
             //   programme. Sans lui, la clé historique non datée est conservée
             //   (`getPronostic` rend `null`) — aucune date inventée.
-            final jourTc = jjmmaaaaDepuisDateStr(tc.jourProgramme);
-            final courseKey = tc.iaMemKey ??
-                (jourTc != null
-                    ? 'R${tc.numReunion}C${tc.numCourse}_$jourTc'
-                    : 'R${tc.numReunion}C${tc.numCourse}');
-            final prono = IaMemoryService.instance.getPronostic(courseKey);
+            //   ★ A48 : `iaMemKey` n'est plus une preuve d'identité. La clé
+            //   utilisée est décidée par l'autorité centrale
+            //   (`verifierCleMemoireIa`) : la clé historique n'est retenue que
+            //   si elle CONCORDE avec le jour du programme + réunion + course ;
+            //   sinon la clé canonique est construite depuis la seule identité
+            //   officielle ; sans identité démontrée, aucune lecture (`null`).
+            final CleMemoireIa decisionCle =
+                verifierCleMemoireIa(
+              iaMemKey: tc.iaMemKey,
+              numReunion: tc.numReunion,
+              numCourse: tc.numCourse,
+              jourProgramme: tc.jourProgramme,
+              ecriture: false,
+            );
+            final String? courseKey = decisionCle.cle;
+            final prono = courseKey == null
+                ? null
+                : IaMemoryService.instance.getPronostic(courseKey);
             if (prono != null &&
                 prono.favoriIaNom != null &&
                 prono.favoriIaNom!.isNotEmpty) {
@@ -4044,12 +4060,20 @@ class AlertService extends ChangeNotifier {
             //   que le site 4 — la clé mémoire doit porter la date.
             //   ★ MANDAT CORRECTIF (4ᵉ passe) : le repli sur le jour civil de
             //   `heureDepart` est supprimé ici aussi — voir le site 4.
-            final jourTcD = jjmmaaaaDepuisDateStr(tc.jourProgramme);
-            final courseKeyD = tc.iaMemKey ??
-                (jourTcD != null
-                    ? 'R${tc.numReunion}C${tc.numCourse}_$jourTcD'
-                    : 'R${tc.numReunion}C${tc.numCourse}');
-            final pronoD = IaMemoryService.instance.getPronostic(courseKeyD);
+            //   ★ A48 : même autorité centrale qu'au site 4 — aucune clé
+            //   historique contradictoire n'est exploitée comme identité.
+            final CleMemoireIa decisionCleD =
+                verifierCleMemoireIa(
+              iaMemKey: tc.iaMemKey,
+              numReunion: tc.numReunion,
+              numCourse: tc.numCourse,
+              jourProgramme: tc.jourProgramme,
+              ecriture: false,
+            );
+            final String? courseKeyD = decisionCleD.cle;
+            final pronoD = courseKeyD == null
+                ? null
+                : IaMemoryService.instance.getPronostic(courseKeyD);
             if (pronoD != null &&
                 pronoD.favoriIaNom != null &&
                 pronoD.favoriIaNom!.isNotEmpty) {
@@ -5443,7 +5467,9 @@ class AlertService extends ChangeNotifier {
         // ⚠️ MANDAT CORRECTIF (2ᵉ passe) : le jour civil de `heureDepart`
         //   n'est pas le jour du programme ⇒ aucun repli. Sans jour de
         //   programme démontré, aucune clé mémoire n'est forgée.
-        final jourMem = jjmmaaaaDepuisDateStr(tc.jourProgramme);
+        //   ★ A48 : le jour officiel est désormais résolu À L'INTÉRIEUR du
+        //   helper centralisé (`verifierCleMemoireIa`), qui ne rend une clé
+        //   que si l'identité est démontrée — plus de variable locale ici.
         //   ⚠️ MANDAT CORRECTIF (3ᵉ passe) : LE REPLI `tc.key` EST SUPPRIMÉ.
         //   `tc.key` est construit sur `heureDepart` (convention historique,
         //   conservée intacte) : pour une course partie après minuit il porte
@@ -5453,10 +5479,25 @@ class AlertService extends ChangeNotifier {
         //   Sans jour de programme démontré NI `iaMemKey` démontré, on
         //   n'enregistre RIEN : la mémoire n'est pas nourrie d'une identité
         //   incertaine. Le résultat sportif reste porté par le ticket.
-        final String? memKey = tc.iaMemKey ??
-            (jourMem != null
-                ? 'R${tc.numReunion}C${tc.numCourse}_$jourMem'
-                : null);
+        //
+        // ★ MANDAT CORRECTIF A48 (§2) — `tc.iaMemKey` N'EST PLUS PRIORITAIRE
+        //   SANS CONTRÔLE. L'autorité d'identité est le triptyque
+        //   (jour officiel du programme, numéro de réunion, numéro de course) ;
+        //   `iaMemKey` n'est qu'une clé STOCKÉE, exploitable seulement si elle
+        //   CONCORDE. Une clé historique portant le jour civil du DÉPART (J+1)
+        //   ou un autre RR/CC enregistrait sinon le résultat officiel sous
+        //   l'identité d'une AUTRE course. La décision est prise par le helper
+        //   centralisé (`date_utils.dart`) : clé historique concordante
+        //   conservée TELLE QUELLE, sinon clé canonique si l'identité
+        //   officielle est démontrée, sinon AUCUNE clé (état indéterminé).
+        final CleMemoireIa decisionMemKey = verifierCleMemoireIa(
+          iaMemKey: tc.iaMemKey,
+          numReunion: tc.numReunion,
+          numCourse: tc.numCourse,
+          jourProgramme: tc.jourProgramme,
+          ecriture: true,
+        );
+        final String? memKey = decisionMemKey.cle;
         if (memKey != null) {
         await IaMemoryService.instance.enregistrerResultat(
           courseKey: memKey,

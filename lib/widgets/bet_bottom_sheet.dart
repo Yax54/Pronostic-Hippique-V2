@@ -36,6 +36,10 @@ import '../services/referentiel_paris_pmu.dart'
         codeApiPourTypePmu,
         exigeOrdreExactSaisie;
 import '../utils/format_euros.dart';
+// ★ BLOC 3 / LOT 2 — A48 : autorité centralisée de concordance de l'identité
+//   mémoire IA (le producteur ne forge plus d'identité depuis la clé de
+//   stockage du ticket).
+import '../utils/date_utils.dart' show verifierCleMemoireIa;
 import 'paris/mise_manuelle_dialog.dart';
 import '../utils/type_pari_utils.dart'; // ★ B2-A : détection Gagnant+Placé
 import 'type_pari_badge.dart'; // ★ v10.32
@@ -3214,9 +3218,18 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
     final c = widget.course;
     final r = widget.reunion;
 
-    final (int numR, int numC) = widget.overrideKey != null
-        ? (99, widget.course.numCourse + 1000)
-        : (_numReunion, c.numCourse);
+    // ── Identité OFFICIELLE de la course (A48) ───────────────────────────────
+    // ★ MANDAT CORRECTIF A48 (§2) : `overrideKey` est la clé de STOCKAGE
+    //   UNIQUE du ticket (elle porte l'horodatage de liaison, cf. B1-T12) ;
+    //   elle n'est PAS une identité de course. L'ancien code, quand
+    //   `overrideKey` était fourni, INVENTAIT une identité `(99, numCourse+1000)`
+    //   et un `iaMemKey` valant `'${overrideKey}_ia'` : la mémoire IA recevait
+    //   alors un pronostic rangé sous une réunion/course qui n'existe pas, et
+    //   ce pronostic était relu par une clé contradictoire. L'identité est
+    //   désormais TOUJOURS celle du programme : réunion + numéro de course
+    //   réels, jamais dérivés de la clé de stockage.
+    final int numR = _numReunion;
+    final int numC = c.numCourse;
 
     // ── Construire la liste complète des numéros joués ──────────────────────
     final typePariLabel = _typesPari[_typePariIndex];
@@ -3247,11 +3260,20 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
     //   mémorisation du pronostic est SAUTÉE (l'état indéterminé est conservé,
     //   le ticket n'est pas privé de son identité — lui porte `jourProgramme`
     //   séparément).
-    final String? iaMemKey = widget.overrideKey != null
-        ? '${widget.overrideKey}_ia'
-        : (jourProgramme != null
-            ? 'R${numR}C${numC}_$jourProgramme'
-            : null);
+    // ★ MANDAT CORRECTIF A48 (§2) : plus de clé `'${overrideKey}_ia'`.
+    //   La clé mémoire IA est construite depuis la SEULE identité officielle
+    //   (réunion + course réelles + jour du programme) par l'autorité
+    //   centralisée `verifierCleMemoireIa` — identique à celle qui décide, en
+    //   lecture et en écriture, dans `alert_service.dart`. `overrideKey` ne
+    //   participe plus JAMAIS à l'identité mémoire.
+    final String? iaMemKey =
+        verifierCleMemoireIa(
+      iaMemKey: null,
+      numReunion: numR,
+      numCourse: numC,
+      jourProgramme: jourProgramme,
+      ecriture: true,
+    ).cle;
 
     // ── Enregistrer le pronostic IA avec les scores par critère ─────────────
     // C'est ici que l'IA « mémorise » ce qu'elle a prédit AVANT la course,

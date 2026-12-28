@@ -10,7 +10,7 @@ import '../services/data_refresh_service.dart';
 import 'course_detail_screen.dart';
 import '../providers/pmu_provider.dart';
 import '../utils/format_euros.dart';
-import '../utils/date_utils.dart' show identiteDepuisDateStr, jjmmaaaaDepuisDateStr, IdentiteCourse; // ★ BLOC 3 / LOT 2 — A05/A45
+import '../utils/date_utils.dart' show identiteDepuisDateStr, jjmmaaaaDepuisDateStr, IdentiteCourse, verifierCleMemoireIa, CleMemoireIa; // ★ BLOC 3 / LOT 2 — A05/A45, A48
 import '../models/pmu_models.dart';
 import '../models/zt_models.dart';
 import '../services/alert_service.dart';
@@ -3852,9 +3852,32 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
     //     telles qu'elles étaient à l'instant de la décision — alors qu'une
     //     course rechargée ne pourrait que les RECALCULER, ce que le §10
     //     interdit.
-    final String cle = widget.course.iaMemKey ?? widget.course.key;
-    final IaPronostic? fiche = IaMemoryService.instance.getPronostic(cle) ??
-        IaArchiveService.instance.versionRetenue(cle);
+    // ★ MANDAT CORRECTIF A48 (§2) : `iaMemKey` n'est plus une preuve
+    //   d'identité. La clé de lecture est décidée par l'autorité centralisée
+    //   (jour officiel du programme + réunion + course) : clé historique
+    //   retenue si elle CONCORDE, clé canonique sinon, AUCUNE lecture si
+    //   l'identité est indéterminée.
+    //
+    //   ⚠️ AUCUN REPLI N'EST RÉINTRODUIT ICI (mandat A48 §2, 2ᵉ passe) :
+    //   `?? widget.course.key` réintroduisait par la porte de derrière une clé
+    //   que l'autorité venait de REFUSER — et `course.key` porte le jour civil
+    //   de `heureDepart` (donc J+1 pour une course partie après minuit),
+    //   exactement la contamination que la correction interdit. Si l'identité
+    //   n'est pas démontrée, on ne LIT pas de fiche : on passe au repli
+    //   documenté plus bas (la course du programme chargé, recalculée) qui ne
+    //   prétend pas être une identité.
+    final CleMemoireIa decisionCle = verifierCleMemoireIa(
+      iaMemKey: widget.course.iaMemKey,
+      numReunion: widget.course.numReunion,
+      numCourse: widget.course.numCourse,
+      jourProgramme: widget.course.jourProgramme,
+      ecriture: false,
+    );
+    final String? cle = decisionCle.cle;
+    final IaPronostic? fiche = cle == null
+        ? null
+        : (IaMemoryService.instance.getPronostic(cle) ??
+            IaArchiveService.instance.versionRetenue(cle));
     final CaptureProbabilitesT0? capture = fiche?.captureProbabilites;
     if (capture != null) {
       return <Widget>[

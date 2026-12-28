@@ -21,7 +21,7 @@ import '../services/zone_turf_service.dart';
 import '../services/pmu_api_service.dart';
 import '../services/gain_calculator.dart';
 import '../utils/format_euros.dart';
-import '../utils/date_utils.dart' show jjmmaaaaDepuisDateStr; // ★ BLOC 3 / LOT 2 — A29 (date transmise) + MANDAT CORRECTIF (§3) jour du programme
+import '../utils/date_utils.dart' show jjmmaaaaDepuisDateStr, verifierCleMemoireIa, CleMemoireIa; // ★ BLOC 3 / LOT 2 — A29 (date transmise) + MANDAT CORRECTIF (§3) jour du programme + A48
 import '../services/referentiel_paris_pmu.dart'; // ★ ÉTAPE 3 — codes API centraux
 import '../services/branchement_verdict_course.dart'; // ★ B-4.5 — verdict officiel
 import '../services/affichage_gain_structure.dart'; // ★ B-4.5 — affichage structuré
@@ -768,7 +768,25 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
   //
   //  Aucune écriture, aucune horloge, aucun calcul : on LIT une fiche.
   IaPronostic? _ficheTicket(TrackedCourse tc) {
-    final String cle = tc.iaMemKey ?? tc.key;
+    // ★ MANDAT CORRECTIF A48 (§2) : même autorité centrale que
+    //   `mes_paris_screen` et `alert_service` — `iaMemKey` n'est retenue que
+    //   si elle CONCORDE avec l'identité officielle (jour du programme +
+    //   réunion + course). Sinon clé canonique, sinon AUCUNE lecture.
+    //
+    //   ⚠️ AUCUN REPLI `?? tc.key` : il réintroduirait une clé que l'autorité
+    //   vient de REFUSER (`tc.key` porte le jour civil de `heureDepart`, J+1
+    //   pour une course partie après minuit). Identité non démontrée ⇒ pas de
+    //   fiche lue (le bloc « Réussite du pari » ne rend alors rien, comme
+    //   prévu au §10 : aucune probabilité n'est inventée).
+    final CleMemoireIa decisionCle = verifierCleMemoireIa(
+      iaMemKey: tc.iaMemKey,
+      numReunion: tc.numReunion,
+      numCourse: tc.numCourse,
+      jourProgramme: tc.jourProgramme,
+      ecriture: false,
+    );
+    final String? cle = decisionCle.cle;
+    if (cle == null) return null;
     return IaMemoryService.instance.getPronostic(cle) ??
         IaArchiveService.instance.versionRetenue(cle);
   }

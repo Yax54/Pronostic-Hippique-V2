@@ -370,3 +370,158 @@ IdentiteCourse? identiteDepuisCourseKey(String courseKey) {
   );
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★ BLOC 3 / LOT 2 — A48 : CONCORDANCE DE L'IDENTITÉ DE LA MÉMOIRE IA
+//
+//  DÉFAUT MESURÉ (mandat A48) : la clé historique `iaMemKey` d'un ticket était
+//  utilisée COMME IDENTITÉ de la mémoire IA, sans contrôle, avant toute
+//  lecture (`alert_service.dart` sites 4 et 5, `mes_paris_screen`,
+//  `paris_detail_screen`) et avant l'écriture du résultat officiel
+//  (`alert_service.dart` site d'enregistrement). Une clé portant le jour civil
+//  du DÉPART (J+1) — ou un numéro de réunion / de course contradictoire —
+//  devenait donc une preuve d'identité, et le résultat d'une course pouvait
+//  être écrit sous l'identité d'une AUTRE course.
+//
+//  AUTORITÉ D'IDENTITÉ (mandat §2) : jour officiel du PROGRAMME + numéro de
+//  réunion + numéro de course. `iaMemKey` n'est qu'une clé STOCKÉE : elle ne
+//  devient exploitable que si elle CONCORDE avec cette autorité.
+//
+//  RÈGLES, ET RIEN DE PLUS :
+//    • une clé historique CONCORDANTE est conservée TELLE QUELLE (ses suffixes
+//      légitimes — `_ia`, horodatage — sont préservés : aucune réécriture) ;
+//    • une clé historique CONTRADICTOIRE n'est JAMAIS exploitée comme preuve
+//      d'identité ; elle est écartée ;
+//    • si l'identité officielle est DÉMONTRÉE, la clé canonique
+//      `R{nR}C{nC}_JJMMAAAA` est alors utilisée (rattachement au bon
+//      pronostic) ;
+//    • si l'identité officielle n'est PAS démontrée (jour absent / invalide),
+//      AUCUNE clé n'est rendue : l'état indéterminé est conservé, aucune
+//      écriture erronée n'est possible.
+//
+//  Aucune donnée historique n'est réécrite, supprimée ni migrée : cette
+//  fonction ne fait que DÉCIDER d'une clé pour un usage en lecture ou en
+//  écriture, à l'instant où elle est appelée.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Issue de la vérification de concordance d'une clé mémoire IA.
+enum StatutCleMemoireIa {
+  /// La clé historique `iaMemKey` concorde avec l'identité officielle : elle
+  /// est retenue TELLE QUELLE (suffixes légitimes préservés).
+  historiqueConcordante,
+
+  /// La clé historique est CONTRADICTOIRE (autre jour, autre réunion ou autre
+  /// course). Elle est écartée ; la clé canonique est rendue si l'identité
+  /// officielle est démontrée.
+  historiqueContradictoire,
+
+  /// Aucune clé historique exploitable : la clé canonique est rendue quand
+  /// l'identité officielle est démontrée.
+  canonique,
+
+  /// L'identité officielle n'est pas démontrée (jour du programme absent ou
+  /// calendairement invalide) : AUCUNE clé — état indéterminé conservé.
+  indeterminee,
+}
+
+/// Décision d'identité de la mémoire IA pour une course donnée.
+///
+/// [cle] est la SEULE clé que l'appelant a le droit d'utiliser — pour lire
+/// comme pour écrire. `null` signifie « aucune identité démontrée » : ni
+/// lecture, ni écriture.
+class CleMemoireIa {
+  /// Clé à utiliser, ou `null` si aucune identité n'est démontrée.
+  final String? cle;
+
+  /// Clé historique écartée, conservée pour le diagnostic seulement. Elle n'a
+  /// AUCUN statut de preuve d'identité.
+  final String? cleHistoriqueEcartee;
+
+  final StatutCleMemoireIa statut;
+
+  const CleMemoireIa._({
+    required this.cle,
+    required this.cleHistoriqueEcartee,
+    required this.statut,
+  });
+
+  @override
+  String toString() =>
+      'CleMemoireIa(${statut.name}, cle=$cle'
+      '${cleHistoriqueEcartee == null ? '' : ', ecartee=$cleHistoriqueEcartee'})';
+}
+
+/// Vérifie la concordance de [iaMemKey] avec l'identité OFFICIELLE de la
+/// course, et rend la clé mémoire IA réellement utilisable.
+///
+/// [jourProgramme] est le jour officiel du programme (`JJMMAAAA`, ou ISO) ;
+/// [numReunion] et [numCourse] viennent du ticket, jamais de la clé.
+///
+/// `iaMemKey` n'est RETENUE que si elle porte la même réunion, la même course
+/// ET le même jour que l'identité officielle. Un suffixe (`_ia`, horodatage)
+/// est toléré : une clé spécifique légitime est conservée TELLE QUELLE.
+///
+/// [ecriture] distingue les deux usages, sans changer la règle de fond :
+///   • `true`  (écriture d'un résultat officiel en mémoire IA) : l'identité
+///     doit être DÉMONTRÉE. Sans jour de programme établi, aucune clé n'est
+///     rendue — l'état indéterminé est conservé, aucune écriture erronée ;
+///   • `false` (lecture) : la contradiction est refusée de la même manière,
+///     mais une clé historique dont les NUMÉROS concordent n'est pas écartée
+///     au seul motif que le jour du programme n'est pas connu : aucun jour
+///     n'est alors inventé, la clé est lue telle qu'elle a été enregistrée.
+CleMemoireIa verifierCleMemoireIa({
+  required String? iaMemKey,
+  required int numReunion,
+  required int numCourse,
+  required String? jourProgramme,
+  required bool ecriture,
+}) {
+  final String? jourOfficiel = jjmmaaaaDepuisDateStr(jourProgramme);
+  final String? historique =
+      (iaMemKey == null || iaMemKey.trim().isEmpty) ? null : iaMemKey.trim();
+
+  // ── 1. La clé historique peut-elle être retenue ? ─────────────────────────
+  //  Réunion et course doivent TOUJOURS correspondre : une clé qui désigne une
+  //  autre course est contradictoire, quel que soit le jour.
+  //  Le JOUR doit correspondre quand il est connu des deux côtés ; un jour
+  //  inconnu d'un côté ne prouve rien et n'autorise aucune supposition.
+  if (historique != null) {
+    final IdentiteCourse? id = identiteDepuisCourseKey(historique);
+    final bool numerosConcordent = id != null &&
+        id.numReunion == numReunion &&
+        id.numCourse == numCourse;
+    // Jour démontré des deux côtés et identique ⇒ concordance totale.
+    final bool jourConcorde =
+        jourOfficiel != null && id != null && id.jour == jourOfficiel;
+    // Jour non démontré côté officiel : pour une LECTURE seulement, et à
+    // condition que les numéros concordent, la clé historique est conservée.
+    final bool jourNonDemonstreEnLecture =
+        !ecriture && jourOfficiel == null && numerosConcordent;
+
+    if (numerosConcordent && (jourConcorde || jourNonDemonstreEnLecture)) {
+      return CleMemoireIa._(
+        cle: historique,
+        cleHistoriqueEcartee: null,
+        statut: StatutCleMemoireIa.historiqueConcordante,
+      );
+    }
+  }
+
+  // ── 2. Identité officielle non démontrée ⇒ aucune clé (écriture) ─────────
+  if (jourOfficiel == null) {
+    return CleMemoireIa._(
+      cle: null,
+      cleHistoriqueEcartee: historique,
+      statut: StatutCleMemoireIa.indeterminee,
+    );
+  }
+
+  // ── 3. Clé canonique, construite depuis la SEULE identité officielle ─────
+  return CleMemoireIa._(
+    cle: 'R${numReunion}C${numCourse}_$jourOfficiel',
+    cleHistoriqueEcartee: historique,
+    statut: historique != null
+        ? StatutCleMemoireIa.historiqueContradictoire
+        : StatutCleMemoireIa.canonique,
+  );
+}
+
