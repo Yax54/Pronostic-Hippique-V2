@@ -1127,14 +1127,35 @@ class AlertService extends ChangeNotifier {
   ///   • les identifiants qui ne portent aucune identité (`conseil_ia_…`,
   ///     `derniere_chance_…`, `gainTardif_…`).
   ///
-  /// ⚠️ RÈGLE UNIQUE, SANS EXCEPTION POUR LES CLÉS HISTORIQUES : le payload
-  ///    est confronté aux DONNÉES RÉELLES des suivis et n'est retenu que si
-  ///    l'identité est DÉMONTRÉE sur les TROIS critères (réunion, course,
-  ///    JOUR OFFICIEL DU PROGRAMME) par `identiteCourseDemontree`. Un suivi
-  ///    dont `jourProgramme` n'est pas établi est INDÉTERMINÉ : il n'est
-  ///    jamais retenu, même si sa `storageKey` est littéralement égale au
-  ///    payload — une clé de stockage datée du jour du départ n'est pas une
-  ///    preuve, et coïncider avec elle n'en crée pas une.
+  /// ⚠️ LA PROVENANCE DE L'IDENTIFIANT N'EST PAS L'IDENTITÉ DE LA COURSE.
+  ///    Deux questions distinctes, deux réponses distinctes :
+  ///
+  ///    ① PROVENANCE DU PAYLOAD — d'où vient cet identifiant ?
+  ///       `storageKey` est publiée par `genererIdentifiantTicket(baseKey)` :
+  ///       `'<baseKey>_<horodatage>[-<compteur>]'`, et elle est rendue UNIQUE
+  ///       par la boucle qui la génère (ni une autre storageKey, ni un autre
+  ///       identifiant réservé ne peut lui être égal). C'est une provenance
+  ///       INDÉPENDANTE de toute date : un payload littéralement égal à la
+  ///       `storageKey` d'un suivi désigne CE suivi et aucun autre. Cette
+  ///       liaison durable est conservée — la supprimer arbitrairement
+  ///       empêcherait d'ouvrir un ticket parfaitement identifié.
+  ///
+  ///    ② IDENTITÉ OFFICIELLE DE LA COURSE — quel jour, quelle réunion,
+  ///       quelle course ? Elle ne se déduit JAMAIS du payload : elle exige
+  ///       que le suivi porte un JOUR DU PROGRAMME ÉTABLI
+  ///       (`jjmmaaaaDepuisDateStr(tc.jourProgramme) != null`).
+  ///
+  ///    ⇒ Conséquence stricte : une liaison durable exacte dont le suivi n'a
+  ///      pas de jour de programme établi reste INDÉTERMINÉE et est REFUSÉE.
+  ///      Une clé historique datée du jour du DÉPART n'est pas une preuve, et
+  ///      une concordance de dates ne prouve pas la provenance officielle du
+  ///      payload. Une liaison durable exacte dont le suivi porte un jour
+  ///      officiel établi n'est, elle, jamais supprimée.
+  ///
+  /// Pour un payload qui n'est PAS une `storageKey` (identifiants composés :
+  /// `..._disq_…`, `..._<jour>_resultat`, `conseil_ia_…`, …), l'identité est
+  /// confrontée aux DONNÉES RÉELLES des suivis via `identiteCourseDemontree`
+  /// (réunion, course, JOUR OFFICIEL DU PROGRAMME).
   /// Plusieurs suivis démontrés pour une même course ⇒ aucune sélection
   /// arbitraire : on ouvre l'onglet Suivi, sans ticket ciblé.
   CibleDeepLink resoudreCibleDeepLink(String payload) {
@@ -1143,7 +1164,29 @@ class AlertService extends ChangeNotifier {
       return const CibleDeepLink(ouvrirSuivi: false, motif: 'payload vide');
     }
 
-    // Identité complète portée par le payload (R, C, jour).
+    // ① LIAISON DURABLE EXACTE — provenance démontrée par construction.
+    //    Retenue SEULEMENT si le suivi porte un jour de programme établi :
+    //    sans lui, l'identité officielle est indéterminée (refus).
+    final TrackedCourse? suiviExact = _trackedCourses[brut] ??
+        _trackedCourses.values
+            .where((TrackedCourse t) => t.storageKey == brut)
+            .firstOrNull;
+    if (suiviExact != null) {
+      if (jjmmaaaaDepuisDateStr(suiviExact.jourProgramme) == null) {
+        return const CibleDeepLink(
+          ouvrirSuivi: false,
+          motif: 'liaison durable exacte mais jour du programme non établi '
+              '⇒ identité officielle indéterminée',
+        );
+      }
+      return CibleDeepLink(
+        storageKey: brut,
+        ouvrirSuivi: true,
+        motif: 'liaison durable exacte, jour du programme établi',
+      );
+    }
+
+    // ② Identité complète portée par le payload (R, C, jour).
     final identifiant = identiteDepuisCourseKey(brut);
     if (identifiant == null || identifiant.jour == null) {
       return const CibleDeepLink(
