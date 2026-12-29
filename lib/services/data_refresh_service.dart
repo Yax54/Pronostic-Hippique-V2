@@ -1637,8 +1637,51 @@ class DataRefreshService extends ChangeNotifier {
         return false;
       }
 
+      // ═══════════════════════════════════════════════════════════════════
+      //  ★ DÉFAUT CORRIGÉ — `disqualifies` / `retraits` ÉTAIENT UN MOTIF DE
+      //    JOURNALISATION, PAS UNE EXCLUSION.
+      //
+      //  ── MESURÉ AVANT CORRECTION (§2.3, sonde `zz_sonde_dq_dans_recalcul`) ──
+      //
+      //    Chevaux 1, 2, 3 au départ ; le n°2 officiellement DISQUALIFIÉ
+      //    (`disqualifies: [2]`) :
+      //      • `reAnalyserCourse` rendait `true` et réinjectait la course ;
+      //      • `scoresIA.keys` valait `[1, 2, 3]` — le DISQUALIFIÉ RESTAIT
+      //        dans le recalcul ;
+      //      • `partantsActifs` valait `[1, 2, 3]`, car le seul filtre était
+      //        `!p.estHorsCourse`, et `statutPmu` n'était jamais posé (le
+      //        parseur ne le transmettait pas : défaut jumeau corrigé dans
+      //        `zone_turf_service.dart`) ;
+      //      • les deux listes n'étaient lues qu'aux l. suivantes, pour
+      //        composer le libellé `'DQ: N°2'` / `'Retrait: N°…'`.
+      //
+      //  ── CE QUI CHANGE, ET RIEN DE PLUS ──────────────────────────────────
+      //
+      //    Les numéros explicitement EXCLUS par l'appelant — ceux dont la
+      //    source a dit qu'ils étaient disqualifiés ou retirés — sortent du
+      //    périmètre du calcul, au même titre qu'un `estHorsCourse`.
+      //
+      //    Aucune formule, aucun poids, aucun seuil, aucun critère : le
+      //    moteur reçoit simplement une liste de partants qui ne contient
+      //    plus le cheval disqualifié. Le contrat « aucun partant actif ⇒
+      //    refus » est inchangé et s'applique APRÈS exclusion.
+      //
+      //    ⚠️ NON-RÉINTRODUCTION : l'exclusion n'est pas mémorisée ici. Elle
+      //       est DURABLE parce que la source continue de publier le statut
+      //       et que le parseur le transporte désormais dans `statutPmu`
+      //       (`estHorsCourse` ⇒ exclu de toute réanalyse ultérieure, même
+      //       sans repasser les listes). Aucun état parallèle, aucune liste
+      //       persistée, aucun mécanisme nouveau.
+      // ═══════════════════════════════════════════════════════════════════
+      final Set<int> exclusExplicitement = <int>{
+        ...disqualifies,
+        ...retraits,
+      };
+
       final partantsActifs = course.partants
           .where((p) => !p.estHorsCourse)
+          .where((p) =>
+              !exclusExplicitement.contains(int.tryParse(p.numero) ?? -1))
           .toList();
       if (partantsActifs.isEmpty) return false;
 

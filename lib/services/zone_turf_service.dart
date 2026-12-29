@@ -2732,6 +2732,45 @@ class ZoneTurfService {
         }
         // Aucun fallback : une absence reste une absence.
 
+        // ═══════════════════════════════════════════════════════════════
+        //  ★ DÉFAUT CORRIGÉ — LE STATUT HORS COURSE ÉTAIT JETÉ.
+        //
+        //  `ZtPartant.statutPmu` existe (`zt_models.dart:170`, défaut
+        //  `'PARTANT'`, lu par `estHorsCourse`) et ce parseur ne le posait
+        //  JAMAIS : tous les partants arrivaient avec le défaut. Un cheval
+        //  publié `DISQUALIFIE` (ou `ARRETE`, `TOMBE`, …) restait donc
+        //  `estHorsCourse == false` en RAM. C'est la cause du défaut mesuré
+        //  par la sonde `zz_sonde_dq_dans_recalcul` (statuts observés
+        //  `[PARTANT, PARTANT, PARTANT]` pour un cheval disqualifié).
+        //
+        //  ── CE QUI EST TRANSMIS, ET RIEN DE PLUS ───────────────────────
+        //    Le statut BRUT est conservé tel quel quand il fait partie de la
+        //    table FERMÉE des statuts « hors course » que `estHorsCourse`
+        //    reconnaît déjà ; sinon la valeur par défaut `'PARTANT'` reste
+        //    inchangée. Aucune table nouvelle, aucune normalisation nouvelle :
+        //    le champ porte la valeur que le modèle déclarait attendre.
+        //
+        //  ⚠️ POURQUOI NE PAS TRANSMETTRE TOUT STATUT BRUT : les libellés
+        //     d'administration (`DECLARE_PARTANT`, `PROGRAMME`, …) ne sont pas
+        //     des états de course. Les verser dans `statutPmu` ferait de
+        //     `statutPmu != 'PARTANT'` (lu par la surveillance ELO) un
+        //     « non-partant » par défaut — une exclusion inventée. Seuls les
+        //     états réellement hors course sont transportés.
+        //
+        //  ⚠️ NON-PARTANT : le filtre ci-dessus (`== 'NON_PARTANT' ⇒ continue`)
+        //     reste en place, inchangé. Le comportement « un NON_PARTANT n'est
+        //     plus dans `partants` » est celui que mesurent les témoins
+        //     existants (A52-5b, A48-T) : il n'est pas touché.
+        // ═══════════════════════════════════════════════════════════════
+        final String statutBrut =
+            (pm['statut'] as String? ?? '').trim().toUpperCase();
+        const Set<String> statutsHorsCourse = <String>{
+          'DISQUALIFIE', 'DISQUALIFIED', 'NON_PARTANT', 'ARRETE', 'TOMBE',
+          'ABANDONNE', 'DISTANCE', 'RETRAIT',
+        };
+        final String statutPmu =
+            statutsHorsCourse.contains(statutBrut) ? statutBrut : 'PARTANT';
+
         partants.add(ZtPartant(
           numero: (pm['numPmu'] ?? pm['numero'] ?? 0).toString(),
           nom: pm['nom'] as String? ?? '',
@@ -2742,6 +2781,7 @@ class ZoneTurfService {
           record: recordStr,
           musique: musiqueGlobale,
           cote: coteVal > 0 ? coteVal.toStringAsFixed(1) : '',
+          statutPmu: statutPmu,
           // ★ RM-05-a1 : état observable (aucun consommateur existant ne
           //   le lit ; la formule et `_scoreCote` sont inchangés).
           coteAdmissibilite: coteAdm,
