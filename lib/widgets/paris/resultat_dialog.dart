@@ -201,6 +201,8 @@ class _ResultatDialogState extends State<ResultatDialog> {
                   gagnant: _gagnant!,
                   position: null,
                   gainEstime: gain,
+                  storageKeySuivi: widget.course.storageKey,
+                  jourProgramme: widget.course.jourProgramme,
                 );
               }
               Navigator.pop(context);

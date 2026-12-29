@@ -154,6 +154,54 @@ class AlertTile extends StatelessWidget {
             _handling.remove(alert.id);
           });
 
+          // ★ MANDAT CORRECTIF R1 (§1.5) — LA PROVENANCE AVANT LA NAVIGATION.
+          //
+          //   DÉFAUT MESURÉ AVANT CORRECTION : l'identifiant d'une alerte de
+          //   suivi est COMPOSÉ (`'${storageKey}_imminent'`, `_encours`,
+          //   `_depart_…`, `_resultat`, `_disq_final`, `_added_`, `_result_`).
+          //   Il n'égalait donc jamais une `storageKey` ; la résolution
+          //   retombait sur l'identité officielle reconstituée à partir de la
+          //   date CONTENUE DANS LA CLÉ, qui peut être un jour civil de départ
+          //   historique. Un tap sur la notification du ticket A ouvrait le
+          //   ticket B de mêmes R/C dont le jour officiel coïncidait.
+          //
+          //   APRÈS : `resoudreCibleDeepLink` décide seule de la cible, à partir
+          //   de la liaison durable EXACTE et de l'identité officielle. Ici on
+          //   ne fait plus AUCUNE recherche par ressemblance : on consomme
+          //   `cible.storageKey` et, pour la course, le seul repli autorisé par
+          //   `cible.autoriseRepliCourse`.
+          final cible = alertSvc.resoudreCibleDeepLink(
+            alert.id,
+            depuisNotification: true,
+            alerte: alert,
+          );
+          final cleCible = cible.storageKey;
+          final TrackedCourse? suiviCible =
+              cleCible == null ? null : alertSvc.trackedCourses[cleCible];
+
+          // Un résultat individuel, même historique, ne retombe jamais sur une
+          // autre course/fiche. Les gains tardifs ont leur branche dédiée
+          // ci-dessous.
+          if (cible.ticketExclusif && alert.type != AlertType.gainTardif) {
+            alertSvc.markRead(alert.id);
+            if (context.mounted) {
+              if (suiviCible != null) {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ParisDetailScreen(
+                      tracked: suiviCible,
+                      alertSvc: alertSvc,
+                    ),
+                  ),
+                );
+              } else {
+                context.read<NavigationNotifier>().goTo(6);
+              }
+            }
+            return;
+          }
+
           if (alert.numReunion != null && alert.numCourse != null) {
             // ★ MANDAT IDENTITE (§5.2) — UNE ALERTE NE DOIT OUVRIR NI UN PARI
             //   NI UNE COURSE ÉTRANGÈRE.
@@ -179,44 +227,37 @@ class AlertTile extends StatelessWidget {
             final drs = DataRefreshService.instance;
             ZtReunion? foundReunion;
             ZtCourse? foundCourse;
-            if (jourOfficiel != null) {
+            // ★ R1 (§1.5) — le repli vers une fiche de COURSE n'est ouvert que
+            //   sur une véritable alerte de course dont l'identité officielle
+            //   est démontrée (`autoriseRepliCourse`). Un ticket individuel
+            //   refusé n'ouvre JAMAIS la course d'un autre pari.
+            //   Plusieurs couples distincts correspondants ⇒ aucune fiche.
+            if (jourOfficiel != null && cible.autoriseRepliCourse) {
+              final candidatsCourse = <({ZtReunion reunion, ZtCourse course})>[];
               for (final r in drs.reunions) {
                 for (final c in r.courses) {
-                  if (!identiteCourseDemontree(
+                  if (identiteCourseDemontree(
                     numReunionTicket: alert.numReunion!,
                     numCourseTicket: alert.numCourse!,
-                    jourProgrammeTicket: alert.jourProgramme,
+                    jourProgrammeTicket: jourOfficiel,
                     codeReunionCourse: r.code,
                     numCourseCourse: c.numCourse,
                     jourProgrammeCourse: c.jourProgrammeJjmmaaaa,
                   )) {
-                    continue;
+                    candidatsCourse.add((reunion: r, course: c));
                   }
-                  foundReunion = r;
-                  foundCourse = c;
-                  break;
                 }
-                if (foundCourse != null) break;
+              }
+              if (candidatsCourse.length == 1) {
+                foundReunion = candidatsCourse.single.reunion;
+                foundCourse = candidatsCourse.single.course;
               }
             }
 
-            // Suivi : identité officielle complète exigée. Si PLUSIEURS
-            // tickets correspondent (même course, même jour), on ne choisit
-            // pas arbitrairement : aucun n'est retenu comme cible.
-            TrackedCourse? foundTracked;
-            if (jourOfficiel != null) {
-              final candidats = <TrackedCourse>[];
-              for (final entry in alertSvc.trackedCourses.entries) {
-                final tc = entry.value;
-                if (tc.numReunion != alert.numReunion) continue;
-                if (tc.numCourse != alert.numCourse) continue;
-                if (jjmmaaaaDepuisDateStr(tc.jourProgramme) != jourOfficiel) {
-                  continue;
-                }
-                candidats.add(tc);
-              }
-              if (candidats.length == 1) foundTracked = candidats.first;
-            }
+            // Suivi : la cible est celle décidée par le résolveur, jamais une
+            // autre. Plusieurs tickets correspondants ⇒ `storageKey` nulle ⇒
+            // aucune carte de pari sélectionnée.
+            final TrackedCourse? foundTracked = suiviCible;
 
             // ★ CHANTIER 2/3 — UNE ALERTE DE GAIN TARDIF MÈNE À LA DÉCISION.
             //
@@ -262,16 +303,17 @@ class AlertTile extends StatelessWidget {
               //  retenu que s'il s'y rattache explicitement. Sinon, la décision
               //  du ticket lié est présentée (le suivi n'est pas une preuve
               //  d'identité du ticket concerné).
-              String idTicket = '';
-              const prefixe = 'gainTardif_';
-              if (alert.id.startsWith(prefixe)) {
-                idTicket = alert.id.substring(prefixe.length);
-              }
+              // ★ R1 (§1.5) — l'identifiant durable est désormais fixé par le
+              //   résolveur commun ; une alerte incohérente ou dupliquée
+              //   refusée par celui-ci ne rouvre plus de décision via la
+              //   branche profil. Le préfixe `gainTardif_` et son sens sont
+              //   inchangés.
+              final String idTicket = cible.idTicketGain ?? '';
               final TrackedCourse? suiviDeCeTicket =
-                  (foundTracked != null &&
+                  (suiviCible != null &&
                           idTicket.isNotEmpty &&
-                          foundTracked.idTicketLie == idTicket)
-                      ? foundTracked
+                          suiviCible.idTicketLie == idTicket)
+                      ? suiviCible
                       : null;
 
               if (suiviDeCeTicket != null) {
@@ -289,25 +331,28 @@ class AlertTile extends StatelessWidget {
                 return;
               }
 
+              // ★ R1 (§1.5) — CE CLIC CONCERNE UNE SEULE NOTIFICATION
+              //   INDIVIDUELLE DE GAIN. On ne présente jamais la décision d'un
+              //   AUTRE ticket de la même course : la liste générale des
+              //   décisions d'une course reste dans Mes Paris et dans le
+              //   détail de course.
               final pmu = context.read<PmuProvider>();
+              final lies = pmu.predictions.where(
+                (p) => idTicket.isNotEmpty && p.id == idTicket,
+              ).toList();
               UserPrediction? ticketLie;
-              if (idTicket.isNotEmpty) {
-                for (final p in pmu.predictions) {
-                  if (p.id == idTicket) {
-                    ticketLie = p;
-                    break;
-                  }
+              if (lies.length == 1) {
+                final p = lies.single;
+                final jourP = jjmmaaaaDepuisDateStr(p.dateStr);
+                if (p.numReunion == alert.numReunion &&
+                    p.numCourse == alert.numCourse &&
+                    (alert.jourProgramme == null ||
+                        (jourOfficiel != null && jourP == jourOfficiel))) {
+                  ticketLie = p;
                 }
               }
-              // Le jour vient du champ OFFICIEL (jamais de la date historique
-              // de départ). `null` ⇒ seul le ticket lié exact est présenté.
-              final decisions = decisionsEnAttenteDeCourse(
-                pmu.predictions,
-                numReunion: alert.numReunion!,
-                numCourse: alert.numCourse!,
-                jourProgramme: jourOfficiel,
-                ticketLie: ticketLie,
-              );
+              final decision = decisionEnAttenteDuTicket(ticketLie);
+              final decisions = [if (decision != null) decision];
 
               if (decisions.isNotEmpty) {
                 if (context.mounted) {
@@ -372,7 +417,7 @@ class AlertTile extends StatelessWidget {
                   context,
                   MaterialPageRoute(
                     builder: (_) => ParisDetailScreen(
-                      tracked: foundTracked!,
+                      tracked: foundTracked,
                       alertSvc: alertSvc,
                     ),
                   ),

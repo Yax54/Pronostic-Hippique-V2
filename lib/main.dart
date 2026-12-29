@@ -1347,7 +1347,15 @@ class _MainNavigationState extends State<MainNavigation>
           //   exact, sinon identité officielle démontrée jour+R+C ; jour de
           //   programme inconnu du ticket ⇒ aucune cible). Aucune comparaison
           //   permissive, aucun fallback vers la première carte.
-          final cible = AlertService.instance.resoudreCibleDeepLink(courseKey);
+          // ★ MANDAT CORRECTIF R1 (§1.5) — le payload natif est un IDENTIFIANT
+          //   D'ALERTE (courseKey = alert.id), pas une identité officielle de
+          //   course. `depuisNotification: true` interdit le repli « clé de
+          //   course canonique » qui, pour un payload nu R/C/date sans alerte
+          //   ni provenance, fabriquait une cible par simple ressemblance.
+          final cible = AlertService.instance.resoudreCibleDeepLink(
+            courseKey,
+            depuisNotification: true,
+          );
           if (cible.ouvrirSuivi) {
             navNotifier.requestMesParisSuivi(); // index 6 + onglet Suivi (1)
           } else {

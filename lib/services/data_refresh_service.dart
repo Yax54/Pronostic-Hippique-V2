@@ -780,15 +780,34 @@ class DataRefreshService extends ChangeNotifier {
   // Compare l'état précédent des partants avec le nouvel état.
   // Pour chaque cheval qui disparaît (ou passe en statut hors course) :
   //   1. Log de détection
-  //   2. Notification push via AlertService
-  //   3. Recalcul IA via reAnalyserCourse()
+  //   2. Recalcul IA via reAnalyserCourse()
+  //   3. Notification honnête du retrait / du résultat RÉEL du recalcul
+  //
+  // ★ MANDAT CORRECTIF R2 (§2.2) — L'ORDRE EST LA CORRECTION.
+  //
+  //   DÉFAUT MESURÉ AVANT CORRECTION : l'alerte et la bulle annonçaient
+  //   « Pronostic IA recalculé automatiquement. » / « Nouveau pronostic IA
+  //   disponible. » AVANT l'appel `await reAnalyserCourse(...)`, dont le bool
+  //   de retour était ignoré. Un recalcul REFUSÉ (aucun partant actif après
+  //   retrait des derniers partants, identité non démontrée, reset en cours)
+  //   produisait donc un message de succès mensonger.
+  //
+  //   APRÈS : détection → recalcul → notification HONNÊTE (le message suit le
+  //   bool réel, jamais une supposition). Une reprise obsolète (reset ou
+  //   changement de génération pendant l'`await`) n'écrit ni alerte ni bulle.
   Future<void> _detecterNonPartants(List<ZtReunion> nouvellesReunions) async {
+    final generationAuDebut = _generationCache;
+    final alertSvc = AlertService.instance;
+    final generationAlerteAuDebut = alertSvc.generationEtatPourEmission;
+
     for (final reunion in nouvellesReunions) {
       final numRMatch = RegExp(r'R(\d+)').firstMatch(reunion.code);
       final numR = numRMatch != null
           ? int.tryParse(numRMatch.group(1) ?? '1') ?? 1 : 1;
 
       for (final course in reunion.courses) {
+        // ★ R2 — une boucle suspendue par un reset ne continue pas.
+        if (_estObsolete(generationAuDebut)) return;
         // Ne détecter que pour les courses pas encore terminées
         final now = DateTime.now();
         final diffMin = course.heureDateTime.difference(now).inMinutes;
@@ -850,38 +869,64 @@ class DataRefreshService extends ChangeNotifier {
         debugPrint('[DataRefresh] ⚠️ Non-partants détectés dans $courseKey : '
             '${vraimentsNouveaux.map((n) => "N°$n").join(", ")}');
 
-        // ── Notification via AlertService ─────────────────────────────
-        // Construire le message de notification
-        final numsStr    = vraimentsNouveaux.map((n) => 'N°$n').join(', ');
-        final alertId    = '${courseKey}_np_${vraimentsNouveaux.join("_")}';
-        final nomCourse  = course.nom.isNotEmpty ? course.nom : 'Course ${course.numCourse}';
+        // ── Recalcul IA sans les chevaux retirés ──────────────────────
+        // ── puis notification HONNÊTE du retrait (R2) ──────────────────
+        final numsStr = vraimentsNouveaux.map((n) => 'N°$n').join(', ');
+        final alertId = '${courseKey}_np_${vraimentsNouveaux.join("_")}';
+        final nomCourse = course.nom.isNotEmpty
+            ? course.nom
+            : 'Course ${course.numCourse}';
 
-        // On utilise le type rappelMise pour signaler l'alerte non-partant
-        AlertService.instance.ajouterAlertNonPartant(
-          alertId:    alertId,
-          courseKey:  courseKey,
-          nomCourse:  nomCourse,
-          hippodrome: reunion.lieu,
-          numsStr:    numsStr,
+        // Le bool provient du calcul RÉEL, jamais d'une valeur supposée.
+        final bool recalculReel = await reAnalyserCourse(
+          courseKey: courseKey,
+          course: course,
+          codeReunionSource: reunion.code,
+          retraits: vraimentsNouveaux,
         );
 
-        // ★ v9.94 Amél. 1+2 : Bulle nonPartant avec scope AlertConfig + ligne pronostic
-        // Amél. 2 : respecter le scope (favoris/suivies/toutes) comme les notifications push
-        if (AlertService.instance.coursePasseFiltrePublic(courseKey)) {
+        // Une reprise obsolète ne peut écrire d'alarmes ou afficher de bulle.
+        if (_estObsolete(generationAuDebut)) return;
+        if (!alertSvc.generationEtatAutoriseEmission(
+            generationAlerteAuDebut)) {
+          continue;
+        }
+
+        // N'attester le jour de l'alerte que si le R/C construit par le
+        // détecteur concorde aussi avec la vraie réunion parente.
+        final jourAlerte = identiteCourseDemontree(
+          numReunionTicket: numR,
+          numCourseTicket: course.numCourse,
+          jourProgrammeTicket: jourProg,
+          codeReunionCourse: reunion.code,
+          numCourseCourse: course.numCourse,
+          jourProgrammeCourse: course.jourProgrammeJjmmaaaa,
+        ) ? jourProg : null;
+
+        // Le retrait reste notifié même si le calcul n'a pas pu être confirmé.
+        alertSvc.ajouterAlertNonPartant(
+          alertId: alertId,
+          courseKey: courseKey,
+          nomCourse: nomCourse,
+          hippodrome: reunion.lieu,
+          numsStr: numsStr,
+          recalculReel: recalculReel,
+          jourProgramme: jourAlerte,
+        );
+
+        // ★ v9.94 Amél. 1+2 : Bulle nonPartant avec scope AlertConfig + ligne
+        // pronostic. Amél. 2 : respecter le scope (favoris/suivies/toutes).
+        if (!_estObsolete(generationAuDebut) &&
+            alertSvc.generationEtatAutoriseEmission(generationAlerteAuDebut) &&
+            alertSvc.coursePasseFiltrePublic(courseKey)) {
           IaBubbleOverlayState.afficher(
             '⚠️ $numsStr retiré(s) de $nomCourse (${reunion.lieu})\n'
-            '→ Nouveau pronostic IA disponible.',  // Amél. 1 : ligne pronostic
+            '${recalculReel
+                ? "→ Nouveau pronostic IA disponible."
+                : "→ Recalcul IA non confirmé."}',
             type: 'nonPartant',
           );
         }
-
-        // ── Recalcul IA sans les chevaux retirés ──────────────────────
-        await reAnalyserCourse(
-          courseKey:  courseKey,
-          course:     course,
-          codeReunionSource: reunion.code,
-          retraits:   vraimentsNouveaux,
-        );
       }
     }
   }

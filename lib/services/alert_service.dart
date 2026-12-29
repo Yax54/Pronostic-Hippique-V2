@@ -201,6 +201,9 @@ class AppAlert {
   ///     anciennes notifications, aucune clé stockée modifiée ;
   ///   • présent ⇒ identité officielle utilisable pour un rapprochement.
   final String? jourProgramme;
+  /// Clé durable EXISTANTE du suivi émetteur ; null si alerte de course/globale
+  /// ou historique sans liaison. Ne sert ni au calcul ni à la déduplication.
+  final String? storageKeySuivi;
   final DateTime? heureDepart;  // heure réelle de la course (pour affichage)
   // ★ R21 tour 19 (§2/§3) — ÉTAT DE PRISE EN CHARGE, DISTINCT DE L'ENREGISTREMENT.
   //
@@ -258,6 +261,7 @@ class AppAlert {
     this.numCourse,
     this.dateStrCourse,
     this.jourProgramme,
+    this.storageKeySuivi,
     this.heureDepart,
     this.priseEnCharge = true,
   });
@@ -276,6 +280,7 @@ class AppAlert {
     //    `priseEnCharge` : le cas historique reste IDENTIQUE au caractère près,
     //    donc aucune version antérieure n'a rien à ignorer).
     if (jourProgramme != null) 'jourProgramme': jourProgramme,
+    if (storageKeySuivi != null) 'storageKeySuivi': storageKeySuivi,
     'heureDepart': heureDepart?.toIso8601String(),
     // ⚠️ ÉCRIT SEULEMENT QUAND IL PORTE UNE INFORMATION.
     //   Le cas normal (alerte prise en charge) est CELUI D'AVANT : le champ
@@ -296,6 +301,9 @@ class AppAlert {
     numCourse: j['numCourse'] as int?,
     dateStrCourse: j['dateStrCourse'] as String?,
     jourProgramme: j['jourProgramme'] as String?,
+    storageKeySuivi: j['storageKeySuivi'] is String
+        ? j['storageKeySuivi'] as String
+        : null,
     heureDepart: j['heureDepart'] != null
         ? DateTime.tryParse(j['heureDepart'] as String)
         : null,
@@ -313,21 +321,34 @@ class AppAlert {
 // exact, ou identité officielle unique). `null` avec [ouvrirSuivi] vrai ⇒
 // ouvrir l'onglet Suivi sans sélection arbitraire (aucun ticket ou plusieurs).
 // `ouvrirSuivi` faux ⇒ aucune cible démontrée : ouvrir Mes Paris sans scroll.
+// [ticketExclusif] interdit toute substitution par une course ou un autre
+// pari. [autoriseRepliCourse] n'est vrai que pour une véritable alerte de
+// course à l'identité démontrée. [idTicketGain] n'est renseigné que si la
+// provenance de l'alerte gainTardif est cohérente ; ce champ autorise une
+// recherche du seul pari durable même si son suivi temporaire a disparu.
 class CibleDeepLink {
   final String? storageKey;
   final bool ouvrirSuivi;
   final String motif;
+  final bool ticketExclusif;
+  final bool autoriseRepliCourse;
+  final String? idTicketGain;
 
   const CibleDeepLink({
     this.storageKey,
     required this.ouvrirSuivi,
     required this.motif,
+    this.ticketExclusif = false,
+    this.autoriseRepliCourse = false,
+    this.idTicketGain,
   });
 
   @override
   String toString() =>
       'CibleDeepLink(storageKey: $storageKey, ouvrirSuivi: $ouvrirSuivi, '
-      'motif: $motif)';
+      'motif: $motif, ticketExclusif: $ticketExclusif, '
+      'autoriseRepliCourse: $autoriseRepliCourse, '
+      'idTicketGain: $idTicketGain)';
 }
 
 enum AlertScope {
@@ -1074,6 +1095,19 @@ class AlertService extends ChangeNotifier {
 
   AlertConfig get config => _config;
   List<AppAlert> get alerts => List.unmodifiable(_alerts.reversed);
+
+  // ★ MANDAT CORRECTIF R2 (§2.2) — ACCÈS EN LECTURE SEULE À L'ESTAMPE D'ÉTAT.
+  //
+  //   Déplacer une annonce APRÈS un `await` (le recalcul IA) expose à un
+  //   reset / rechargement survenu pendant l'attente : une notification
+  //   « née » dans l'ancien état ne doit pas être réémise dans le nouveau.
+  //   Ces deux accès réutilisent l'estampille DÉJÀ incrémentée par le reset
+  //   et par `recharger()` et le verrou DÉJÀ contrôlé dans `_addAlert`.
+  //   Aucun nouveau compteur, aucune nouvelle barrière.
+  int get generationEtatPourEmission => _generationEtat;
+
+  bool generationEtatAutoriseEmission(int generation) =>
+      !_resetEnCours && generation == _generationEtat;
   int get unreadCount => _alerts.where((a) => !a.isRead).length;
   Map<String, TrackedCourse> get trackedCourses => Map.unmodifiable(_trackedCourses);
 
@@ -1103,133 +1137,269 @@ class AlertService extends ChangeNotifier {
     final cle = 'R${numReunion}C${numCourse}_$jp';
     return (_disqDetectes[cle] ?? {}).toList()..sort();
   }
-  /// ★ MANDAT IDENTITE (§5.3) — RÉSOLUTION DE LA CIBLE D'UN DEEP-LINK.
-  ///
-  /// Le payload natif (`deep_link_course_key`) porte un `id` d'alerte, pas une
-  /// identité officielle. L'ancien code le rapprochait des suivis par
-  /// `contains` puis par `identitesCompatibles` (jour inconnu ⇒ `true`), et
-  /// `_scrollToCourse` retombait sur la PREMIÈRE carte. Un tap sur une
-  /// notification d'hier pouvait ainsi ouvrir le suivi d'aujourd'hui.
-  ///
-  /// PROVENANCE MESURÉE DU PAYLOAD (alert_service.dart) :
-  ///   • `'${(tc.storageKey ?? tc.key)}_imminent'`, `'_encours'`,
-  ///     `'_depart_<h><m>'`, `'_reanalyse'` ;
-  ///   • `'${resultKey}_resultat'` où
-  ///     `resultKey = '${(tc.storageKey ?? tc.key)}_<jour du départ>'` ;
-  ///   • `'${courseKey}_disq_…'` / `'_retrait_…'` (courseKey datée du jour
-  ///     du programme depuis §4.1) ; `'gainTardif_<idTicket>'` ;
-  ///     `'derniere_chance_…'` ; `'conseil_ia_…'`.
-  ///
-  /// DEUX ESPÈCES SEULEMENT :
-  ///   • les identifiants qui portent `R{n}C{n}_{jour}` — la date y vient, pour
-  ///     un ticket HISTORIQUE, de `tc.key` (jour du DÉPART) : elle n'est PAS
-  ///     une preuve officielle ;
-  ///   • les identifiants qui ne portent aucune identité (`conseil_ia_…`,
-  ///     `derniere_chance_…`, `gainTardif_…`).
-  ///
-  /// ⚠️ LA PROVENANCE DE L'IDENTIFIANT N'EST PAS L'IDENTITÉ DE LA COURSE.
-  ///    Deux questions distinctes, deux réponses distinctes :
-  ///
-  ///    ① PROVENANCE DU PAYLOAD — d'où vient cet identifiant ?
-  ///       `storageKey` est publiée par `genererIdentifiantTicket(baseKey)` :
-  ///       `'<baseKey>_<horodatage>[-<compteur>]'`, et elle est rendue UNIQUE
-  ///       par la boucle qui la génère (ni une autre storageKey, ni un autre
-  ///       identifiant réservé ne peut lui être égal). C'est une provenance
-  ///       INDÉPENDANTE de toute date : un payload littéralement égal à la
-  ///       `storageKey` d'un suivi désigne CE suivi et aucun autre. Cette
-  ///       liaison durable est conservée — la supprimer arbitrairement
-  ///       empêcherait d'ouvrir un ticket parfaitement identifié.
-  ///
-  ///    ② IDENTITÉ OFFICIELLE DE LA COURSE — quel jour, quelle réunion,
-  ///       quelle course ? Elle ne se déduit JAMAIS du payload : elle exige
-  ///       que le suivi porte un JOUR DU PROGRAMME ÉTABLI
-  ///       (`jjmmaaaaDepuisDateStr(tc.jourProgramme) != null`).
-  ///
-  ///    ⇒ Conséquence stricte : une liaison durable exacte dont le suivi n'a
-  ///      pas de jour de programme établi reste INDÉTERMINÉE et est REFUSÉE.
-  ///      Une clé historique datée du jour du DÉPART n'est pas une preuve, et
-  ///      une concordance de dates ne prouve pas la provenance officielle du
-  ///      payload. Une liaison durable exacte dont le suivi porte un jour
-  ///      officiel établi n'est, elle, jamais supprimée.
-  ///
-  /// Pour un payload qui n'est PAS une `storageKey` (identifiants composés :
-  /// `..._disq_…`, `..._<jour>_resultat`, `conseil_ia_…`, …), l'identité est
-  /// confrontée aux DONNÉES RÉELLES des suivis via `identiteCourseDemontree`
-  /// (réunion, course, JOUR OFFICIEL DU PROGRAMME).
-  /// Plusieurs suivis démontrés pour une même course ⇒ aucune sélection
-  /// arbitraire : on ouvre l'onglet Suivi, sans ticket ciblé.
-  CibleDeepLink resoudreCibleDeepLink(String payload) {
-    final brut = payload.trim();
-    if (brut.isEmpty) {
-      return const CibleDeepLink(ouvrirSuivi: false, motif: 'payload vide');
-    }
+  // ★ MANDAT CORRECTIF R1 (§1.4) — RÉSOLUTION DE PROVENANCE STRICTE D'UN
+  //   DEEP-LINK / D'UN TAP D'ALERTE.
+  //
+  //   Le payload natif (`courseKey` = `alert.id`) porte un IDENTIFIANT
+  //   D'ALERTE, pas une identité officielle de course. Trois éléments sont
+  //   distingués et jamais confondus :
+  //     (a) l'ID d'alerte, conservé exactement (anti-doublon) ;
+  //     (b) la clé durable du suivi / l'ID durable du pari, conservé exactement ;
+  //     (c) l'identité officielle : jour du programme + réunion + course.
+  //
+  //   DÉFAUT MESURÉ AVANT CORRECTION : un identifiant composé
+  //   `'${storageKey}_imminent'` (ou `_encours`, `_depart_…`, `_resultat`,
+  //   `_disq_final`, `_added_`, `_result_`) n'égalait aucune `storageKey` ; la
+  //   résolution passait alors par `identiteDepuisCourseKey(brut)`, qui TOLÈRE
+  //   un suffixe et lit la date DANS LA CLÉ. Cette date peut provenir d'une clé
+  //   historique (jour civil du départ) et n'est PAS une preuve officielle :
+  //   un tap sur la notification du ticket A pouvait ouvrir le ticket B de
+  //   mêmes R/C dont le jour officiel coïncidait.
+  //
+  //   Ici : aucune date n'est jamais lue dans un ID de notification. Seules
+  //   les métadonnées officielles de l'alerte exacte, ou une liaison durable
+  //   EXACTE à un suivi dont le jour officiel est établi, autorisent une cible.
+  //   Un suffixe non reconnu ne vaut pas preuve ; une absence de preuve rend
+  //   simplement une navigation générale, sans rien détruire.
 
-    // ① LIAISON DURABLE EXACTE — provenance démontrée par construction.
-    //    Retenue SEULEMENT si le suivi porte un jour de programme établi :
-    //    sans lui, l'identité officielle est indéterminée (refus).
-    final TrackedCourse? suiviExact = _trackedCourses[brut] ??
-        _trackedCourses.values
-            .where((TrackedCourse t) => t.storageKey == brut)
-            .firstOrNull;
-    if (suiviExact != null) {
-      if (jjmmaaaaDepuisDateStr(suiviExact.jourProgramme) == null) {
-        return const CibleDeepLink(
-          ouvrirSuivi: false,
-          motif: 'liaison durable exacte mais jour du programme non établi '
-              '⇒ identité officielle indéterminée',
-        );
-      }
-      return CibleDeepLink(
-        storageKey: brut,
-        ouvrirSuivi: true,
-        motif: 'liaison durable exacte, jour du programme établi',
-      );
-    }
+  // Formats historiques réellement émis par les producteurs de suivi.
+  // Le groupe 1 est la clé d'origine, PAS le jour officiel du programme.
+  static final RegExp _idSuiviCompose = RegExp(
+    r'^(.+)_(?:imminent|encours|depart_[0-9]{3,6}|'
+    r'[0-9]{6,8}_(?:resultat|disq_final))$',
+  );
+  static final RegExp _idIndividuelAncienSansLien = RegExp(
+    r'_(?:added|result)_[0-9]{6,8}$',
+  );
+  static final RegExp _idCourseCanonique = RegExp(
+    r'^R[0-9]+C[0-9]+_(?:[0-9]{8}|[0-9]{4}-[0-9]{2}-[0-9]{2})$',
+  );
+  static final RegExp _idAlerteDeCourse = RegExp(
+    r'^(R[0-9]+C[0-9]+_(?:[0-9]{8}|[0-9]{4}-[0-9]{2}-[0-9]{2}))'
+    r'_(?:np_[0-9]+(?:_[0-9]+)*|disq_[0-9]+(?:_[0-9]+)*|'
+    r'retrait_[0-9]+(?:_[0-9]+)*|reanalyse)$',
+  );
 
-    // ② Identité complète portée par le payload (R, C, jour).
-    final identifiant = identiteDepuisCourseKey(brut);
-    if (identifiant == null || identifiant.jour == null) {
-      return const CibleDeepLink(
-        ouvrirSuivi: false,
-        motif: 'payload sans identité officielle complète',
-      );
+  bool _accordAlerteSuivi(AppAlert? a, TrackedCourse tc) {
+    final jour = jjmmaaaaDepuisDateStr(tc.jourProgramme);
+    if (jour == null) return false;
+    if (a == null) return true;
+    if (a.numReunion != null && a.numReunion != tc.numReunion) return false;
+    if (a.numCourse != null && a.numCourse != tc.numCourse) return false;
+    // Un jour historique absent n'est pas inventé : le lien EXACT à un
+    // suivi dont le jour officiel est établi est une preuve indépendante.
+    if (a.jourProgramme != null &&
+        jjmmaaaaDepuisDateStr(a.jourProgramme) != jour) {
+      return false;
     }
+    return true;
+  }
 
+  CibleDeepLink _cibleIdentiteOfficielle({
+    required int numR,
+    required int numC,
+    required String jour,
+    bool autoriseRepliCourse = false,
+  }) {
     final correspondants = <String>[];
     for (final e in _trackedCourses.entries) {
       final tc = e.value;
-      final jourTicket = jjmmaaaaDepuisDateStr(tc.jourProgramme);
-      if (jourTicket == null) continue; // jour non établi ⇒ indéterminé
-      if (!identiteCourseDemontree(
+      if (identiteCourseDemontree(
         numReunionTicket: tc.numReunion,
         numCourseTicket: tc.numCourse,
-        jourProgrammeTicket: jourTicket,
-        codeReunionCourse: 'R${identifiant.numReunion}',
-        numCourseCourse: identifiant.numCourse,
-        jourProgrammeCourse: identifiant.jour,
+        jourProgrammeTicket: tc.jourProgramme,
+        codeReunionCourse: 'R$numR',
+        numCourseCourse: numC,
+        jourProgrammeCourse: jour,
       )) {
-        continue;
+        correspondants.add(e.key);
       }
-      correspondants.add(e.key);
+    }
+    return CibleDeepLink(
+      storageKey: correspondants.length == 1
+          ? correspondants.single
+          : null,
+      ouvrirSuivi: correspondants.isNotEmpty,
+      motif: correspondants.length == 1
+          ? 'identité officielle, suivi unique'
+          : 'identité officielle, sans sélection individuelle',
+      autoriseRepliCourse: autoriseRepliCourse,
+    );
+  }
+
+  CibleDeepLink resoudreCibleDeepLink(
+    String payload, {
+    bool depuisNotification = false,
+    AppAlert? alerte,
+  }) {
+    final brut = payload.trim();
+    CibleDeepLink refus(String motif, {bool individuel = false}) =>
+        CibleDeepLink(
+          ouvrirSuivi: false,
+          motif: motif,
+          ticketExclusif: individuel,
+        );
+
+    if (brut.isEmpty) return refus('payload vide');
+    final enHistorique = _alerts.where((a) => a.id == brut).toList();
+    if (enHistorique.length > 1) {
+      return refus('alerte ambiguë', individuel: true);
+    }
+    if (alerte != null && alerte.id != brut) {
+      return refus('alerte contradictoire', individuel: true);
+    }
+    final AppAlert? a = alerte ??
+        (enHistorique.isEmpty ? null : enHistorique.single);
+    // Si une alerte est fournie ET existe en historique, les champs de
+    // provenance doivent rester cohérents. Ne jamais choisir arbitrairement.
+    if (alerte != null && enHistorique.isNotEmpty) {
+      final h = enHistorique.single;
+      if (h.type != alerte.type ||
+          h.storageKeySuivi != alerte.storageKeySuivi ||
+          h.numReunion != alerte.numReunion ||
+          h.numCourse != alerte.numCourse ||
+          h.jourProgramme != alerte.jourProgramme) {
+        return refus('métadonnées d’alerte contradictoires',
+            individuel: true);
+      }
     }
 
-    if (correspondants.length == 1) {
+    // Gain tardif : l'id durable du pari est sa provenance exclusive.
+    const gainPrefix = 'gainTardif_';
+    if (brut.startsWith(gainPrefix) || a?.type == AlertType.gainTardif) {
+      if (!brut.startsWith(gainPrefix) ||
+          (a != null && a.type != AlertType.gainTardif)) {
+        return refus('gain tardif sans lien exact', individuel: true);
+      }
+      final id = brut.substring(gainPrefix.length);
+      if (id.isEmpty || a?.storageKeySuivi != null) {
+        return refus('gain tardif sans provenance cohérente',
+            individuel: true);
+      }
+      final suivis = _trackedCourses.entries.where(
+        (e) => e.value.idTicketLie == id,
+      ).toList();
+      if (suivis.length != 1 ||
+          !_accordAlerteSuivi(a, suivis.single.value)) {
+        // Le suivi peut avoir disparu : autoriser uniquement la recherche
+        // du pari durable exact dans le profil, PAS une recherche de course.
+        return CibleDeepLink(
+          ouvrirSuivi: false,
+          motif: 'pas de suivi certain pour ce gain',
+          ticketExclusif: true,
+          idTicketGain: id,
+        );
+      }
       return CibleDeepLink(
-        storageKey: correspondants.single,
+        storageKey: suivis.single.key,
         ouvrirSuivi: true,
-        motif: 'identité officielle démontrée (ticket unique)',
+        motif: 'gain tardif, lien durable exact',
+        ticketExclusif: true,
+        idTicketGain: id,
       );
     }
-    if (correspondants.length > 1) {
-      return const CibleDeepLink(
+
+    final compose = _idSuiviCompose.firstMatch(brut);
+    final lienExplicite = a?.storageKeySuivi;
+    if (lienExplicite != null ||
+        compose != null ||
+        _idIndividuelAncienSansLien.hasMatch(brut)) {
+      final lienHistorique = compose?.group(1);
+      // Seules les familles de producteurs inventoriées sont individuelles.
+      if (lienExplicite != null && compose == null &&
+          !_idIndividuelAncienSansLien.hasMatch(brut)) {
+        return refus('liaison portée par un type d’ID inconnu',
+            individuel: true);
+      }
+      if (lienExplicite != null && lienHistorique != null &&
+          lienExplicite != lienHistorique) {
+        return refus('liaison explicite et ID composé contradictoires',
+            individuel: true);
+      }
+      final cle = lienExplicite ?? lienHistorique;
+      // Les _added_/_result_ historiques sans référence durable exacte
+      // ne désignent pas un pari. Ne jamais retomber sur R/C/jour.
+      final suivis = _trackedCourses.entries.where((e) =>
+          cle != null && cle.isNotEmpty &&
+          e.key == cle && e.value.storageKey == cle).toList();
+      if (suivis.length != 1 ||
+          !_accordAlerteSuivi(a, suivis.single.value)) {
+        return refus('ticket de cette alerte absent ou indéterminé',
+            individuel: true);
+      }
+      return CibleDeepLink(
+        storageKey: suivis.single.key,
         ouvrirSuivi: true,
-        motif: 'identité officielle démontrée, plusieurs tickets',
+        motif: 'ticket de l’alerte démontré par liaison durable',
+        ticketExclusif: true,
       );
     }
-    return const CibleDeepLink(
-      ouvrirSuivi: false,
-      motif: 'aucune cible démontrée',
-    );
+
+    // Un identifiant durable brut EXACT (contrat antérieur A48-S).
+    final exacts = _trackedCourses.entries.where(
+      (e) => e.key == brut && e.value.storageKey == brut,
+    ).toList();
+    if (exacts.isNotEmpty) {
+      if (exacts.length != 1 || !_accordAlerteSuivi(a, exacts.single.value)) {
+        return refus('suivi exact mais identité non établie',
+            individuel: true);
+      }
+      return CibleDeepLink(
+        storageKey: exacts.single.key,
+        ouvrirSuivi: true,
+        motif: 'liaison durable exacte',
+        ticketExclusif: true,
+      );
+    }
+
+    // Une notification de COURSE est résolue sur ses métadonnées réelles,
+    // lues depuis l'alerte exacte. L'ID seul ne suffit pas.
+    if (a != null) {
+      final jr = jjmmaaaaDepuisDateStr(a.jourProgramme);
+      final nr = a.numReunion;
+      final nc = a.numCourse;
+      if (jr == null || nr == null || nc == null || nr <= 0 || nc <= 0) {
+        return refus('alerte sans identité officielle établie');
+      }
+      final m = _idAlerteDeCourse.firstMatch(brut);
+      if (m != null) {
+        // Ici le préfixe est produit par une source officielle de course.
+        // Il faut encore le confronter aux métadonnées, jamais s'y fier seul.
+        final ident = identiteDepuisCourseKey(m.group(1)!);
+        if (ident == null || ident.jour != jr ||
+            ident.numReunion != nr || ident.numCourse != nc) {
+          return refus('identité de l’alerte de course contradictoire');
+        }
+      } else {
+        // Familles non individuelles dont le jour peut être absent dans
+        // l'ancienne version : si absent le garde ci-dessus a déjà refusé.
+        // Leur nom ou date historique n'est jamais utilisé comme preuve.
+        final estFamilleCourse =
+            a.type == AlertType.conseilIA ||
+            a.type == AlertType.derniereChance ||
+            a.type == AlertType.progressionElo;
+        if (!estFamilleCourse) {
+          return refus('provenance de l’alerte non démontrée');
+        }
+      }
+      return _cibleIdentiteOfficielle(
+        numR: nr, numC: nc, jour: jr, autoriseRepliCourse: true,
+      );
+    }
+
+    // Contrat A48-S : uniquement une identité officielle CANONIQUE fournie
+    // par un appelant de course connu, JAMAIS par le canal des notifications.
+    if (!depuisNotification && _idCourseCanonique.hasMatch(brut)) {
+      final ident = identiteDepuisCourseKey(brut);
+      if (ident != null && ident.jour != null) {
+        return _cibleIdentiteOfficielle(
+          numR: ident.numReunion,
+          numC: ident.numCourse,
+          jour: ident.jour!,
+        );
+      }
+    }
+    return refus('aucune provenance officielle démontrée');
   }
 
   NotificationPermissionStatus get permissionStatus => _permissionStatus;
@@ -1962,6 +2132,8 @@ class AlertService extends ChangeNotifier {
       timestamp: now2,
       numReunion: course.numReunion,
       numCourse: course.numCourse,
+      storageKeySuivi: storageKey,
+      jourProgramme: _jourProgrammeOfficiel(courseAvecKey),
     ));
   }
 
@@ -3141,6 +3313,8 @@ class AlertService extends ChangeNotifier {
     double? gainNet,
     String? nomCheval,
     int? numeroCheval,
+    String? storageKeySuivi,
+    String? jourProgramme,
   }) {
     if (!_config.activerResultats) return;
 
@@ -3196,6 +3370,8 @@ class AlertService extends ChangeNotifier {
       timestamp: now,
       numReunion: numR,
       numCourse:  numC,
+      storageKeySuivi: storageKeySuivi,
+      jourProgramme: jjmmaaaaDepuisDateStr(jourProgramme),
     ));
   }
 
@@ -3459,12 +3635,32 @@ class AlertService extends ChangeNotifier {
 
   /// Envoie une notification push quand un cheval est retiré/non-partant.
   /// ★ v10.20 FIX : respecte le filtre scope (favoris / suivies / toutes)
+  ///
+  /// ★ MANDAT CORRECTIF R2 (§2.2) — LE SUCCÈS N'EST ANNONCÉ QUE S'IL EST RÉEL.
+  ///
+  ///   DÉFAUT MESURÉ AVANT CORRECTION : `DataRefreshService._detecterNonPartants`
+  ///   écrivait l'alerte PUIS affichait la bulle AVANT d'appeler
+  ///   `reAnalyserCourse`, dont le bool de retour était ignoré. Le message
+  ///   « Pronostic IA recalculé automatiquement. » était donc affiché même
+  ///   lorsque le recalcul REFUSAIT (aucun partant actif, identité non
+  ///   démontrée, reset en cours…).
+  ///
+  ///   APRÈS : le message dépend du résultat RÉEL du calcul, transmis par
+  ///   l'appelant. Un appel direct sans preuve (anciens témoins, anciens
+  ///   appelants) reçoit `false` — le seul défaut sûr.
+  ///
+  ///   [jourProgramme] est le jour OFFICIEL de la course effectivement
+  ///   détectée (jamais l'heure, jamais une date lue dans une clé
+  ///   historique). Le retrait est un événement de la COURSE ENTIÈRE :
+  ///   aucun `storageKeySuivi` n'est écrit ici.
   void ajouterAlertNonPartant({
     required String alertId,
     required String courseKey,
     required String nomCourse,
     required String hippodrome,
     required String numsStr,
+    bool recalculReel = false,
+    String? jourProgramme,
   }) {
     // ★ v10.20 : vérifier le filtre scope AVANT d'envoyer la notification
     if (!_coursePasseFiltreByCourseKey(courseKey)) return;
@@ -3481,10 +3677,13 @@ class AlertService extends ChangeNotifier {
       titre: '⚠️ Non-partant(s) — $nomCourse',
       message: '$numsStr retiré(s) de $nomCourse\n'
                '$hippodrome\n'
-               'Pronostic IA recalculé automatiquement.',
+               '${recalculReel
+                   ? "Pronostic IA recalculé automatiquement."
+                   : "Recalcul IA non confirmé."}',
       timestamp: DateTime.now(),
       numReunion: numR,
       numCourse:  numC,
+      jourProgramme: jjmmaaaaDepuisDateStr(jourProgramme),
     ));
   }
 
@@ -4259,6 +4458,7 @@ class AlertService extends ChangeNotifier {
             numCourse:  tc.numCourse,
             dateStrCourse: _dateStrYYYYMMDD(tc.heureDepart),
             jourProgramme: _jourProgrammeOfficiel(tc),
+            storageKeySuivi: tc.storageKey,
             heureDepart: tc.heureDepart,
           ));
         }
@@ -4310,6 +4510,7 @@ class AlertService extends ChangeNotifier {
             numCourse:  tc.numCourse,
             dateStrCourse: _dateStrYYYYMMDD(tc.heureDepart),
             jourProgramme: _jourProgrammeOfficiel(tc),
+            storageKeySuivi: tc.storageKey,
             heureDepart: tc.heureDepart,
           ));
         }
@@ -4335,6 +4536,7 @@ class AlertService extends ChangeNotifier {
             numCourse:  tc.numCourse,
             dateStrCourse: _dateStrYYYYMMDD(tc.heureDepart),
             jourProgramme: _jourProgrammeOfficiel(tc),
+            storageKeySuivi: tc.storageKey,
             heureDepart: tc.heureDepart,
           ));
         }
@@ -5418,6 +5620,7 @@ class AlertService extends ChangeNotifier {
         numCourse:  tc.numCourse,
         dateStrCourse: _dateStrYYYYMMDD(tc.heureDepart),
         jourProgramme: _jourProgrammeOfficiel(tc),
+        storageKeySuivi: tc.storageKey,
         heureDepart: tc.heureDepart,
       ));
 
@@ -5447,6 +5650,11 @@ class AlertService extends ChangeNotifier {
                    '$arriveeStr\n'
                    '${tc.nomCourse} — ${tc.hippodrome}',
           timestamp: DateTime.now(),
+          numReunion: tc.numReunion,
+          numCourse:  tc.numCourse,
+          jourProgramme: _jourProgrammeOfficiel(tc),
+          heureDepart: tc.heureDepart,
+          storageKeySuivi: tc.storageKey,
         ));
       }
 
