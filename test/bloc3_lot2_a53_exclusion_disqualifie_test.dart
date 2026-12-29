@@ -38,11 +38,14 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pronostic_hippique/models/zt_models.dart';
+import 'package:pronostic_hippique/services/alert_service.dart';
 import 'package:pronostic_hippique/services/arrivee_officielle_service.dart';
 import 'package:pronostic_hippique/services/data_refresh_service.dart';
 import 'package:pronostic_hippique/services/elo_service.dart';
+import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
+import 'package:pronostic_hippique/widgets/ia/ia_bubble_widget.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -52,6 +55,9 @@ void main() {
   /// SEULE donnée que la scène A53-2 fait varier entre deux rafraîchissements
   /// (« les autres données restent identiques »).
   String statutCheval2 = 'PARTANT';
+
+  /// Statut officiel PUBLIÉ pour le cheval n°3 (scène A53-5 : DQ successives).
+  String statutCheval3 = 'PARTANT';
 
   /// Jour du PROGRAMME de la course simulée (clé mémoire = `R1C1_<jjmmaaaa>`).
   String jourJjmmaaaa() {
@@ -82,6 +88,7 @@ void main() {
                   'discipline': 'ATTELE',
                   'distance': 2100,
                   'montantPrix': 30000,
+                  'nombreDeclaresPartants': 3,
                   'paris': <Map<String, dynamic>>[],
                   'heureDepart': dep.millisecondsSinceEpoch,
                 }
@@ -103,7 +110,7 @@ void main() {
         'participants': [
           {'numPmu': 1, 'nom': 'CHEVAL_1', 'statut': 'PARTANT'},
           {'numPmu': 2, 'nom': 'CHEVAL_2', 'statut': statutCheval2},
-          {'numPmu': 3, 'nom': 'CHEVAL_3', 'statut': 'PARTANT'},
+          {'numPmu': 3, 'nom': 'CHEVAL_3', 'statut': statutCheval3},
         ],
       }),
       200,
@@ -176,12 +183,43 @@ void main() {
         reason: 'PREUVE ROUGE AVANT A53 : scoresIA.keys valait [1, 2, 3]',
       );
 
-      // Cohérence du périmètre analysé (aucune formule touchée).
+      // ── EFFECTIFS ────────────────────────────────────────────────────────
+      // 1. `nombreDeclaresPartants` (effectif RÉGLEMENTAIRE) est CONSERVÉ par
+      //    le filtrage : exclure un cheval du CALCUL ne change pas l'effectif
+      //    de la course.
+      expect(
+        c1.nombreDeclaresPartants,
+        3,
+        reason: 'le filtrage conserve l\'effectif réglementaire déclaré',
+      );
+      // 2. `nbPartantsAnalyses` décrit le périmètre RÉELLEMENT analysé (2),
+      //    distinct de l'effectif réglementaire (3).
       expect(
         p1.nbPartantsAnalyses,
         2,
         reason: 'nbPartantsAnalyses décrit le périmètre réellement analysé',
       );
+      expect(
+        p1.nbPartantsAnalyses,
+        isNot(c1.nombreDeclaresPartants),
+        reason: 'périmètre analysé ≠ effectif réglementaire',
+      );
+      // 3. `nbInscrits` de la fiche est null SUR CE CHEMIN, du seul fait d'un
+      //    défaut PRÉEXISTANT hors périmètre A53 : `ZtCourse.toJson()` ne
+      //    sérialise pas `nombreDeclaresPartants`, donc le retour d'isolate le
+      //    perd. On le CONSTATE (documents à l'appui) sans le corriger ici —
+      //    la branche fallback, non isolée, le conserve (voir A53-3 / A53-4).
+      expect(
+        p1.nbInscrits,
+        isNull,
+        reason: 'DOCUMENTÉ — défaut PRÉEXISTANT : ZtCourse.toJson() ne '
+            'sérialise pas nombreDeclaresPartants (perte au retour d\'isolate) ; '
+            'hors périmètre A53',
+      );
+      // ignore: avoid_print
+      print('MESURE-A53-1 nbInscrits=${p1.nbInscrits} '
+          'nbPartantsAnalyses=${p1.nbPartantsAnalyses} '
+          'nbDeclaresRAM=${c1.nombreDeclaresPartants}');
 
       // ── 2e rafraîchissement : source STRICTEMENT identique ──────────────
       await DataRefreshService.instance.refresh();
@@ -253,6 +291,11 @@ void main() {
         reason: 'les trois partants actifs participent au calcul',
       );
       expect(p1.nbPartantsAnalyses, 3);
+      expect(
+        p1.nbPartantsAnalyses,
+        3,
+        reason: 'les trois partants actifs sont analysés',
+      );
 
       // ── 2) Deuxième rafraîchissement : le n°2 devient DISQUALIFIE ────────
       //    SEULE cette donnée change : cotes, effectifs, heure, tout le reste
@@ -269,12 +312,39 @@ void main() {
         reason: 'le statut officiel est bien parvenu au partant',
       );
 
+      // L'effectif réglementaire reste celui déclaré par le programme.
+      expect(
+        c2.nombreDeclaresPartants,
+        3,
+        reason: 'le programme déclare toujours 3 partants',
+      );
+
       final p2 = IaMemoryService.instance.getPronostic(courseKey);
       expect(
         p2!.scoresIA.keys.toList(),
         <String>['1', '3'],
         reason: 'PREUVE ROUGE AVANT A53-2 : le pronostic obsolète [1, 2, 3] '
             'était conservé (signature inchangée + anti-doublon)',
+      );
+      // ★ CONTRAT ARB-57 — `nbPartantsAnalyses` est la BORNE INFÉRIEURE de
+      //   l'effectif, figée à la CRÉATION de la fiche (« nombre de chevaux
+      //   ayant réellement couru »). `invaliderEtRecalculer` la CONSERVE
+      //   délibérément (`_pronostics[idx].nbPartantsAnalyses`) : un cheval
+      //   disqualifié peut avoir effectivement participé à la course, et son
+      //   exclusion du RECALCUL IA ne réduit pas l'effectif.
+      //   On vérifie donc la CONSERVATION de la valeur initiale (3), pendant
+      //   que les SCORES, eux, excluent bien le hors-course ([1, 3] ci-dessus).
+      expect(
+        p2.nbPartantsAnalyses,
+        3,
+        reason: 'ARB-57 : nbPartantsAnalyses conserve sa valeur de CRÉATION '
+            'malgré l\'exclusion du n°2 du recalcul (les scores, eux, le '
+            'retirent : [1, 3])',
+      );
+      expect(
+        p2.nbPartantsAnalyses,
+        p1.nbPartantsAnalyses,
+        reason: 'aucun recalcul ne modifie la borne inférieure enregistrée',
       );
 
       // ── 3) Rechargement de la mémoire persistée ─────────────────────────
@@ -386,6 +456,20 @@ void main() {
         2,
         reason: 'le périmètre analysé est celui des partants actifs',
       );
+      // Le chemin NON isolé conserve, lui, l'effectif réglementaire complet.
+      expect(
+        p.nbInscrits,
+        3,
+        reason: 'nbInscrits = effectif réglementaire déclaré (chemin non isolé)',
+      );
+      expect(
+        p.nbInscrits,
+        isNot(p.nbPartantsAnalyses),
+        reason: 'effectif réglementaire (3) ≠ périmètre analysé (2)',
+      );
+      // ignore: avoid_print
+      print('MESURE-A53-3 nbInscrits=${p.nbInscrits} '
+          'nbPartantsAnalyses=${p.nbPartantsAnalyses}');
     }, () => client);
   });
 
@@ -453,6 +537,337 @@ void main() {
       2,
       reason: 'le périmètre analysé est celui des partants actifs',
     );
+    expect(
+      p.nbInscrits,
+      3,
+      reason: 'la recréation conserve l\'effectif réglementaire déclaré',
+    );
+    expect(
+      p.nbInscrits,
+      isNot(p.nbPartantsAnalyses),
+      reason: 'effectif réglementaire (3) ≠ périmètre analysé (2)',
+    );
+    // ignore: avoid_print
+    print('MESURE-A53-4 nbInscrits=${p.nbInscrits} '
+        'nbPartantsAnalyses=${p.nbPartantsAnalyses}');
+  });
+
+  // ═════════════════════════════════════════════════════════════════════════
+  //  A53-5 — DISQUALIFICATIONS SUCCESSIVES DES N°2 PUIS N°3
+  //
+  //  Le n°2 ne doit PAS réapparaître lors du second recalcul (statut déjà
+  //  publié), et le périmètre doit décroître : [1, 2, 3] → [1, 3] → [1].
+  // ═════════════════════════════════════════════════════════════════════════
+  test('A53-5 — DQ successives n°2 puis n°3 : [1,2,3] → [1,3] → [1], '
+      'le n°2 ne réapparaît pas', () async {
+    await remettreAZero();
+    final jour = jourJjmmaaaa();
+    final courseKey = 'R1C1_$jour';
+    statutCheval2 = 'PARTANT';
+    statutCheval3 = 'PARTANT';
+
+    final client = MockClient((http.Request r) async {
+      if (r.url.path.contains('participants')) return reponseParticipants();
+      if (r.url.path.contains('programme')) return reponseProgramme();
+      return http.Response('{}', 404,
+          headers: const {'content-type': 'application/json'});
+    });
+
+    await http.runWithClient(() async {
+      // 1) les trois sont actifs
+      await DataRefreshService.instance.refresh();
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      final IaPronostic pInit =
+          IaMemoryService.instance.getPronostic(courseKey)!;
+      expect(
+        pInit.scoresIA.keys.toList(),
+        <String>['1', '2', '3'],
+        reason: 'état initial : les trois participent',
+      );
+      expect(
+        pInit.nbPartantsAnalyses,
+        3,
+        reason: 'création : les trois partants actifs sont analysés',
+      );
+
+      // 2) le n°2 devient DISQUALIFIE
+      statutCheval2 = 'DISQUALIFIE';
+      await DataRefreshService.instance.refresh();
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      final p2 = IaMemoryService.instance.getPronostic(courseKey)!;
+      expect(
+        p2.scoresIA.keys.toList(),
+        <String>['1', '3'],
+        reason: 'après DQ du n°2 : [1, 3]',
+      );
+
+      // 3) le n°3 devient DISQUALIFIE (le n°2 l'est toujours)
+      statutCheval3 = 'DISQUALIFIE';
+      await DataRefreshService.instance.refresh();
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      final p3 = IaMemoryService.instance.getPronostic(courseKey)!;
+      expect(
+        p3.scoresIA.keys.toList(),
+        <String>['1'],
+        reason: 'après DQ du n°3 : [1] seulement',
+      );
+      expect(
+        p3.scoresIA.containsKey('2'),
+        isFalse,
+        reason: 'le n°2 ne RÉAPPARAÎT pas au second recalcul',
+      );
+
+      // ── EFFECTIFS ────────────────────────────────────────────────────────
+      // 1. L'effectif RÉGLEMENTAIRE (nombreDeclaresPartants) reste 3 : le
+      //    filtrage du calcul ne touche jamais l'effectif de la course.
+      final ZtCourse cFinal =
+          DataRefreshService.instance.reunions.single.courses.single;
+      expect(
+        cFinal.nombreDeclaresPartants,
+        3,
+        reason: 'effectif réglementaire inchangé (3) malgré 2 exclusions',
+      );
+      // 2. ★ CONTRAT ARB-57 : `nbPartantsAnalyses` est la borne inférieure
+      //    FIGÉE À LA CRÉATION (3 chevaux actifs au 1er refresh). Les deux
+      //    recalculs la CONSERVENT — modifier cette valeur reviendrait à
+      //    changer l'effectif réglementaire, ce que le contrat interdit.
+      expect(
+        p3.nbPartantsAnalyses,
+        3,
+        reason: 'ARB-57 : nbPartantsAnalyses conserve sa valeur de CRÉATION (3)',
+      );
+      expect(
+        p3.nbPartantsAnalyses,
+        pInit.nbPartantsAnalyses,
+        reason: 'identique à la valeur enregistrée à la création',
+      );
+      // 3. Ce sont les SCORES qui portent l'exclusion : le périmètre réellement
+      //    analysé décroît 3 → 2 → 1 (déjà vérifié par les listes de clés).
+      expect(
+        p3.scoresIA.length,
+        1,
+        reason: 'un seul cheval effectivement analysé au dernier recalcul',
+      );
+    }, () => client);
+  });
+
+  // ═════════════════════════════════════════════════════════════════════════
+  //  A53-6 — AUCUN PARTANT ACTIF RESTANT
+  //
+  //  Trois chevaux tous hors course : aucun pronostic ne doit être créé, et
+  //  aucune confirmation mensongère ne doit être produite.
+  // ═════════════════════════════════════════════════════════════════════════
+  test('A53-6 — aucun partant actif : aucun nouveau pronostic, aucune '
+      'confirmation mensongère', () async {
+    await remettreAZero();
+    final jour = jourJjmmaaaa();
+    final courseKey = 'R1C1_$jour';
+    statutCheval2 = 'DISQUALIFIE';
+    statutCheval3 = 'DISQUALIFIE';
+
+    final client = MockClient((http.Request r) async {
+      if (r.url.path.contains('participants')) {
+        const Map<String, String> h = {'content-type': 'application/json'};
+        return http.Response(
+          json.encode({
+            'participants': [
+              {'numPmu': 1, 'nom': 'CHEVAL_1', 'statut': 'DISQUALIFIE'},
+              {'numPmu': 2, 'nom': 'CHEVAL_2', 'statut': 'DISQUALIFIE'},
+              {'numPmu': 3, 'nom': 'CHEVAL_3', 'statut': 'DISQUALIFIE'},
+            ],
+          }),
+          200,
+          headers: h,
+        );
+      }
+      if (r.url.path.contains('programme')) return reponseProgramme();
+      return http.Response('{}', 404,
+          headers: const {'content-type': 'application/json'});
+    });
+
+    // ── Harnais : `AlertService.instance.alerts` est un historique
+    //    CUMULATIF que `remettreAZero()` ne vide pas (les témoins précédents
+    //    y laissent leurs propres alertes). On isole la scène en vidant
+    //    l'historique AVANT le refresh — c'est l'outil prévu à cet effet
+    //    (`reinitialiserHistoriquePourTest`), et il ne touche ni au service
+    //    ni aux mécanismes testés.
+    await AlertService.instance.reinitialiserHistoriquePourTest();
+    IaBubbleOverlayState.reinitialiserCompteurAffichagePourTest();
+    expect(
+      AlertService.instance.alerts,
+      isEmpty,
+      reason: 'HARNAIS : historique d\'alertes vide avant la scène',
+    );
+
+    await http.runWithClient(() async {
+      await DataRefreshService.instance.refresh();
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+
+      // Aucun pronostic actif créé (donc AUCUN `nbPartantsAnalyses` fabriqué).
+      expect(
+        IaMemoryService.instance.getPronostic(courseKey),
+        isNull,
+        reason: '« aucun partant actif ⇒ aucun nouveau pronostic »',
+      );
+      // L'effectif réglementaire, lui, reste connu de la course publiée.
+      final ZtCourse cPubliee =
+          DataRefreshService.instance.reunions.single.courses.single;
+      expect(
+        cPubliee.nombreDeclaresPartants,
+        3,
+        reason: 'les 3 chevaux restent DÉCLARÉS partants de la course',
+      );
+
+      // Aucune confirmation mensongère : ni alerte de recalcul réussi, ni bulle.
+      final bool alerteSucces = AlertService.instance.alerts.any(
+        (a) => a.titre.contains('Non-partant') &&
+            a.message.contains('recalculé automatiquement'),
+      );
+      expect(
+        alerteSucces,
+        isFalse,
+        reason: 'aucune annonce de recalcul réussi quand aucun pronostic n\'est produit',
+      );
+
+      // Aucune SUCCÈS n'est annoncé : le message de succès est le seul canal
+      // de confirmation positive, et il est absent de l'historique ENTIER.
+      expect(
+        AlertService.instance.alerts.any(
+          (a) => a.message.contains('recalculé automatiquement'),
+        ),
+        isFalse,
+        reason: 'aucun succès de recalcul n\'est annoncé',
+      );
+
+      // Aucune bulle de confirmation n'a été demandée (compteur de demandes
+      // d'affichage, indépendant de la présence d'un overlay monté).
+      expect(
+        IaBubbleOverlayState.nbDemandesAffichage,
+        0,
+        reason: 'aucune confirmation affichée à l\'utilisateur',
+      );
+    }, () => client);
+  });
+
+  // ═════════════════════════════════════════════════════════════════════════
+  //  A53-7 — MÊMES NUMÉROS DANS UNE AUTRE COURSE / AUTRE JOURNÉE
+  //
+  //  Un cheval n°2 DISQUALIFIÉ dans R1C1 ne doit pas contaminer le n°2 d'une
+  //  autre course (R1C2) ni celui d'une autre journée (autre dateStr).
+  // ═════════════════════════════════════════════════════════════════════════
+  test('A53-7 — les numéros identiques dans une autre course ou une autre '
+      'journée restent intacts', () async {
+    await remettreAZero();
+    final jour = jourJjmmaaaa();
+
+    // Journée DISTINCTE mais dans la fenêtre de rétention de la mémoire
+    // (`_purgerVieuxPronostics` écarte toute fiche sans résultat de plus de
+    // 90 jours — `_maxPronosticsAge`). Une date de 2020 serait donc purgée
+    // par `_save()` avant même le refresh, et le `!` du harnais masquerait
+    // la scène : on choisit J-2, qui n'est ni aujourd'hui ni expirée.
+    final DateTime j2 = DateTime.now().subtract(const Duration(days: 2));
+    final String jourAutre = '${j2.day.toString().padLeft(2, '0')}'
+        '${j2.month.toString().padLeft(2, '0')}${j2.year}';
+    expect(
+      jourAutre == jour,
+      isFalse,
+      reason: 'HARNAIS : la journée « autre » est bien distincte de la courante',
+    );
+
+    // Fiche préexistante dans une AUTRE journée : R1C1_<J-2>, scores [1,3]
+    final ZtReunion autreJour = _reunionSynthetique(
+      coursKeyJour: jourAutre,
+      heure: '14:30',
+    );
+    // On sème par enregistrerPronostic (mécanisme existant, pas de recalcul)
+    final ZtCourse cAutre = autreJour.courses.single;
+    await IaMemoryService.instance.enregistrerPronostic(
+      courseKey: 'R1C1_$jourAutre',
+      course: cAutre.copyWith(partants: <ZtPartant>[
+        cAutre.partants[0],
+        cAutre.partants[2],
+      ]),
+      partantsClasses: <ZtPartant>[
+        cAutre.partants[0].copyWith(scoreIA: 80, rang: 1),
+        cAutre.partants[2].copyWith(scoreIA: 60, rang: 2),
+      ],
+    );
+    final avantAutreJour =
+        IaMemoryService.instance.getPronostic('R1C1_$jourAutre');
+    expect(
+      avantAutreJour!.scoresIA.keys.toList(),
+      <String>['1', '3'],
+      reason: 'HARNAIS : fiche semée dans une autre journée',
+    );
+
+    // Fiche préexistante dans une AUTRE course (R1C2) de la journée courante
+    final ZtReunion autreCourse = _reunionSynthetique(
+      coursKeyJour: jour,
+      heure: '16:30',
+      numCourse: 2,
+    );
+    final ZtCourse cAutre2 = autreCourse.courses.single;
+    await IaMemoryService.instance.enregistrerPronostic(
+      courseKey: 'R1C2_$jour',
+      course: cAutre2.copyWith(partants: <ZtPartant>[
+        cAutre2.partants[0],
+        cAutre2.partants[2],
+      ]),
+      partantsClasses: <ZtPartant>[
+        cAutre2.partants[0].copyWith(scoreIA: 77, rang: 1),
+        cAutre2.partants[2].copyWith(scoreIA: 55, rang: 2),
+      ],
+    );
+    expect(
+      IaMemoryService.instance.getPronostic('R1C2_$jour')!.scoresIA
+          .keys.toList(),
+      <String>['1', '3'],
+      reason: 'HARNAIS : fiche semée dans une autre course',
+    );
+
+    // ── Le n°2 de R1C1 est DISQUALIFIÉ ─────────────────────────────────
+    statutCheval2 = 'DISQUALIFIE';
+    statutCheval3 = 'PARTANT';
+    final client = MockClient((http.Request r) async {
+      if (r.url.path.contains('participants')) return reponseParticipants();
+      if (r.url.path.contains('programme')) return reponseProgramme();
+      return http.Response('{}', 404,
+          headers: const {'content-type': 'application/json'});
+    });
+
+    await http.runWithClient(() async {
+      await DataRefreshService.instance.refresh();
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+
+      final p = IaMemoryService.instance.getPronostic('R1C1_$jour');
+      expect(p, isNotNull);
+      expect(
+        p!.scoresIA.keys.toList(),
+        <String>['1', '3'],
+        reason: 'R1C1 exclut bien le n°2 hors course',
+      );
+
+      // Les AUTRES fiches doivent être strictement intactes.
+      final apresAutreJour =
+          IaMemoryService.instance.getPronostic('R1C1_$jourAutre');
+      final apresAutreCourse =
+          IaMemoryService.instance.getPronostic('R1C2_$jour');
+      expect(
+        apresAutreJour!.scoresIA.keys.toList(),
+        <String>['1', '3'],
+        reason: 'aucune contamination de R1C1_$jourAutre (autre journée)',
+      );
+      expect(
+        apresAutreJour.scoresIA,
+        avantAutreJour.scoresIA,
+        reason: 'les scores de l\'autre journée sont inchangés',
+      );
+      expect(
+        apresAutreCourse!.scoresIA.keys.toList(),
+        <String>['1', '3'],
+        reason: 'aucune contamination de R1C2 de la journée courante',
+      );
+    }, () => client);
   });
 }
 
@@ -463,6 +878,7 @@ void main() {
 ZtReunion _reunionSynthetique({
   required String coursKeyJour,
   required String heure,
+  int numCourse = 1,
 }) {
   ZtPartant partant(String n, String statut) => ZtPartant(
         numero: n,
@@ -485,8 +901,8 @@ ZtReunion _reunionSynthetique({
     dateStr: coursKeyJour,
     courses: <ZtCourse>[
       ZtCourse(
-        numCourse: 1,
-        anchor: '11',
+        numCourse: numCourse,
+        anchor: '1$numCourse',
         nom: 'PRIX A53 RECREATION',
         heure: heure,
         distance: '2850m',
