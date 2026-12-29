@@ -110,15 +110,33 @@ const Map<String, double> _scoresFavoriB = <String, double>{
 };
 
 void _fixerCas() {
+  // ★ MANDAT CORRECTIF (fixture cohérente, tests uniquement) — ROBUSTESSE À
+  //   L'HEURE COURANTE. L'instant de départ doit satisfaire DEUX contraintes
+  //   de la production à toute heure :
+  //     • il est dans le PASSÉ d'au moins 15 min (fenêtres `diffMin <= -10`
+  //       d'`AlertService`, seuil −5 min de la carte `mes_paris_screen`) ;
+  //     • il n'est PAS purgé par `AlertService._load()`
+  //       (`now.difference(tc.heureDepart).inHours > 24`).
+  //   Entre 00h00 et 00h30, « aujourd'hui 00h15 » n'est pas encore passé de
+  //   15 min (mesuré à 00h10 : les quatre témoins T-DJ échouaient sur des
+  //   listes vides, non sur le fond). On recule alors d'un jour : l'écart
+  //   devient 23h45-24h15 → `inHours()` vaut 23 ou 24, donc jamais « > 24 ».
+  //   Le jour du PROGRAMME (J) reste DÉCLARÉ séparément : il n'est jamais
+  //   déduit de l'heure de départ (consigne du mandat).
   final DateTime maintenant = DateTime.now();
-  final DateTime depart =
+  DateTime depart =
       DateTime(maintenant.year, maintenant.month, maintenant.day, 0, 15);
+  if (maintenant.difference(depart).inMinutes < 15) {
+    depart = depart.subtract(const Duration(days: 1));
+  }
   final DateTime jourProg =
       DateTime(depart.year, depart.month, depart.day)
           .subtract(const Duration(days: 1));
-  _jourProgramme = _fmt(jourProg);
   _jourDepart = _fmt(depart);
   _depart = depart;
+  _jourProgramme = _fmt(jourProg);
+  // ★ TÉMOIN DE FIXTURE : les deux journées restent DISTINCTES.
+  assert(_jourProgramme != _jourDepart);
 }
 
 // ────────────────────── Faux serveur PMU : deux journées ────────────────────
@@ -1062,16 +1080,33 @@ void main() {
       'AUCUNE écriture en mémoire IA', () async {
     final String cleProg = 'R1C1_$_jourProgramme';
 
-    // Un pronostic existe pour la journée du programme (semeur légitime).
+    // ★ FIXTURE COHÉRENTE (mandat correctif, tests uniquement).
+    //
+    // DÉFAUT MESURÉ à 00h54 (fuseau décalé, suite ciblée) : `_datesRapports`
+    // contenait `['28122026']` et non `[]`. Cause : le pronostic du scénario
+    // était semé avec `datePronostic = J à 00h00` (minuit), qui tombe DANS la
+    // fenêtre de `DataRefreshService._recupererResultatsBatch`
+    // (`courseDiff.inMinutes >= 10` ET `inHours <= 24`, l.2102-2103). Au-delà
+    // de 00h10 le cycle légitime du batch empruntait donc le réseau pour ce
+    // pronostic — une requête sans rapport avec le ticket sans identité testé.
+    //
+    // L'objet du témoin est le TICKET sans `jourProgramme`. Le `datePronostic`
+    // est donc porté à J−2 12h00 — date à laquelle le pronostic a été ÉTABLI,
+    // ce qui est le sens de ce champ. `now − datePronostic` vaut alors plus de
+    // 24 h à toute heure de la journée : le cycle batch (borne `inHours <= 24`)
+    // n'emprunte jamais le réseau pour ce pronostic. Aucune assertion n'est
+    // touchée, la production n'est pas modifiée.
+    final DateTime jourProgDate = DateTime(
+      int.parse(_jourProgramme.substring(4, 8)),
+      int.parse(_jourProgramme.substring(2, 4)),
+      int.parse(_jourProgramme.substring(0, 2)),
+      12, 0, 0,
+    ).subtract(const Duration(days: 2));
     await _reset(
       pronostics: <IaPronostic>[
         _pronostic(
           cle: cleProg,
-          date: DateTime(
-            int.parse(_jourProgramme.substring(4, 8)),
-            int.parse(_jourProgramme.substring(2, 4)),
-            int.parse(_jourProgramme.substring(0, 2)),
-          ),
+          date: jourProgDate,
           scores: _scoresFavoriA,
         ),
       ],

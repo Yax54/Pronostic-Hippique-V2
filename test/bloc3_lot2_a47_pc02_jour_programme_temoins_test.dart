@@ -681,8 +681,22 @@ void main() {
 
     // Course du programme du 27/12, départ officiel le 28/12 à 00h15.
     // `heureDepart` est dans le PASSÉ pour déclencher l'acquisition réelle.
+    //
+    // ★ MANDAT CORRECTIF (fixture cohérente, tests uniquement) — PC-02 :
+    //   J (jour du PROGRAMME) et J+1 (jour CIVIL de l'instant de départ) sont
+    //   DÉCLARÉS SÉPARÉMENT, jamais confondus. Le fixture déduisait
+    //   `jourProg = _dmy(depart)` : le jour du programme devenait le jour civil
+    //   de l'instant de départ, c'est-à-dire exactement ce que le mandat
+    //   interdit de faire. Ici : départ = maintenant − 40 min ; J = la VEILLE ;
+    //   J+1 = le jour civil du départ, qui est celui que la production ne doit
+    //   JAMAIS demander.
     final DateTime depart = DateTime.now().subtract(const Duration(minutes: 40));
-    final String jourProg = _dmy(depart);
+    final String jourDepart = _dmy(depart);
+    final String jourProg =
+        _dmy(depart.subtract(const Duration(days: 1)));
+    expect(jourProg, isNot(jourDepart),
+        reason: '★ PC-02 : le jour du PROGRAMME (J) et le jour CIVIL du départ '
+            '(J+1) sont deux notions DISTINCTES');
 
     await _preparer(
       <TrackedCourse>[
@@ -712,8 +726,10 @@ void main() {
         reason: 'TÉMOIN : une requête de rapports a bien eu lieu');
     expect(demandees.every((d) => d == jourProg), isTrue,
         reason: '★ DISCRIMINATION : toute requête doit viser la journée du '
-            'PROGRAMME — une requête vers 28122026 aurait reçu 404 et fait '
-            'échouer ce témoin');
+            'PROGRAMME — une requête vers le jour civil du départ '
+            '($jourDepart) aurait reçu 404 et fait échouer ce témoin');
+    expect(demandees.any((d) => d == jourDepart), isFalse,
+        reason: '★ jamais le jour civil de l\'instant de départ');
 
     // La réponse discriminante a produit une écriture sur le BON ticket.
     final etat = _etat(pmu, 'bon');
@@ -733,7 +749,12 @@ void main() {
       'DU PROGRAMME, jamais à celui du jour civil du départ', (tester) async {
     _viderJournal();
     final DateTime depart = DateTime.now().subtract(const Duration(minutes: 40));
-    final String jourProg = _dmy(depart);
+    // ★ PC-02 : J (programme) et J+1 (jour civil du départ) déclarés séparément.
+    final String jourDepart = _dmy(depart);
+    final String jourProg =
+        _dmy(depart.subtract(const Duration(days: 1)));
+    expect(jourProg, isNot(jourDepart),
+        reason: '★ PC-02 : J et J+1 sont DISTINCTS');
 
     await _preparer(
       <TrackedCourse>[
@@ -746,11 +767,8 @@ void main() {
       <UserPrediction>[
         // Le pronostic est enregistré sur le JOUR DU PROGRAMME (producteur).
         _pred(id: 'bon', dateStr: jourProg, numero: 9),
-        // Un pronostic du lendemain (jour civil du départ) ne doit RIEN recevoir.
-        _pred(
-            id: 'lendemain',
-            dateStr: _dmy(depart.add(const Duration(days: 1))),
-            numero: 9),
+        // Un pronostic du jour CIVIL du départ (J+1) ne doit RIEN recevoir.
+        _pred(id: 'lendemain', dateStr: jourDepart, numero: 9),
       ],
     );
 
@@ -918,8 +936,14 @@ void main() {
       'journée ne produit aucune écriture', (tester) async {
     _viderJournal();
     final DateTime depart = DateTime.now().subtract(const Duration(minutes: 40));
-    final String jourProg = _dmy(depart);
-    final String jourFaux = _dmy(depart.add(const Duration(days: 1)));
+    // ★ PC-02 : le jour du PROGRAMME (J) est déclaré ; la mauvaise journée
+    //   servie par le serveur est le jour CIVIL du départ (J+1).
+    final String jourDepart = _dmy(depart);
+    final String jourProg =
+        _dmy(depart.subtract(const Duration(days: 1)));
+    final String jourFaux = jourDepart;
+    expect(jourProg, isNot(jourFaux),
+        reason: '★ PC-02 : les deux journées sont DISTINCTES');
 
     await _preparer(
       <TrackedCourse>[
@@ -952,6 +976,8 @@ void main() {
 
     expect(demandees.every((d) => d == jourProg), isTrue,
         reason: '★ la production demande TOUJOURS le jour du programme');
+    expect(demandees.any((d) => d == jourFaux), isFalse,
+        reason: '★ et jamais la journée que le serveur a servi ($jourFaux)');
     expect(etat['etatGain'], isNull,
         reason: '★ la mauvaise journée n\'a servi AUCUNE donnée : pas d\'écriture '
             '— preuve que la réponse est bien discriminante');

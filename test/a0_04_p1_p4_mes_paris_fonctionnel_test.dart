@@ -155,9 +155,24 @@ TrackedCourse _suivi(
       storageKey: 'R${kNumR}C${kNumC}_${_ddmmyyyy(dep)}',
     );
 
-UserPrediction _pred(String typePari, {required String id}) => UserPrediction(
+/// ★ MANDAT CORRECTIF (identité de course) — convention de référence
+/// `test/bloc3_lot2_a47_chaine_12_etapes_test.dart::_pred()` : le JOUR
+/// OFFICIEL DU PROGRAMME est transmis EXPLICITEMENT par l'appelant, depuis
+/// une référence commune avec `_suivi()` (`jourProgramme`).
+///
+/// Avant : `dateStr: _ddmmyyyy(DateTime.now())` — dérivé de l'horloge murale
+/// — alors que `_suivi()` portait `jourProgramme: _dmy(dep)` avec
+/// `dep = DateTime.now() - 60 min`. Entre 00h00 et 01h00 les deux notions
+/// divergeaient d'un jour, `IdentiteCourse.memeQue` rendait `false` et
+/// `isCorrect` restait `null`. Aucune assertion n'est modifiée.
+UserPrediction _pred(
+  String typePari, {
+  required String id,
+  required String dateStr,
+}) =>
+    UserPrediction(
       id: id,
-      dateStr: _ddmmyyyy(DateTime.now()),
+      dateStr: dateStr,
       numReunion: kNumR,
       numCourse: kNumC,
       nomCourse: kNomCourse,
@@ -166,7 +181,7 @@ UserPrediction _pred(String typePari, {required String id}) => UserPrediction(
       nomCheval: 'CHEVAL_$kNumeroCheval',
       cote: kCoteGagnant,
       typePari: typePari,
-      createdAt: DateTime.now(),
+      createdAt: DateTime(2026, 12, 27, 9),
       scoreIA: 89.0,
       montantMise: kMise,
       numerosJoues: const <int>[kNumeroCheval],
@@ -376,8 +391,12 @@ void main() {
       'T-P1 — le G+P reste en attente, le Simple Gagnant est écrit '
       'normalement (écran réel, réseau simulé)', (tester) async {
     final dep = DateTime.now().subtract(const Duration(minutes: 60));
-    final predGP = _pred('Gagnant+Placé', id: 'p_gp');
-    final predSG = _pred('Simple Gagnant', id: 'p_sg');
+    // ★ référence commune : le jour officiel du programme porté par `_suivi`.
+    final String jourOfficiel = _dmy(dep);
+    final predGP =
+        _pred('Gagnant+Placé', id: 'p_gp', dateStr: jourOfficiel);
+    final predSG =
+        _pred('Simple Gagnant', id: 'p_sg', dateStr: jourOfficiel);
 
     await _preparer(tester, preds: <UserPrediction>[predGP, predSG]);
     // Course suivie SANS résultat (isGagne == null) → `initState` déclenche
@@ -469,7 +488,9 @@ void main() {
       'T-P1b — liste composée UNIQUEMENT de G+P : aucune écriture, '
       'aucune perte de pari', (tester) async {
     final dep = DateTime.now().subtract(const Duration(minutes: 60));
-    final predGP = _pred('Gagnant+Placé', id: 'p_gp_seul');
+    final String jourOfficiel = _dmy(dep);
+    final predGP =
+        _pred('Gagnant+Placé', id: 'p_gp_seul', dateStr: jourOfficiel);
 
     await _preparer(tester, preds: <UserPrediction>[predGP]);
     SharedPreferences.setMockInitialValues({
@@ -530,7 +551,9 @@ void main() {
       'T-P4a — course gagnante G+P : AUCUN dividende écrit, '
       'aucun gain de 340 € (la garde S\'EFFETTE)', (tester) async {
     final dep = DateTime.now().subtract(const Duration(minutes: 60));
-    final predGP = _pred('Gagnant+Placé', id: 'p_gp');
+    final String jourOfficiel = _dmy(dep);
+    final predGP =
+        _pred('Gagnant+Placé', id: 'p_gp', dateStr: jourOfficiel);
 
     await _preparer(tester, preds: <UserPrediction>[predGP]);
     // `isGagne: true` + arrivée persistée → `_arrivee` est renseigné en
@@ -593,7 +616,9 @@ void main() {
       '(le MÊME chemin fonctionne : c\'est bien la garde qui diffère)',
       (tester) async {
     final dep = DateTime.now().subtract(const Duration(minutes: 60));
-    final predSG = _pred('Simple Gagnant', id: 'p_sg');
+    final String jourOfficiel = _dmy(dep);
+    final predSG =
+        _pred('Simple Gagnant', id: 'p_sg', dateStr: jourOfficiel);
 
     await _preparer(tester, preds: <UserPrediction>[predSG]);
     SharedPreferences.setMockInitialValues({

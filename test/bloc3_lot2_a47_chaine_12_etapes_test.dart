@@ -68,9 +68,22 @@ import 'support/double_canal_file_notifs.dart';
 /// Jour du PROGRAMME : 27/12/2026.
 const String _kJourProgramme = '27122026';
 
-/// Instant OFFICIEL du départ : 28/12/2026 00h15 (le lendemain, PC-02).
-final DateTime _kDepartOfficiel = DateTime(2026, 12, 28, 0, 15);
-final int _kDepartEpochMs = _kDepartOfficiel.millisecondsSinceEpoch;
+/// Instant OFFICIEL du départ : le LENDEMAIN du jour du programme, à 00h15
+/// (cas PC-02).
+///
+/// ★ MANDAT CORRECTIF (fixture cohérente, tests uniquement) — cet instant
+/// était FIGÉ au 28/12/2026 00h15 alors que `_fixerCas()` calculait
+/// `_jourProg`/`_depart` RELATIVEMENT à aujourd'hui : à partir du 29/12, le
+/// jour du programme calculé devenait le 28/12, c'est-à-dire EXACTEMENT le
+/// jour civil de l'instant figé, et le témoin « les deux notions ne se
+/// confondent pas » (étape ③) devenait faux — non pas à cause d'un défaut de
+/// la production, mais parce que la fixture décrivait deux courses
+/// différentes.
+///
+/// Ici les DEUX notions dérivent de la MÊME référence (`_fixerCas`) et
+/// restent DISTINCTES par construction : J = veille, J+1 = aujourd'hui 00h15.
+DateTime get _kDepartOfficiel => _depart;
+int get _kDepartEpochMs => _depart.millisecondsSinceEpoch;
 
 const int _kR = 1;
 const int _kC = 3;
@@ -161,13 +174,32 @@ void _fixerCas() {
   // Le ticket doit rester dans la fenêtre de 24 h de `_load()`. On prend donc
   // « hier » comme jour du programme, et « aujourd'hui 00h15 » comme instant
   // officiel du départ : exactement le cas PC-02, dans la fenêtre de purge.
+  //
+  // ★ MANDAT CORRECTIF (fixture cohérente, tests uniquement) — ROBUSTESSE À
+  //   L'HEURE COURANTE. Le couple (J, J+1 00h15) doit satisfaire DEUX
+  //   contraintes de la production, simultanément, à toute heure :
+  //     • l'instant de départ est dans le PASSÉ d'au moins 15 min (fenêtres
+  //       `diffMin <= -10` d'`AlertService` et seuil −5 min de la carte) ;
+  //     • l'instant de départ n'est PAS purgé par `AlertService._load()`
+  //       (`now.difference(tc.heureDepart).inHours > 24`) : au-delà, le ticket
+  //       disparaît au rechargement.
+  //   Entre 00h00 et 00h30, « aujourd'hui 00h15 » n'est pas encore passé de
+  //   15 min : on recule d'un jour (différence 23h45 à 24h15 → `inHours()`
+  //   vaut 23 ou 24, donc JAMAIS « > 24 » : le ticket survit).
+  //   J (jour du programme) reste DÉCLARÉ séparément : il n'est jamais déduit
+  //   de l'heure de départ (consigne du mandat).
   final DateTime maintenant = DateTime.now();
-  final DateTime depart = DateTime(maintenant.year, maintenant.month,
-      maintenant.day, 0, 15); // aujourd'hui 00h15
+  DateTime depart = DateTime(maintenant.year, maintenant.month, maintenant.day,
+      0, 15); // aujourd'hui 00h15
+  if (maintenant.difference(depart).inMinutes < 15) {
+    depart = depart.subtract(const Duration(days: 1));
+  }
   final DateTime jourProg = DateTime(depart.year, depart.month, depart.day)
       .subtract(const Duration(days: 1)); // la veille = jour du programme
   _jourProg = _dmy(jourProg);
   _depart = depart;
+  // ★ TÉMOIN DE FIXTURE : les deux notions restent DISTINCTES par construction.
+  assert(_jourProg != _dmy(_depart));
 }
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -413,8 +445,18 @@ void main() {
         'cleIdentite=$cleIdentite');
     expect(jourProg, isNotNull);
     expect(instant, _kDepartOfficiel,
-        reason: '★ étape ③ : l\'instant officiel est le 28/12 00h15');
-    expect(instant!.day, 28);
+        reason: '★ étape ③ : l\'instant officiel est celui publié par le PMU');
+    // ★ Le quantième n'est plus figé : il est celui de la référence relative
+    //   `_depart`. On vérifie en revanche l'HEURE officielle (00h15) et la
+    //   SÉPARATION des deux notions (l'instant tombe le LENDEMAIN du jour du
+    //   programme) — c'est ce que le témoin doit démontrer.
+    expect(instant!.hour, 0,
+        reason: '★ étape ③ : heure officielle 00h de PC-02');
+    expect(instant.minute, 15,
+        reason: '★ étape ③ : minute officielle 15 de PC-02');
+    expect(_dmy(instant), isNot(_jourProg),
+        reason: '★ PC-02 : l\'instant officiel tombe le LENDEMAIN du jour du '
+            'programme');
     expect(cleIdentite, _jourProg,
         reason: '★ étape ③ : l\'identité reste le JOUR DU PROGRAMME');
     expect(cleIdentite, isNot(_dmy(instant)),

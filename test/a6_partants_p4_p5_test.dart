@@ -267,6 +267,7 @@ int _slot = 0;
 
 TrackedCourse _suivi({
   required DateTime heureDepart,
+  required String jourProgramme,
   required int slot,
   required String iaMemKey,
 }) =>
@@ -276,6 +277,18 @@ TrackedCourse _suivi({
       nomCourse: 'PRIX A6 PARTANTS',
       hippodrome: 'VINCENNES',
       heureDepart: heureDepart,
+      // ★ MANDAT CORRECTIF (identité de course) — convention de référence
+      // `test/bloc3_lot2_a47_chaine_12_etapes_test.dart::_pred()` : le JOUR
+      // OFFICIEL DU PROGRAMME est transmis EXPLICITEMENT par l'appelant,
+      // depuis une référence commune avec le pronostic ET avec le programme
+      // réellement chargé par le serveur simulé (`DataRefreshService.refresh()`
+      // → `ZoneTurfService.chargerProgramme()` sans date → `_todayStr()`).
+      //
+      // Avant : `jourProgramme` ABSENT → `tc.key` était dérivé de
+      // `heureDepart` (repli historique) et `AlertService._partantsDeLaCourse`
+      // rendait `null` (jour non établi) → aucun contrôle d'appartenance →
+      // le numéro 99 était accepté.
+      jourProgramme: jourProgramme,
       numeroCheval: 7,
       nomCheval: 'CHEVAL_7',
       miseEngagee: 10.0,
@@ -292,7 +305,7 @@ TrackedCourse _suivi({
       // Clé UNIQUE : `AlertService._resultatsVerifies` est un `Set` du
       // singleton qui n'est jamais vidé par `_load()`. Une clé réutilisée
       // ferait sauter silencieusement le scénario suivant.
-      storageKey: 'R1C1_${_fmt(heureDepart)}_$slot',
+      storageKey: 'R1C1_${jourProgramme}_$slot',
     );
 
 Future<void> _reset({
@@ -480,7 +493,12 @@ Future<_Mesure> _mesurerP4({
   required String corps,
   required DateTime dep,
 }) async {
-  final cle = 'R1C1_${_fmt(dep)}';
+  // ★ Jour OFFICIEL du programme : celui que la production va charger
+  // (`ZoneTurfService._todayStr()`, non injectable) — référence COMMUNE avec
+  // le pronostic et le suivi. L'INSTANT (`dep`, maintenant − 60 min) reste
+  // distinct de ce jour : il ne sert qu'aux fenêtres temporelles.
+  final String jourOfficiel = _fmt(DateTime.now());
+  final cle = 'R1C1_$jourOfficiel';
   await _reset(pronostics: [_pronostic(cle: cle, date: dep)]);
 
   final poidsAvant = IaMemoryService.instance.poids.nbMisesAJour;
@@ -619,7 +637,8 @@ Future<_Mesure> _mesurerP5({
   // mais la détection DQ (diffMin > −35, l.1833) ne l'est pas → un seul
   // chemin réseau, celui du résultat.
   final dep = DateTime.now().subtract(const Duration(minutes: 40));
-  final cle = 'R1C1_${_fmt(dep)}';
+  final String jourOfficiel = _fmt(DateTime.now());
+  final cle = 'R1C1_$jourOfficiel';
 
   // Le pronostic DOIT exister : `AlertService` enregistre le résultat sous
   // `tc.iaMemKey`, exactement comme en production. Aucun pronostic n'est
@@ -628,7 +647,13 @@ Future<_Mesure> _mesurerP5({
   // [dep] vaut −40 min → P4 n'écrit rien dans ce scénario.
   await _reset(
     pronostics: [_pronostic(cle: cle, date: dep)],
-    tracked: [_suivi(heureDepart: dep, slot: slot, iaMemKey: cle)],
+    tracked: [
+      _suivi(
+          heureDepart: dep,
+          jourProgramme: jourOfficiel,
+          slot: slot,
+          iaMemKey: cle)
+    ],
   );
 
   final poidsAvant = IaMemoryService.instance.poids.nbMisesAJour;

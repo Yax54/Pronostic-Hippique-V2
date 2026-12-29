@@ -103,9 +103,18 @@ String _ddmmyyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
 
 // ─────────────────────────── Fixtures ──────────────────────────────────────
 
-UserPrediction _pred(String typePari, {required String id}) => UserPrediction(
+/// ★ MANDAT CORRECTIF (identité de course) — convention de référence
+/// `test/bloc3_lot2_a47_chaine_12_etapes_test.dart::_pred()` : le JOUR
+/// OFFICIEL DU PROGRAMME est transmis EXPLICITEMENT par l'appelant, depuis
+/// une référence commune avec `_suiviGagne()` (`jourProgramme`).
+UserPrediction _pred(
+  String typePari, {
+  required String id,
+  required String dateStr,
+}) =>
+    UserPrediction(
       id: id,
-      dateStr: _ddmmyyyy(DateTime.now()),
+      dateStr: dateStr,
       numReunion: kNumR,
       numCourse: kNumC,
       nomCourse: kNomCourse,
@@ -114,7 +123,7 @@ UserPrediction _pred(String typePari, {required String id}) => UserPrediction(
       nomCheval: 'CHEVAL_$kNumeroCheval',
       cote: kCote,
       typePari: typePari,
-      createdAt: DateTime.now(),
+      createdAt: DateTime(2026, 12, 27, 9),
       scoreIA: 89.0,
       montantMise: kMise,
       numerosJoues: const <int>[kNumeroCheval],
@@ -315,8 +324,12 @@ void main() {
       'le Simple Gagnant est synchronisé (bouton et dialogue réels)',
       (tester) async {
     final dep = DateTime.now().subtract(const Duration(minutes: 90));
-    final predGP = _pred('Gagnant+Placé', id: 'p_gp');
-    final predSG = _pred('Simple Gagnant', id: 'p_sg');
+    // ★ référence commune : le jour officiel du programme porté par le suivi.
+    final String jourOfficiel = _ddmmyyyy(dep);
+    final predGP =
+        _pred('Gagnant+Placé', id: 'p_gp', dateStr: jourOfficiel);
+    final predSG =
+        _pred('Simple Gagnant', id: 'p_sg', dateStr: jourOfficiel);
 
     await _preparer(
       tester,
@@ -429,7 +442,9 @@ void main() {
   testWidgets('T-P2b — un G+P perdant restauré n\'est pas écrit non plus',
       (tester) async {
     final dep = DateTime.now().subtract(const Duration(minutes: 90));
-    final predGP = _pred('Gagnant+Placé', id: 'p_gp_perdu');
+    final String jourOfficiel = _ddmmyyyy(dep);
+    final predGP =
+        _pred('Gagnant+Placé', id: 'p_gp_perdu', dateStr: jourOfficiel);
 
     // Course restaurée RÉSOLUE mais PERDANTE.
     final suiviPerdu = TrackedCourse(

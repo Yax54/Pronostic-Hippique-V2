@@ -136,9 +136,18 @@ TrackedCourse _suivi(
       storageKey: 'R${kNumR}C${kNumC}_${_ddmmyyyy(dep)}',
     );
 
-UserPrediction _pred(String typePari, {required String id}) => UserPrediction(
+/// ★ MANDAT CORRECTIF (identité de course) — convention de référence
+/// `test/bloc3_lot2_a47_chaine_12_etapes_test.dart::_pred()` : le JOUR
+/// OFFICIEL DU PROGRAMME est transmis EXPLICITEMENT par l'appelant, depuis
+/// une référence commune avec `_suivi()` (`jourProgramme`).
+UserPrediction _pred(
+  String typePari, {
+  required String id,
+  required String dateStr,
+}) =>
+    UserPrediction(
       id: id,
-      dateStr: _ddmmyyyy(DateTime.now()),
+      dateStr: dateStr,
       numReunion: kNumR,
       numCourse: kNumC,
       nomCourse: kNomCourse,
@@ -147,7 +156,7 @@ UserPrediction _pred(String typePari, {required String id}) => UserPrediction(
       nomCheval: 'CHEVAL_$kNumeroCheval',
       cote: kCoteGagnant,
       typePari: typePari,
-      createdAt: DateTime.now(),
+      createdAt: DateTime(2026, 12, 27, 9),
       scoreIA: 89.0,
       montantMise: kMise,
       numerosJoues: const <int>[kNumeroCheval],
@@ -353,7 +362,9 @@ Future<Issue> _jouer(
   gArrivee = arrivee;
   gNonPartants = nonPartants;
   final dep = DateTime.now().subtract(const Duration(minutes: 60));
-  final pred = _pred(typePari, id: 'p_1');
+  // ★ référence commune : le jour officiel du programme porté par `_suivi`.
+  final String jourOfficiel = _dmy(dep);
+  final pred = _pred(typePari, id: 'p_1', dateStr: jourOfficiel);
   await _preparer(tester, preds: <UserPrediction>[pred]);
   SharedPreferences.setMockInitialValues({
     ..._prefs(preds: <UserPrediction>[pred]),
