@@ -44,6 +44,7 @@ import 'package:pronostic_hippique/services/data_refresh_service.dart';
 import 'package:pronostic_hippique/services/elo_service.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
+import 'package:pronostic_hippique/services/verdict_place_reglementaire.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 import 'package:pronostic_hippique/widgets/ia/ia_bubble_widget.dart';
 
@@ -204,17 +205,23 @@ void main() {
         isNot(c1.nombreDeclaresPartants),
         reason: 'périmètre analysé ≠ effectif réglementaire',
       );
-      // 3. `nbInscrits` de la fiche est null SUR CE CHEMIN, du seul fait d'un
-      //    défaut PRÉEXISTANT hors périmètre A53 : `ZtCourse.toJson()` ne
-      //    sérialise pas `nombreDeclaresPartants`, donc le retour d'isolate le
-      //    perd. On le CONSTATE (documents à l'appui) sans le corriger ici —
-      //    la branche fallback, non isolée, le conserve (voir A53-3 / A53-4).
+      // 3. ★ COMPLÉMENT A53 — `nbInscrits` de la fiche vaut désormais 3.
+      //    AVANT la réparation du transport, cet aller-retour par l'ISOLATE
+      //    perdait `nombreDeclaresPartants` (`ZtCourse.toJson()` ne
+      //    l'émettait pas) : `nbInscrits` valait `null`, et le verdict de
+      //    places payées (ARB-57) retombait sur la borne inférieure.
+      //    L'effectif OFFICIEL voyage maintenant avec la course : il reste 3,
+      //    alors que le périmètre analysé est 2.
       expect(
         p1.nbInscrits,
-        isNull,
-        reason: 'DOCUMENTÉ — défaut PRÉEXISTANT : ZtCourse.toJson() ne '
-            'sérialise pas nombreDeclaresPartants (perte au retour d\'isolate) ; '
-            'hors périmètre A53',
+        3,
+        reason: 'PREUVE ROUGE AVANT RÉPARATION : nbInscrits valait null — '
+            'ZtCourse.toJson() ne sérialisait pas nombreDeclaresPartants',
+      );
+      expect(
+        p1.nbInscrits,
+        isNot(p1.nbPartantsAnalyses),
+        reason: 'effectif réglementaire (3) ≠ périmètre analysé (2)',
       );
       // ignore: avoid_print
       print('MESURE-A53-1 nbInscrits=${p1.nbInscrits} '
@@ -868,6 +875,246 @@ void main() {
         reason: 'aucune contamination de R1C2 de la journée courante',
       );
     }, () => client);
+  });
+
+  // ═════════════════════════════════════════════════════════════════════════
+  //  A53-8 — CAS DISCRIMINANT DE L'EFFECTIF : 8 INSCRITS OFFICIELS,
+  //           1 DISQUALIFIE, 7 ANALYSÉS
+  //
+  //  ── LE CAS QUE LA RÉPARATION DU TRANSPORT REND TRANCHABLE ──────────────
+  //  ARB-57.1 : « Simple Placé paie 2 places de 4 à 7 inscrits, 3 places dès
+  //  8 inscrits ». Avec 8 inscrits officiels et 7 chevaux analysés, le
+  //  troisième est PAYÉ (3 places). Sans `nbInscrits` transporté, la fiche
+  //  valait `null` : la règle retombait sur la borne inférieure (7 < 8) et
+  //  rendait « indéterminé ».
+  //
+  //  Le témoin passe par le chemin RÉEL de l'isolate (`refresh()`), avec un
+  //  programme déclarant 8 partants et un seul cheval hors course.
+  // ═════════════════════════════════════════════════════════════════════════
+  test('A53-8 — 8 inscrits officiels, 1 disqualifié, 7 analysés : '
+      'nbInscrits == 8, nbPartantsAnalyses == 7, verdict du 3e payé',
+      () async {
+    await remettreAZero();
+    final jour = jourJjmmaaaa();
+
+    // Programme et participants à HUIT chevaux, le n°4 DISQUALIFIE.
+    http.Response programme8() {
+      const Map<String, String> h = {'content-type': 'application/json'};
+      final dep = DateTime.now().add(const Duration(hours: 3));
+      return http.Response(
+        json.encode({
+          'programme': {
+            'reunions': [
+              {
+                'numOfficiel': 1,
+                'hippodrome': {
+                  'libelleLong': 'VINCENNES (FRANCE)',
+                  'libelleCourt': 'VINCENNES',
+                },
+                'courses': [
+                  {
+                    'numOrdre': 1,
+                    'libelle': 'PRIX A53 HUIT INSCRITS',
+                    'discipline': 'ATTELE',
+                    'distance': 2100,
+                    'montantPrix': 30000,
+                    'nombreDeclaresPartants': 8,
+                    'paris': <Map<String, dynamic>>[],
+                    'heureDepart': dep.millisecondsSinceEpoch,
+                  }
+                ],
+              }
+            ],
+          },
+        }),
+        200,
+        headers: h,
+      );
+    }
+
+    http.Response participants8() {
+      const Map<String, String> h = {'content-type': 'application/json'};
+      return http.Response(
+        json.encode({
+          'participants': [
+            {'numPmu': 1, 'nom': 'CHEVAL_1', 'statut': 'PARTANT'},
+            {'numPmu': 2, 'nom': 'CHEVAL_2', 'statut': 'PARTANT'},
+            {'numPmu': 3, 'nom': 'CHEVAL_3', 'statut': 'PARTANT'},
+            {'numPmu': 4, 'nom': 'CHEVAL_4', 'statut': 'DISQUALIFIE'},
+            {'numPmu': 5, 'nom': 'CHEVAL_5', 'statut': 'PARTANT'},
+            {'numPmu': 6, 'nom': 'CHEVAL_6', 'statut': 'PARTANT'},
+            {'numPmu': 7, 'nom': 'CHEVAL_7', 'statut': 'PARTANT'},
+            {'numPmu': 8, 'nom': 'CHEVAL_8', 'statut': 'PARTANT'},
+          ],
+        }),
+        200,
+        headers: h,
+      );
+    }
+
+    final client8 = MockClient((http.Request r) async {
+      if (r.url.path.contains('participants')) return participants8();
+      if (r.url.path.contains('programme')) return programme8();
+      return http.Response('{}', 404,
+          headers: const {'content-type': 'application/json'});
+    });
+
+    await http.runWithClient(() async {
+      await DataRefreshService.instance.refresh();
+      await Future<void>.delayed(const Duration(milliseconds: 1800));
+
+      final ZtCourse c =
+          DataRefreshService.instance.reunions.single.courses.single;
+      expect(c.partants.length, 8, reason: 'les 8 chevaux sont publiés');
+      expect(
+        c.partants.where((p) => p.estHorsCourse).map((p) => p.numero).toList(),
+        <String>['4'],
+        reason: 'seul le n°4 est hors course',
+      );
+      expect(
+        c.nombreDeclaresPartants,
+        8,
+        reason: 'le programme déclare 8 partants',
+      );
+
+      final p = IaMemoryService.instance.getPronostic('R1C1_$jour');
+      expect(p, isNotNull, reason: 'un pronostic est créé');
+      // 7 chevaux EFFECTIVEMENT analysés (le n°4 est exclu du calcul).
+      expect(
+        p!.scoresIA.keys.toList(),
+        <String>['1', '2', '3', '5', '6', '7', '8'],
+        reason: 'sept chevaux analysés, le disqualifié exclu',
+      );
+      expect(
+        p.nbPartantsAnalyses,
+        7,
+        reason: 'périmètre réellement analysé = 7',
+      );
+      // ★ L'ÉPREUVE : l'effectif RÉGLEMENTAIRE a traversé l'isolate.
+      //   AVANT réparation : `nbInscrits` valait null.
+      expect(
+        p.nbInscrits,
+        8,
+        reason: 'PREUVE ROUGE AVANT RÉPARATION : nbInscrits valait null, '
+            'l\'effectif officiel était perdu au retour d\'isolate',
+      );
+      expect(
+        p.nbInscrits,
+        isNot(p.nbPartantsAnalyses),
+        reason: 'inscrits (8) ≠ analysés (7)',
+      );
+
+      // ── Le VERDICT du troisième, par la fonction réglementaire EXISTANTE ──
+      expect(
+        verdictPlace(
+          rang: 3,
+          nbInscrits: p.nbInscrits,
+          nbPartantsAnalyses: p.nbPartantsAnalyses!,
+          dateObservation: DateTime.now(),
+        ),
+        VerdictPlaceReglementaire.paye,
+        reason: 'ARB-57.1 : 8 inscrits ⇒ 3 places ⇒ le troisième est payé',
+      );
+      // Sans l'effectif officiel, la même entrée serait INDÉTERMINÉE :
+      // c'est exactement ce que la perte de `nbInscrits` produisait.
+      expect(
+        verdictPlace(
+          rang: 3,
+          nbInscrits: null,
+          nbPartantsAnalyses: p.nbPartantsAnalyses!,
+          dateObservation: DateTime.now(),
+        ),
+        VerdictPlaceReglementaire.indetermine,
+        reason: 'CONTRE-ÉPREUVE : sans nbInscrits, 7 analysés < 8 ⇒ indéterminé',
+      );
+      // ignore: avoid_print
+      print('MESURE-A53-8 nbInscrits=${p.nbInscrits} '
+          'nbPartantsAnalyses=${p.nbPartantsAnalyses} '
+          'verdictRang3=${verdictPlace(rang: 3, nbInscrits: p.nbInscrits, nbPartantsAnalyses: p.nbPartantsAnalyses!, dateObservation: DateTime.now())}');
+    }, () => client8);
+  });
+
+  // ═════════════════════════════════════════════════════════════════════════
+  //  A53-9 — COMPATIBILITÉ : un ANCIEN JSON sans la clé rend `null`
+  //           (aucun effectif inventé, aucune migration historique)
+  // ═════════════════════════════════════════════════════════════════════════
+  test('A53-9 — sérialisation : aller-retour conserve l\'effectif, et un '
+      'ancien JSON sans la clé rend null', () async {
+    ZtPartant partant(String n) => ZtPartant(
+          numero: n,
+          nom: 'CHEVAL_$n',
+          driver: 'D$n',
+          entraineur: 'E$n',
+          proprietaire: 'P$n',
+          gains: '10000',
+          record: '1\'15"0',
+          musique: '1a 2a 3a',
+          cote: '5.0',
+          ageSexe: '5H',
+          statutPmu: 'PARTANT',
+        );
+
+    final ZtCourse avec = ZtCourse(
+      numCourse: 1,
+      anchor: '11',
+      nom: 'PRIX A53 SERIALISATION',
+      heure: '14:30',
+      distance: '2850m',
+      prix: '30000',
+      type: 'Trot Attelé',
+      piste: 'bon',
+      categorie: 'Course D',
+      isQuinte: false,
+      pronosticZt: const <int>[1],
+      dateStr: '01012027',
+      nombreDeclaresPartants: 8,
+      partants: <ZtPartant>[partant('1'), partant('2')],
+    );
+
+    final Map<String, dynamic> json = avec.toJson();
+    expect(
+      json['nombre_declares_partants'],
+      8,
+      reason: 'la clé de transport est écrite',
+    );
+    final ZtCourse relu = ZtCourse.fromJson(json);
+    expect(
+      relu.nombreDeclaresPartants,
+      8,
+      reason: 'l\'effectif réglementaire survit à l\'aller-retour JSON',
+    );
+
+    // ── ANCIEN JSON : la clé est ABSENTE → null, jamais une valeur inventée ──
+    final Map<String, dynamic> ancien = Map<String, dynamic>.from(json)
+      ..remove('nombre_declares_partants');
+    final ZtCourse ancienRelu = ZtCourse.fromJson(ancien);
+    expect(
+      ancienRelu.nombreDeclaresPartants,
+      isNull,
+      reason: 'compatibilité : un JSON antérieur rend null (non conservé)',
+    );
+
+    // ── Effectif INCONNU : la clé n'est pas écrite du tout ──────────────────
+    final ZtCourse sans = ZtCourse(
+      numCourse: 1,
+      anchor: '11',
+      nom: 'PRIX A53 SANS EFFECTIF',
+      heure: '14:30',
+      distance: '2850m',
+      prix: '30000',
+      type: 'Trot Attelé',
+      piste: 'bon',
+      categorie: 'Course D',
+      isQuinte: false,
+      pronosticZt: const <int>[1],
+      dateStr: '01012027',
+      partants: <ZtPartant>[partant('1')],
+    );
+    expect(
+      sans.toJson().containsKey('nombre_declares_partants'),
+      isFalse,
+      reason: 'aucune clé, aucun null propagé dans un JSON historique',
+    );
   });
 }
 

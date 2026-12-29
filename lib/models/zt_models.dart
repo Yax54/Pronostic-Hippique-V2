@@ -1786,6 +1786,27 @@ class ZtCourse {
         //      `as bool?` protège aussi contre une valeur d'un autre type.
         arriveeDefinitive: j['arrivee_definitive'] as bool?,
         departEpochMs: j['depart_ms'] is int ? j['depart_ms'] as int : null,
+        // ★ A53 (complément) — L'EFFECTIF RÉGLEMENTAIRE TRAVERSE LA
+        //   SÉRIALISATION.
+        //
+        //   DÉFAUT MESURÉ (identique à a19be80) : `nombreDeclaresPartants`
+        //   n'était sérialisé dans AUCUN sens, ni ici ni dans `toJson()`.
+        //   Tout aller-retour JSON — cache local, sauvegarde/restauration,
+        //   et surtout RETOUR D'ISOLATE — le perdait : le pronostic
+        //   enregistré portait `nbInscrits == null`, et le verdict de places
+        //   payées (ARB-57) retombait sur la borne inférieure.
+        //
+        //   Le filtrage introduit par A53 (le cheval hors course est retiré
+        //   du CALCUL) rend ce défaut plus visible : l'effectif analysé
+        //   baisse (8 → 7) alors que l'effectif OFFICIEL reste 8. Sans
+        //   transport, la fiche ne garde plus la seule donnée qui fait foi.
+        //
+        //   PORTÉE : on ne transporte qu'une information officielle DÉJÀ
+        //   disponible. Aucune valeur n'est modifiée, aucune n'est inventée.
+        //   Une clé ABSENTE (JSON antérieur) rend `null` — exactement
+        //   l'information « non conservée » d'ARB-57. Aucune migration
+        //   historique, aucun verdict réglementaire touché.
+        nombreDeclaresPartants: j['nombre_declares_partants'] as int?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -1825,6 +1846,15 @@ class ZtCourse {
           'paris_non_renseignes': parisNonRenseignes,
         if (observationAvantDepart != null)
           'vente_avant_depart': observationAvantDepart,
+        // ★ A53 (complément) — symétrie avec `fromJson` : l'EFFECTIF
+        //   RÉGLEMENTAIRE (`nombreDeclaresPartants`, lu au programme PMU)
+        //   était perdu au retour d'isolate, faute d'être sérialisé.
+        //
+        //   Écrite SEULEMENT SI CONNUE : un JSON historique, ou une course
+        //   dont le programme ne publie pas le champ, garde sa forme
+        //   strictement inchangée (aucun `null` propagé comme clé).
+        if (nombreDeclaresPartants != null)
+          'nombre_declares_partants': nombreDeclaresPartants,
       };
 
   /// Heure de départ de la course, en heure locale de l'appareil.
