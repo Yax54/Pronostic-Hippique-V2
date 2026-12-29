@@ -412,6 +412,31 @@ void main() {
     );
     await _amorcer(tickets: <UserPrediction>[a]);
 
+    // ★ ARB-50 §3 — BARRIÈRE DU DOUBLE D'ÉMISSION : LES TÉMOINS DE CAUSE
+    //   DOIVENT ÊTRE NÉCESSAIRES PAR CONSTRUCTION, PAS PROBABLES.
+    //
+    //   Le constat « émission en vol à la sortie du cycle » est un ALÉA si on
+    //   l'observe sans rien faire : dans un `test()`, la chaîne d'émission
+    //   peut légitimement atterrir avant le drainage, et l'assertion
+    //   `emissionsEnVol > 0` échouerait alors pour une raison de VITESSE, pas
+    //   pour une raison de fond.
+    //
+    //   Le double instrumenté du canal d'émission (`support/double_emission_notifs.dart`,
+    //   R21 tour 18) sait RETENIR la réponse native : `bloquer()` maintient
+    //   `invokeMethod('showNotification')` suspendu jusqu'à `liberer()`. Tant
+    //   que la barrière est posée, la chaîne d'émission NE PEUT PAS atterrir :
+    //   `_emissionsEnVol` la contient et la réservation de l'identifiant est
+    //   posée. Les deux mesures de cause deviennent alors CERTAINES.
+    //
+    //   Ce que cela ne change pas : la production n'est pas touchée, la chaîne
+    //   suit son chemin réel, `_addAlert`, la réservation et la consommation
+    //   durable se font comme d'habitude. On ne fait que CHOISIR l'instant où
+    //   la réponse native est rendue — ce que la production ne contrôle pas et
+    //   qu'aucune assertion ne doit présumer.
+    final DoubleEmissionNotifs canalEmission = DoubleEmissionNotifs();
+    canalEmission.installer();
+    canalEmission.bloquer();
+
     final _Reseau reseau = _Reseau();
     final BilanRattrapage bilan = await _cycle(reseau);
 
@@ -478,6 +503,16 @@ void main() {
     final Map<String, int> etatsAvant = Map<String, int>.from(
         svcDrain.etatsEmissionPourDiag);
     final int reservationsAvant = svcDrain.nbReservationsPourDiag;
+
+    // ★ LIBÉRATION DE LA BARRIÈRE AVANT L'ATTENTE (jamais l'inverse).
+    //
+    //   Consigne : « Si un double de canal retient volontairement une émission,
+    //   libérer sa barrière avant d'attendre. » Sans cette libération,
+    //   `attendreEmissionsEnVolPourTest()` attendrait indéfiniment une chaîne
+    //   que le double retient — l'interblocage qu'ARB-50 §3 interdit de
+    //   réintroduire. La libération rend la réponse native (`true`), donc
+    //   l'émission est CONFIRMÉE et la chaîne atterrit réellement.
+    canalEmission.liberer();
 
     await svcDrain.attendreEmissionsEnVolPourTest();
 
