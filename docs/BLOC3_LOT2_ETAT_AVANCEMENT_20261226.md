@@ -1526,3 +1526,130 @@ Correctif A53 clos sur `5a78d34a9fc3c09aa7e7fdf28faaaf0237b04b1c`.
 665 / 9 293 / 0 échec / `done.success=True` / `EXIT=0`.
 **Moteur IA, poids, seuils, formules et règles de conservation intacts.
 LOT 3 non engagé. Aucun APK.**
+
+---
+
+## §12septies — A53 (ARBITRAGE) : CLASSEMENT IA ACTIF — filtrage en amont
+
+### §12septies.1 — Le défaut mesuré par le contrôle indépendant
+
+Le filtrage A53 (paliers 1 à 4, `5a78d34`) ne couvrait que les **chemins
+persistés** : mémoire IA (`data_refresh_service`, `ia_memory_service`). Les
+chemins qui **produisent le pronostic affiché** transmettaient encore la course
+ENTIÈRE au moteur :
+
+| Fichier | Ligne | Constat |
+|---|---|---|
+| `zone_turf_service.dart` | 2962 | `analyserCourse(courseTmp)` — tous les chevaux |
+| `zone_turf_service.dart` | 3448 | `analyserCourse(course)` — tous les chevaux |
+| `ia_pronostic_engine.dart` | 2393 | `genererPronostic` → `analyserCourse(course)` |
+| `ia_pronostic_engine.dart` | 539 | `extraireScoresCriteres(course)` |
+| `zt_models.dart` | 2132 | `partantsParRangIA` triait `partants` ENTIER |
+
+Un cheval `DISQUALIFIE` recevait donc un **rang IA**, un **score exploitable**,
+et — le point décisif — **entrait dans la normalisation min/max des autres
+chevaux** : `_normaliserScores` prend le minimum et le maximum de TOUS les
+chevaux reçus. L'exclure après le calcul n'aurait donc pas suffi.
+
+Conséquence mesurée pour 8 inscrits dont 1 disqualifié : `nbInscrits` = 8 mais
+le troisième cheval passait de « Payé » à « Indéterminé » (ARB-57.1).
+
+### §12septies.2 — L'arbitrage
+
+**Filtrage en amont, sur une copie de travail. `ia_pronostic_engine.dart` GELÉ.**
+Aucune formule, aucun poids, aucun seuil, aucun des 19 critères, aucun
+apprentissage, aucune règle financière n'est touché : **seules les données
+transmises au moteur changent**.
+
+Deux listes, et deux seulement :
+
+| | `partants` | `partantsActifsIA` |
+|---|---|---|
+| Contenu | tous les chevaux publiés | hors course exclus |
+| Statut | conservé (`DISQUALIFIE` affichable) | — |
+| Rang IA | aucun pour le hors course | rangs 1…n |
+| Usage | informations officielles | scores, classements, recommandations |
+
+### §12septies.3 — Autorité unique dans `ZtCourse` (`lib/models/zt_models.dart`)
+
+- `partantsActifsIA` — `partants.where((p) => !p.estHorsCourse).toList()`,
+  prédicat **existant**, aucune seconde règle introduite ;
+- `courseAnalyseIA` — copie de travail transmise au moteur
+  (`identical(course.courseAnalyseIA, course)` quand aucun cheval n'est exclu) ;
+- `partantsParRangIA` — ne trie plus que les actifs (le hors course n'est pas
+  relégué en dernière position : il est **absent** du classement) ;
+- `fusionnerOfficielsEtClassement({officiels, actifsClasses})` — reconstitue la
+  liste officielle : les hors course reviennent avec leur statut, **sans** rang
+  ni score IA (neutralisés : `scoreIA: 0.0, labelIA: '', rang: 0`).
+
+`copyWith` conserve `nombreDeclaresPartants` (acquis A53-3/A53-4) : l'effectif
+réglementaire survit à la copie de travail.
+
+### §12septies.4 — Raccordements
+
+| Fichier | Intervention |
+|---|---|
+| `zone_turf_service.dart` 2973 | `analyserCourse(courseTmp.courseAnalyseIA)` + capture T₀ sur la même copie |
+| `zone_turf_service.dart` 3469 | `analyserCourse(course.courseAnalyseIA)` + capture et coordinateur sur la même copie |
+| `course_detail_screen.dart` 75 | `genererPronostic(course.courseAnalyseIA, …)` |
+| `paris_detail_screen.dart` 162 | idem |
+| `bet_bottom_sheet.dart` 3293 | `extraireScoresCriteres(course.courseAnalyseIA)` |
+| `score_brut_v6.dart` 181 | `extraireScoresCriteres(course.courseAnalyseIA)` (son champ était déjà filtré) |
+| `recommandation_pari_service.dart` 495 | garde d'abstention portée sur `partantsActifsIA` |
+
+La dernière ligne est une **garde**, pas une règle : sans elle, une course dont
+TOUS les chevaux sont hors course faisait `.first` sur une liste vide dans les
+branches `_simpleGagnant` / `_simplePlace` / `_gagnantPlace`. L'abstention
+existante (« À surveiller », `nbNumeros: 0`) est réutilisée telle quelle.
+
+### §12septies.5 — Validation (commit `c0ce9e9`)
+
+Témoin `test/bloc3_lot2_a53_raccordement_affichage_test.dart` — **11 témoins**,
+aucun témoin existant réécrit :
+
+| Témoin | Ce qu'il prouve |
+|---|---|
+| A53-A1 | liste officielle complète (3) / classement actif (2) |
+| A53-A2 | **modifier le DQ ne change AUCUN score actif** (scénario 4) |
+| A53-A3 | tous actifs ⇒ `courseAnalyseIA` est la course elle-même |
+| A53-A4 | `partantsParRangIA` exclut le DQ (rangs 1, 2) |
+| A53-A5 | tous hors course ⇒ abstention, aucune exception (scénario 9) |
+| A53-A6 | la recommandation ne propose jamais un DQ |
+| A53-A7 | `extraireScoresCriteres` filtré : aucun critère du DQ |
+| A53-A8 | effectif réglementaire 8 / analysés 7, traversée JSON |
+| A53-A9 | non-régression `score_brut_v6` : tous actifs `[1,2,3]`, avec DQ `[1,3]` |
+| A53-A10 | capture T₀ : champ `[1,3]`, normalisés `[1,3]`, aucun brut DQ |
+| A53-A11 | actualisation après DQ : avant 3, après 2, officiels 3 |
+
+Mesures : `MESURE-A53-A2 actifs=3 scoresIdentiques=true`,
+`MESURE-A53-A10 champCapture=[1, 3] normalises=[1, 3]`,
+`MESURE-A53-A5 actifs=0 classement=0 reco=À surveiller`.
+
+Témoins A53 historiques : 9/9 verts. Total A53 : **20 témoins verts**.
+
+### §12septies.6 — Contre-épreuve
+
+Le témoin permanent ne compile pas sur `48ccdb4` (API `partantsActifsIA`
+absentes) : **une erreur de compilation n'est pas une contre-épreuve**. Le
+témoin portable `sondes/zz_ce_a53_affichage_portable_test.dart` n'emploie que
+des API communes aux deux états :
+
+| Témoin | `48ccdb4` | `c0ce9e9` |
+|---|---|---|
+| CE-A53-AFF-1 | **ROUGE** `Expected: ['1','3'] Actual: ['1','2','3']` | VERT |
+| CE-A53-AFF-2 | **ROUGE** `Expected: false Actual: <true>` | VERT |
+
+Journaux : `journaux/CONTRE_EPREUVE_48ccdb4_A53_AFFICHAGE.log`,
+`journaux/APRES_6846d53_A53_AFFICHAGE.log`.
+
+### §12septies.7 — Gel du moteur et protections
+
+`git diff 48ccdb4..c0ce9e9 -- lib/services/ia_pronostic_engine.dart` → **vide**.
+7 fichiers `lib/` modifiés, 144 insertions / 18 suppressions, tous dans le
+périmètre des partants transmis. Aucun test supprimé, aucun skip, aucune
+assertion affaiblie. Aucun APK. LOT 3 non engagé.
+
+### §12septies.8 — Analyse statique
+
+`flutter analyze` : **87 informations, 0 erreur, 0 avertissement** ;
+réconciliation **individuelle 87/87 IDENTIQUE** à `9f30e09`.

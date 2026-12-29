@@ -6427,3 +6427,79 @@ modifié.** Les deux runs sont conservés (`suite_5a78d34.jsonl` retenu,
 **Conclusion §45 : chantier A53 clos et livré sur `5a78d34`.**
 
 Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§12sexies**.
+
+---
+
+## §46 — A53 (ARBITRAGE) : le classement IA actif — clôture du raccordement
+
+**Base : `48ccdb4`. Livré sur `c0ce9e9a0b201881850d4c605390b9c0133de9ac`.**
+
+### §46.1 — Ce qui a été corrigé
+
+Le contrôle indépendant du 29/12 a établi que le filtrage A53 ne couvrait que
+les chemins **persistés** (mémoire IA) et non ceux qui **produisent le pronostic
+affiché**. Un cheval `DISQUALIFIE` recevait donc un rang IA et entrait dans la
+normalisation min/max des autres chevaux (`_normaliserScores`).
+
+**Arbitrage** : filtrage en amont sur une copie de travail, moteur GELÉ.
+**Deux listes** : `partants` (officielle, complète) et `partantsActifsIA`
+(classement actif). Aucune suppression de donnée officielle ; aucun rang IA
+pour un cheval exclu (il n'est pas relégué en dernière position).
+
+### §46.2 — Périmètre différentiel
+
+**7 fichiers `lib/`** modifiés, 144 insertions / 18 suppressions :
+
+`lib/models/zt_models.dart`, `lib/services/zone_turf_service.dart`,
+`lib/services/recommandation_pari_service.dart`,
+`lib/services/recherche/score_brut_v6.dart`,
+`lib/screens/course_detail_screen.dart`, `lib/screens/paris_detail_screen.dart`,
+`lib/widgets/bet_bottom_sheet.dart`.
+
+**`lib/services/ia_pronostic_engine.dart` : STRICTEMENT INCHANGÉ**
+(`git diff 48ccdb4..c0ce9e9 -- …` → vide). **Aucune** formule, aucun poids,
+aucun seuil, aucun des 19 critères, aucun apprentissage, aucune règle
+financière. **Aucun** test supprimé, **aucun** skip, **aucune** assertion
+affaiblie. **Aucun APK. LOT 3 non engagé.**
+
+### §46.3 — Validation
+
+| Mesure | Résultat |
+|---|---|
+| Témoins A53 (affichage) | **11** — tous VERT |
+| Témoins A53 (mémoire, historiques) | **9** — tous VERT |
+| Total A53 | **20 témoins verts** |
+| Contre-épreuve portable `48ccdb4` | CE-A53-AFF-1 et CE-A53-AFF-2 **ROUGES** (échecs d'assertion) |
+| Contre-épreuve portable `c0ce9e9` | les deux **VERTS** |
+| `flutter analyze` global | **87** diagnostics, 0 erreur, 0 avertissement, réconciliation **87/87 identique** |
+| Protections de la cascade (a26, raccordement_d4) | 43 tests verts |
+| Suite globale machine | voir §46.4 |
+
+### §46.4 — Suite globale machine
+
+Référence `5a78d34` : 665 suites / 9 293 `testDone` / 898 hidden / 3 ignorés.
+
+Mesure sur `c0ce9e9` (`suite/suite_c0ce9e9.jsonl`, 12 615 058 octets,
+SHA-256 `df6183b04da289e41420a0e9bf8a8e790b36a4f002af28103b8fa0fd383abd92`) :
+
+| Indicateur | Référence | Mesure | Delta |
+|---|---|---|---|
+| suites (`allSuites.count`) | 665 | **666** | +1 |
+| `testDone` | 9 293 | **9 305** | +12 |
+| dont hidden | 898 | **899** | +1 |
+| tests ignorés | 3 | **3** | 0 |
+| échecs | 0 | **0** | 0 |
+| erreurs | 0 | **0** | 0 |
+
+`EXIT=0` · `done.success=true` · `done.time=958 057 ms`.
+Réconciliation différentielle : **une seule** suite voit son compte changer —
+`test/bloc3_lot2_a53_raccordement_affichage_test.dart` (0 → 12 `testDone`, dont
+1 hidden ; ses 11 témoins A53-A1 … A53-A11 sont tous `success`). Aucune suite
+disparue, Δ = 0 sur les 665 autres. Témoin S12
+(`l2_e5_arb55_restauration_test.dart`) : **VERT** sur ce run.
+Compteurs mesurés, jamais imposés : `suite/RECONCILIATION_c0ce9e9_A53_AFFICHAGE.txt`.
+
+**Conclusion §46 : raccordement A53 complet — les deux listes sont en place,
+le moteur est gelé, la contre-épreuve est rouge avant et verte après.**
+
+Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§12septies**.
