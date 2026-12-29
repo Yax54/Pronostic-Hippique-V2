@@ -189,15 +189,62 @@ _BatchResult _calculerPronosticsBatch(_BatchPayload payload) {
       if (jourProg == null) continue;
       final String courseKey = 'R${numR}C${course.numCourse}_$jourProg';
 
+      // ══════════════════════════════════════════════════════════════════
+      //  ★ A53 — EXCLUSION RÉELLE DU CHEVAL HORS COURSE DANS LE CALCUL DE MASSE
+      //
+      //  ── MESURÉ AVANT CORRECTION (sonde `zz_sonde_a53_refresh_normal_test`) ──
+      //     Cheval n°2 jugé `DISQUALIFIE` par la source publique : le chemin
+      //     NORMAL de rafraîchissement (`refresh()` → `_doRefresh` → cet
+      //     isolate) transmettait la course ENTIÈRE au moteur :
+      //         scoresIA.keys = [1, 2, 3]   VERDICT-A = true
+      //     et un 2ᵉ rafraîchissement ne corrigeait rien (signature inchangée
+      //     + anti-doublon `getPronostic != null`) : VERDICT-B = true.
+      //
+      //     Le correctif `bb00918` n'avait filtré QUE `reAnalyserCourse` (le
+      //     recalcul déclenché par le détecteur de DQ). Il existait donc un
+      //     DÉFAUT RÉSIDUEL, ici même : au premier calcul, le disqualifié
+      //     participait aux scores.
+      //
+      //  ── CE QUI CHANGE, ET RIEN DE PLUS ──────────────────────────────────
+      //     Le moteur reçoit une liste de partants SANS les chevaux hors
+      //     course (`estHorsCourse` : DISQUALIFIE, NON_PARTANT, ARRETE,
+      //     TOMBE, ABANDONNE, DISTANCE, DISQUALIFIED, RETRAIT).
+      //
+      //     Même principe EXACT que le correctif validé de `reAnalyserCourse`
+      //     (aucun second mécanisme) :
+      //         final partantsActifs =
+      //             course.partants.where((p) => !p.estHorsCourse).toList();
+      //
+      //     Aucune formule, aucun poids, aucun seuil, aucun critère : le
+      //     moteur est inchangé, il reçoit simplement une liste plus courte.
+      //
+      //     ⚠️ « Aucun partant actif ⇒ aucun pronostic » : si le filtre vide la
+      //        liste, la course est écartée (comme avant pour une course sans
+      //        partant) — aucune fiche, aucune écriture.
+      //
+      //     ⚠️ NON RÉTROACTIF : ce filtre ne s'applique qu'aux captures
+      //        PRÉSENTES. Les pronostics déjà en mémoire ne sont pas retouchés
+      //        ici, et le JSON historique n'est pas réécrit.
+      //
+      //     ⚠️ `courseJson` transmis au processus principal porte la course
+      //        FILTRÉE : c'est elle qui est reconstituée puis enregistrée, donc
+      //        `scoresIA` et `nbPartantsAnalyses` décrivent le périmètre
+      //        RÉELLEMENT analysé.
+      // ══════════════════════════════════════════════════════════════════
+      final partantsActifs =
+          course.partants.where((p) => !p.estHorsCourse).toList();
+      if (partantsActifs.isEmpty) continue;
+      final courseFiltre = course.copyWith(partants: partantsActifs);
+
       // Calcul IA avec les poids passés (pas d'accès au singleton depuis l'isolate)
       final (partantsClasses, scoresCriteres) =
           IaPronosticEngine.analyserCourseAvecCriteres(
-            course,
+            courseFiltre,
             poidsOverride: poids,
           );
       if (partantsClasses.isEmpty) continue;
 
-      final confiance = course.confianceIA;
+      final confiance = courseFiltre.confianceIA;
 
       // Déterminer le type de pari conseillé
       final scoreConf = partantsClasses.first.scoreIA;
@@ -218,7 +265,7 @@ _BatchResult _calculerPronosticsBatch(_BatchPayload payload) {
       //   TRANSPORTÉS : θ V6 et table §8.4. Aucun deuxième moteur, aucune
       //   valeur de substitution.
       final typePariAuto = deciderPariEnIsolate(
-        course: course,
+        course: courseFiltre,
         seuils: seuils,
         scoreConf: scoreConf,
         score2nd: partantsClasses.length >= 2
@@ -242,7 +289,10 @@ _BatchResult _calculerPronosticsBatch(_BatchPayload payload) {
 
       nouveaux.add({
         'courseKey':        courseKey,
-        'courseJson':       course.toJson(),
+        // ★ A53 — la course FILTRÉE est celle transmise : c'est elle qui est
+        //   reconstituée (`ZtCourse.fromJson`) puis enregistrée, et c'est donc
+        //   son périmètre réellement analysé (`partantsActifs`).
+        'courseJson':       courseFiltre.toJson(),
         'partantsJson':     partantsJson,
         'scoresJson':       scoresJson,
         'confiance':        confiance,
