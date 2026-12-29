@@ -76,6 +76,7 @@ import 'package:pronostic_hippique/widgets/bloc_decision_gain_tardif.dart';
 import 'package:pronostic_hippique/widgets/paris/alert_widgets.dart';
 
 import 'support/double_canal_file_notifs.dart';
+import 'support/double_emission_notifs.dart';
 import 'support/harnais_pmu_officiel.dart';
 
 // ─────────────────────────── Constantes de scénario ─────────────────────────
@@ -241,6 +242,34 @@ class _Reseau {
 }
 
 /// Prépare le support et l'état mémoire : préférences, canal natif, caches.
+///
+/// ★ ARB-50 §3 — DRAIN PRÉALABLE DES ÉMISSIONS EN VOL.
+///
+///   Référence : `test/audit/r21_section4_atomicite_dedup_test.dart` (setUp :
+///   le test suivant vérifie `nbReservationsPourDiag == 0`) et
+///   `test/audit/arb50_contamination_r21_test.dart` (CP-6 : un test ne doit
+///   pas voler l'identifiant que le test suivant doit émettre).
+///
+///   POURQUOI ICI, ET AVANT `setMockInitialValues` : deux témoins de ce fichier
+///   partagent le même identifiant d'alerte (`gainTardif_a49a_ticketA`). La
+///   chaîne d'émission du premier se termine APRÈS la fin du `test` (la
+///   réservation est posée de façon synchrone dans `_addAlert`, l.2268, et
+///   n'est libérée que dans la continuation, l.2296/2407/2424/2429).
+///   `reinitialiserHistoriquePourTest()` ne vide PAS `_reservations`
+///   (l.3297 : c'est délibéré, vider escamoterait le défaut). Une réservation
+///   survivante fait donc rendre `false` à l'émission légitime du témoin
+///   suivant (`if (_reservations.contains(alert.id)) return false;`, l.2208),
+///   et sa notification n'existe jamais.
+///
+///   On attend les ÉMISSIONS RÉELLEMENT EN VOL par le mécanisme de production
+///   existant (`attendreEmissionsEnVolPourTest`, ARB-45 §5), qui draine AUSSI
+///   les écritures persistantes en cours. Aucun vidage de collection, aucune
+///   durée arbitraire, aucun mécanisme nouveau.
+///
+///   ⚠️ L'ATTENTE EST FAITE PAR LE `tearDown` DE FICHIER, PAS ICI : dans un
+///   `testWidgets`, le corps du test tourne en zone FakeAsync, où les futures
+///   réelles (MethodChannel, greffon SharedPreferences) ne se résolvent
+///   jamais. Un `tearDown` du paquet `test` s'exécute HORS de cette zone.
 Future<void> _amorcer({
   required List<UserPrediction> tickets,
   List<TrackedCourse> tracked = const <TrackedCourse>[],
@@ -292,6 +321,25 @@ Future<Map<String, dynamic>> _ticketDisque(String id) async {
 List<AppAlert> _alertesGainTardif() => AlertService.instance.alerts
     .where((AppAlert a) => a.type == AlertType.gainTardif)
     .toList();
+
+/// ★ ARB-50 §3 — DRAINE LES ÉMISSIONS EN VOL PAR LE MÉCANISME DE PRODUCTION
+///   EXISTANT, puis vérifie que l'état est bien terminal.
+///
+///   Références : `test/audit/r21_section4_atomicite_dedup_test.dart`
+///   (`attendreEmissionsEnVolPourTest` + contrôle de cohérence) et
+///   `test/mandat2312_tg97_b1t12_redemarrage_reel_test.dart` D1 (drain avant
+///   de lire l'état consommé). Aucun vidage de collection, aucune durée.
+Future<void> _drainerEmissionsEnVol() async {
+  final AlertService svc = AlertService.instance;
+  await svc.attendreEmissionsEnVolPourTest();
+  final Map<String, int> etats = svc.etatsEmissionPourDiag;
+  expect(etats['emissionsEnVol'], 0,
+      reason: '★ drainage : plus aucune émission en vol');
+  expect(etats['ecrituresEnCours'], 0,
+      reason: '★ drainage : plus aucune écriture persistante en cours');
+  expect(svc.nbReservationsPourDiag, 0,
+      reason: '★ drainage : aucune réservation survivante');
+}
 
 // ────────────────────────────── Montage écran ───────────────────────────────
 
@@ -404,6 +452,56 @@ void main() {
     expect(disque['montantGainManuel'], 20.0,
         reason: '★ la saisie de l\'utilisateur reste INTOUCHÉE');
 
+    // ★ ARB-50 §3 — DRAIN DES ÉMISSIONS EN VOL AVANT TOUTE OBSERVATION
+    //   DE L'ÉTAT, ET AVANT TOUT RECHARGEMENT.
+    //
+    //   La notification est produite par le producteur réel ; son identifiant
+    //   est RÉSERVÉ de façon synchrone (`_addAlert`, l.2268) et n'est libéré
+    //   que dans la continuation de la chaîne d'émission (l.2296/2407/2424/
+    //   2429). Tant que cette chaîne n'a pas atterri, la réservation survit —
+    //   et `reinitialiserHistoriquePourTest()` ne la vide pas (l.3297).
+    //   A49-A-2 de ce même fichier émet le MÊME identifiant
+    //   (`gainTardif_a49a_ticketA`) : sans drainage, sa réservation héritée
+    //   ferait rendre `false` à `_addAlert` (l.2208) et sa notification
+    //   n'existerait jamais. C'est le motif de contamination ARB-50 / CP-6.
+    //
+    //   Le drainage est le mécanisme de PRODUCTION existant
+    //   (`attendreEmissionsEnVolPourTest`, ARB-45 §5), qui couvre les émissions
+    //   ET les écritures persistantes en cours. Références : 
+    //   `test/audit/r21_section4_atomicite_dedup_test.dart` (setUp vérifiant
+    //   `nbReservationsPourDiag == 0`) et
+    //   `test/mandat2312_tg97_b1t12_redemarrage_reel_test.dart` D1 (drain avant
+    //   de lire l'état consommé).
+    //
+    //   MESURE AVANT / APRÈS — pour DÉMONTRER la cause, pas pour la masquer.
+    final AlertService svcDrain = AlertService.instance;
+    final Map<String, int> etatsAvant = Map<String, int>.from(
+        svcDrain.etatsEmissionPourDiag);
+    final int reservationsAvant = svcDrain.nbReservationsPourDiag;
+
+    await svcDrain.attendreEmissionsEnVolPourTest();
+
+    final Map<String, int> etatsApres = Map<String, int>.from(
+        svcDrain.etatsEmissionPourDiag);
+    final int reservationsApres = svcDrain.nbReservationsPourDiag;
+    // TÉMOIN DE CAUSE : au moins une émission était en vol, et son atterrissage
+    // a libéré la réservation. Ces DEUX mesures sont l'observation du mécanisme.
+    expect(etatsAvant['emissionsEnVol'], greaterThan(0),
+        reason: 'TÉMOIN DE CAUSE : la chaîne d\'émission était EN VOL à la '
+            'sortie du cycle — c\'est elle qui porte la réservation');
+    expect(reservationsAvant, greaterThan(0),
+        reason: 'TÉMOIN DE CAUSE : l\'identifiant est RÉSERVÉ tant que la '
+            'chaîne n\'a pas atterri');
+    expect(etatsApres['emissionsEnVol'], 0,
+        reason: '★ après drainage, plus aucune émission en vol');
+    expect(etatsApres['ecrituresEnCours'], 0,
+        reason: '★ après drainage, plus aucune écriture persistante en cours');
+    expect(reservationsApres, 0,
+        reason: '★ après drainage, plus AUCUNE réservation survivante — '
+            'l\'identifiant est rendu à l\'état où `_addAlert` l.2208 '
+            'l\'accepte (mesures : $etatsAvant / $reservationsAvant → '
+            '$etatsApres / $reservationsApres)');
+
     // ③ NOTIFICATION — identifiant durable exact, jour officiel porté.
     final List<AppAlert> alertes = _alertesGainTardif();
     expect(alertes.length, 1, reason: '★ une seule notification de gain tardif');
@@ -446,12 +544,71 @@ void main() {
     );
     await _amorcer(tickets: <UserPrediction>[a]);
 
+    // ★ ARB-50 §3 — DOUBLE DU CANAL D'ÉMISSION, INSTALLÉ DANS LE CORPS DU TEST.
+    //
+    //   MESURÉ (sonde) : sous `testWidgets`, `invokeMethod('showNotification')`
+    //   n'a AUCUN handler et sa réponse est acheminée par la vraie boucle de
+    //   messages de la plateforme, qui ne tourne pas en zone FakeAsync. La
+    //   `Future` reste donc suspendue POUR TOUJOURS : `emissionsEnVol` reste à
+    //   1 et la réservation de l'identifiant n'est jamais libérée.
+    //
+    //   Le dépôt fournit déjà le double instrumenté du canal d'émission
+    //   (`test/support/double_emission_notifs.dart`, R21 tour 18) : il répond
+    //   `true`, donc l'émission est CONFIRMÉE, la chaîne atterrit, la
+    //   réservation est libérée et l'identifiant est consommé durablement.
+    //   Aucune barrière n'est posée ici : rien n'est retenu.
+    //
+    //   À installer dans le CORPS du test (et non dans un `setUp`) : un handler
+    //   posé hors de la zone du test n'est pas visible de la zone FakeAsync
+    //   (constat documenté dans le support, en-tête l.279+).
+    final DoubleEmissionNotifs canalEmission = DoubleEmissionNotifs();
+    canalEmission.installer();
+
     // ★ La notification est produite par le PRODUCTEUR RÉEL, dans le cycle
     //   réel : c'est la chaîne complète (acquisition → écriture → règle →
     //   notification), pas une émission isolée.
     final _Reseau reseau = _Reseau();
     await tester.runAsync(() async {
+      // ★ R21 « remise à neuf de la chaîne de file » — MESURÉ, pas supposé.
+      //
+      //   `AlertService._chaineFile` (l.2779) retient la ZONE de sa création
+      //   (documenté l.2798-2809). Or `_amorcer()` ci-dessus appelle
+      //   `reinitialiserChaineFilePourTest()` en zone `testWidgets`
+      //   (FakeAsync) : la chaîne neuve appartient donc à cette zone.
+      //   `_enfilerNotifPersistee` passe par `_enchainerEcritureFile` (l.2632)
+      //   qui attache un `.then` à cette chaîne : la continuation est enfilée
+      //   dans la zone FakeAsync, qui ne la dépilera jamais pendant
+      //   `runAsync`. Mesuré : le cycle rend la main avec
+      //   `emissionsEnVol: 1 | reservations: 1` et ZÉRO appel au canal
+      //   d'émission (`bilan.nbAppels == 0`) — la chaîne est bloquée AVANT
+      //   `showNotification`, dans l'enfilement.
+      //
+      //   Remettre la chaîne à neuf ICI, en zone réelle (dans `runAsync`), lui
+      //   donne son point de départ dans la zone qui s'exécute. Mesure après
+      //   ce seul changement : `bilan.nbAppels == 1, acceptees == 1`, puis
+      //   drainage → `emissionsEnVol: 0 | ecrituresEnCours: 0 | reservations: 0`.
+      //   C'est exactement l'usage pour lequel cette méthode `@visibleForTesting`
+      //   existe (l.2805), et ce n'est pas un contournement : la sérialisation
+      //   des écrivains de file reste intacte.
+      AlertService.instance.reinitialiserChaineFilePourTest();
       await _cycle(reseau);
+      // ★ ARB-50 §3 — L'ÉMISSION DOIT AVOIR ATTERRI AVANT L'ASSERTION.
+      //   `.single` ci-dessous lit `alerts` ; l'alerte est insérée de façon
+      //   synchrone, mais sa chaîne d'émission porte la réservation de
+      //   l'identifiant. On draine donc par le mécanisme de production
+      //   (`attendreEmissionsEnVolPourTest`, qui couvre émissions ET écritures),
+      //   comme `test/audit/r21_section4_atomicite_dedup_test.dart`. Aucune
+      //   assertion de ce test n'est modifiée ; seul l'INSTANT d'observation
+      //   devient certain. Le `runAsync` est nécessaire pour que les futures
+      //   réelles puissent se résoudre hors FakeAsync.
+      final AlertService svcDrain = AlertService.instance;
+      await svcDrain.attendreEmissionsEnVolPourTest();
+      expect(svcDrain.etatsEmissionPourDiag['emissionsEnVol'], 0,
+          reason: '★ A49-A-2 : l\'émission a atterri avant l\'assertion');
+      expect(svcDrain.etatsEmissionPourDiag['ecrituresEnCours'], 0,
+          reason: '★ A49-A-2 : aucune écriture persistante en cours');
+      expect(svcDrain.nbReservationsPourDiag, 0,
+          reason: '★ A49-A-2 : aucune réservation survivante');
     });
     final AppAlert alerte = _alertesGainTardif().single;
     expect(alerte.id, 'gainTardif_a49a_ticketA');
@@ -518,6 +675,9 @@ void main() {
 
     final _Reseau reseau = _Reseau();
     final BilanRattrapage bilan = await _cycle(reseau);
+    // ★ ARB-50 §3 — drain des émissions en vol (même discipline qu'A49-A-1),
+    //   pour que l'identifiant émis ici ne reste pas réservé après ce témoin.
+    await _drainerEmissionsEnVol();
 
     // MUTUALISATION : la course n'est désignée qu'UNE fois, à UNE date.
     // `detection_gains_tardifs.dart` interroge les rapports pour CLASSER, puis
@@ -588,6 +748,7 @@ void main() {
 
     final _Reseau reseau = _Reseau();
     await _cycle(reseau);
+    await _drainerEmissionsEnVol();
 
     // Chaque course est interrogée à SA date.
     expect(
@@ -645,6 +806,7 @@ void main() {
 
     final _Reseau reseau = _Reseau();
     await _cycle(reseau);
+    await _drainerEmissionsEnVol();
 
     final bool demandeR2 = reseau.urisCourse
         .any((Uri u) => u.path.contains('/R2/C6/') || u.path.contains('/R02/C06/'));
@@ -701,11 +863,22 @@ void main() {
     );
     await _amorcer(tickets: <UserPrediction>[a, b], tracked: <TrackedCourse>[suivi]);
 
+    // ★ ARB-50 §3 — même raison qu'A49-A-2 : sans handler du canal
+    //   `showNotification`, la chaîne d'émission reste suspendue pour toujours
+    //   en zone FakeAsync et le drainage ne rendrait jamais la main.
+    final DoubleEmissionNotifs canalEmission = DoubleEmissionNotifs();
+    canalEmission.installer();
+
     // ★ Chaîne réelle complète : l'alerte provient du cycle, donc le montant
     //   officiel est RÉELLEMENT persisté sur le ticket A.
     final _Reseau reseau = _Reseau();
     await tester.runAsync(() async {
+      // ★ R21 — même raison qu'A49-A-2 : `_amorcer()` a remis la chaîne de
+      //   file à neuf en zone FakeAsync, où ses continuations ne s'exécutent
+      //   jamais. On la remet à neuf ici, en zone réelle.
+      AlertService.instance.reinitialiserChaineFilePourTest();
       await _cycle(reseau);
+      await _drainerEmissionsEnVol();
     });
     final AppAlert alerte = _alertesGainTardif().single;
     expect(alerte.id, 'gainTardif_a49a_concerne');
