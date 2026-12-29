@@ -3285,8 +3285,13 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
     // l'apprentissage par gradient descent une fois le résultat connu.
     final partantsClasses = widget.course.partantsParRangIA;
     if (partantsClasses.isNotEmpty) {
-      // Extraire les scores bruts par critère pour chaque partant
-      final scoresCriteres = IaPronosticEngine.extraireScoresCriteres(widget.course);
+      // ★ A53 (arbitrage) — LES CRITÈRES SONT EXTRAITS SUR LA COURSE FILTRÉE.
+      //   `extraireScoresCriteres` recalculait sur `course.partants` ENTIER :
+      //   un cheval disqualifié entrait dans le calcul des critères des autres.
+      //   La liste officielle `widget.course` n'est pas modifiée.
+      final scoresCriteres =
+          IaPronosticEngine.extraireScoresCriteres(
+              widget.course.courseAnalyseIA);
 
       // Calcul de la confiance : écart entre le 1er et le 2ème
       double confiancePredite = 65.0;

@@ -169,8 +169,14 @@ ScoresBrutsV6 scoresBrutsV6(
       projetes.values.fold<double>(0.0, (double a, double b) => a + b);
 
   // ── 3. Notes : le moteur les produit, ce module les lit seulement ────────
+  // ★ A53 (arbitrage) — `champ` (les chevaux ACTIFS) est déjà filtré ci-dessus
+  //   (l. 140-142), mais les notes étaient demandées pour la course ENTIÈRE :
+  //   un cheval hors course entrait donc dans le calcul des critères, et
+  //   certains critères lisent les caractéristiques des autres chevaux du
+  //   peloton. On transmet désormais la même copie de travail filtrée que
+  //   partout ailleurs (`courseAnalyseIA`, autorité unique de `ZtCourse`).
   final Map<String, ScoresCriteres> notes =
-      IaPronosticEngine.extraireScoresCriteres(course);
+      IaPronosticEngine.extraireScoresCriteres(course.courseAnalyseIA);
 
   final Map<String, double> scores = <String, double>{};
   for (final ZtPartant p in champ) {

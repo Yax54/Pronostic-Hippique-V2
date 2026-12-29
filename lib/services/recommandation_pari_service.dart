@@ -492,7 +492,13 @@ RecommandationPari _cascadeBrut({
   required bool coteConnue,
 }) {
   // ── Garde 1 : aucune donnée de classement → abstention explicite ──────────
-  if (course.partants.isEmpty) {
+  // ★ A53 (arbitrage) — la garde porte sur les chevaux ACTIFS, pas sur la liste
+  //   officielle : `partantsParRangIA` n'expose plus que les actifs. Une course
+  //   dont TOUS les chevaux sont hors course a une liste officielle non vide
+  //   et un classement IA vide : sans cette correction, les branches
+  //   `_simpleGagnant` / `_simplePlace` / `_gagnantPlace` feraient `.first`
+  //   sur une liste vide. L'abstention existante est réutilisée telle quelle.
+  if (course.partantsActifsIA.isEmpty) {
     return const RecommandationPari(
       typePari: 'À surveiller',
       conseil: 'Aucun partant classé : aucune recommandation possible.',

@@ -67,8 +67,13 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
     _tabController = TabController(length: 3, vsync: this);
     // fix #5 : _viewMode supprimé, listener conservé pour usage futur
     _tabController.addListener(() {});
+    // ★ A53 (arbitrage) — LE PRONOSTIC EST GÉNÉRÉ SUR LES CHEVAUX ACTIFS.
+    //   `genererPronostic` transmet la course au moteur : lui donner la course
+    //   ENTIÈRE réintroduisait un cheval disqualifié dans les scores, le
+    //   classement et la recommandation. `widget.course` reste la liste
+    //   officielle (le cheval DQ demeure affiché avec son statut).
     _pronostic = IaPronosticEngine.genererPronostic(
-        widget.course, widget.reunion.lieu);
+        widget.course.courseAnalyseIA, widget.reunion.lieu);
     // Actualisation périodique du statut (Paris ouverts → fermés au départ)
     _statutTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});

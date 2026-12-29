@@ -2128,9 +2128,80 @@ class ZtCourse {
     return '🏇';
   }
 
-  // Partants triés par rang IA
+  // ══════════════════════════════════════════════════════════════════
+  //  ★ A53 (arbitrage) — AUTORITÉ UNIQUE DU CLASSEMENT IA ACTIF
+  //
+  //  DEUX LISTES SÉPARÉES, ET DEUX SEULEMENT :
+  //    • `partants`          → liste OFFICIELLE. Elle conserve TOUS les
+  //                            chevaux publiés par la source, avec leur
+  //                            statut (`statutPmu`, donc « DQ — Disqualifié »
+  //                            reste affichable). AUCUNE suppression.
+  //    • `partantsActifsIA`  → classement IA ACTIF. Elle exclut les chevaux
+  //                            hors course.
+  //
+  //  DÉFAUT MESURÉ (contrôle indépendant, commit 48ccdb4) : cette liste
+  //  n'existait pas. `partantsParRangIA` triait `partants` ENTIER, et les
+  //  quatre chemins de production du pronostic affiché passaient la course
+  //  complète au moteur (`zone_turf_service.dart:2962` et `:3448`,
+  //  `ia_pronostic_engine.dart:2393` via `genererPronostic`, `:539`
+  //  `extraireScoresCriteres`). Un cheval disqualifié recevait donc un rang IA
+  //  et un score exploitable, et — pire — entrait dans la NORMALISATION
+  //  min/max des autres chevaux (`_normaliserScores`). L'exclure après calcul
+  //  n'aurait pas suffi : le correctif s'applique AVANT les 19 critères.
+  //
+  //  ⚠️ PRÉDICAT UNIQUE : `estHorsCourse` (défini une seule fois, plus bas
+  //     dans ce fichier). Aucune seconde règle d'exclusion n'est introduite.
+
+  /// Chevaux ACTIFS pour le classement IA : hors course exclus.
+  ///
+  /// ⚠️ `partants` n'est pas modifié : la liste officielle reste complète.
+  List<ZtPartant> get partantsActifsIA =>
+      partants.where((p) => !p.estHorsCourse).toList();
+
+  /// Copie de travail à transmettre AU MOTEUR : elle ne porte que les
+  /// chevaux actifs. La course d'origine n'est pas touchée.
+  ///
+  /// ⚠️ `copyWith` conserve l'effectif réglementaire (A53-3/A53-4), donc
+  ///    `nombreDeclaresPartants` — et par conséquent `nbInscrits` (ARB-57) —
+  ///    reste celui du programme, même si le moteur ne voit que les actifs.
+  ZtCourse get courseAnalyseIA =>
+      partantsActifsIA.length == partants.length
+          ? this
+          : copyWith(partants: partantsActifsIA);
+
+  /// Fusion d'après analyse : la liste OFFICIELLE est reconstituée en
+  /// conservant, à leur place, les chevaux hors course tels que publiés
+  /// (statut intact, aucun rang ni score IA attribué), et en y réinsérant les
+  /// chevaux actifs enrichis de leurs nouveaux scores.
+  ///
+  /// ⚠️ Aucune suppression. Un cheval disqualifié reste dans la liste avec sa
+  ///    mention « DQ — Disqualifié » ; il n'a simplement plus de rang IA.
+  static List<ZtPartant> fusionnerOfficielsEtClassement({
+    required List<ZtPartant> officiels,
+    required List<ZtPartant> actifsClasses,
+  }) {
+    final Map<String, ZtPartant> parNumero = <String, ZtPartant>{
+      for (final p in actifsClasses) p.numero: p,
+    };
+    return <ZtPartant>[
+      for (final o in officiels)
+        if (o.estHorsCourse)
+          // ⚠️ AUCUN rang ni score IA exploitable : un cheval hors course ne
+          //    reçoit pas de rang. On neutralise d'éventuelles valeurs
+          //    résiduelles d'un calcul antérieur — sans toucher aux données
+          //    officielles (numéro, nom, statut, cote, gains…).
+          o.copyWith(scoreIA: 0.0, labelIA: '', explicationIA: '', rang: 0)
+        else
+          (parNumero[o.numero] ?? o),
+    ];
+  }
+
+  /// Classement IA : chevaux ACTIFS uniquement, triés par rang.
+  ///
+  /// ⚠️ Un cheval hors course n'a PLUS de rang : il n'entre donc pas dans ce
+  ///    classement, et il n'est pas relégué en dernière position.
   List<ZtPartant> get partantsParRangIA {
-    final sorted = [...partants];
+    final sorted = [...partantsActifsIA];
     sorted.sort((a, b) => a.rang.compareTo(b.rang));
     return sorted;
   }

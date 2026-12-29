@@ -157,8 +157,10 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
         return;
       }
 
-      final pronostic =
-          IaPronosticEngine.genererPronostic(foundCourse, foundReunion.lieu);
+      // ★ A53 (arbitrage) — même correction que `CourseDetailScreen` : le
+      //   pronostic est généré sur la copie de travail des chevaux actifs.
+      final pronostic = IaPronosticEngine.genererPronostic(
+          foundCourse.courseAnalyseIA, foundReunion.lieu);
       setState(() {
         _course = foundCourse;
         _reunion = foundReunion;

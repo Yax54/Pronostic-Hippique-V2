@@ -2959,7 +2959,18 @@ class ZoneTurfService {
       //   modifie donc que `partants` et `dateStr` (date effective du
       //   chargement, qui peut différer de celle de l'objet d'origine).
       final courseTmp = course.copyWith(partants: partants, dateStr: dateStr);
-      final avecIA = IaPronosticEngine.analyserCourse(courseTmp);
+      // ★ A53 (arbitrage) — LE MOTEUR NE REÇOIT QUE LES CHEVAUX ACTIFS.
+      //
+      //   DÉFAUT MESURÉ (contrôle indépendant, 48ccdb4) : `analyserCourse` était
+      //   appelée avec la course ENTIÈRE, chevaux hors course compris. Or
+      //   `_normaliserScores` prend le min et le max de TOUS les chevaux reçus :
+      //   un disqualifié faussait donc les scores des autres, et recevait
+      //   lui-même un rang IA. Retirer le cheval après le calcul n'aurait pas
+      //   suffi — il faut l'exclure AVANT les 19 critères.
+      //
+      //   ⚠️ `courseTmp` (donc `partants` publiés) reste INTACT : c'est la
+      //      copie de travail `courseAnalyseIA` qui est transmise au moteur.
+      final avecIA = IaPronosticEngine.analyserCourse(courseTmp.courseAnalyseIA);
       // ══════════════════════════════════════════════════════════════════════
       //  ★ CHANTIER 56 / LOT 2 / É5 — RACCORDEMENT 1 (SITE 2 : OUVERTURE TARDIVE)
       //
@@ -2984,10 +2995,16 @@ class ZoneTurfService {
       //    qui n'agit qu'après confirmation effective de la référence.
       final Future<ResultatRaccordementT0> captureT0 =
           RaccordementCycleT0.production()
-              .capturerSiAbsent(courseTmp, partantsProduits: avecIA);
+              .capturerSiAbsent(courseTmp.courseAnalyseIA,
+                  partantsProduits: avecIA);
       unawaited(CoordinateurRapprochementPmu()
-          .apresCaptureT0(capture: captureT0, course: courseTmp));
-      return avecIA;
+          .apresCaptureT0(capture: captureT0, course: courseTmp.courseAnalyseIA));
+      // ★ A53 (arbitrage) — FUSION : liste officielle reconstituée, les
+      //   chevaux hors course conservés tels que publiés (aucun rang IA).
+      return ZtCourse.fusionnerOfficielsEtClassement(
+        officiels: partants,
+        actifsClasses: avecIA,
+      );
     }
     return partants;
   }
@@ -3445,7 +3462,11 @@ class ZoneTurfService {
     return reunions.map((reunion) {
       final courses = reunion.courses.map((course) {
         if (course.partants.isNotEmpty) {
-          final partantsAvecIA = IaPronosticEngine.analyserCourse(course);
+          // ★ A53 (arbitrage) — MÊME CORRECTION QUE LE SITE 1 : le moteur ne
+          //   reçoit que la copie de travail `courseAnalyseIA` (chevaux actifs).
+          //   `course` (liste officielle) n'est pas modifiée.
+          final partantsAvecIA =
+              IaPronosticEngine.analyserCourse(course.courseAnalyseIA);
           // ══════════════════════════════════════════════════════════════════
           //  ★ CHANTIER 56 / LOT 2 / É5 — RACCORDEMENT 1 (PREMIER PRONOSTIC)
           //
@@ -3481,9 +3502,10 @@ class ZoneTurfService {
           //       l'atteindre (`apresCaptureT0` ne lève jamais).
           final Future<ResultatRaccordementT0> captureT0 =
               RaccordementCycleT0.production()
-                  .capturerSiAbsent(course, partantsProduits: partantsAvecIA);
-          unawaited(CoordinateurRapprochementPmu()
-              .apresCaptureT0(capture: captureT0, course: course));
+                  .capturerSiAbsent(course.courseAnalyseIA,
+                      partantsProduits: partantsAvecIA);
+          unawaited(CoordinateurRapprochementPmu().apresCaptureT0(
+              capture: captureT0, course: course.courseAnalyseIA));
           // ★ CHANTIER 63 — RECONSTRUCTION REMPLACÉE PAR `copyWith`.
           //
           //   DÉFAUT MESURÉ AVANT CORRECTION : cette reconstruction énumérait
@@ -3500,7 +3522,16 @@ class ZoneTurfService {
           //   Seul `partants` est modifié : c'est l'enrichissement des scores,
           //   l'unique objet de cette transformation. Tout le reste est
           //   conservé par construction.
-          return course.copyWith(partants: partantsAvecIA);
+          // ★ A53 (arbitrage) — FUSION : la liste OFFICIELLE est reconstituée.
+          //   Les chevaux hors course sont conservés tels que publiés (statut
+          //   intact, aucun rang ni score IA), les actifs reçoivent leurs
+          //   nouveaux scores. Aucune suppression.
+          return course.copyWith(
+            partants: ZtCourse.fusionnerOfficielsEtClassement(
+              officiels: course.partants,
+              actifsClasses: partantsAvecIA,
+            ),
+          );
         }
         return course;
       }).toList();
