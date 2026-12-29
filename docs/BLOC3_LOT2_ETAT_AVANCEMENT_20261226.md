@@ -1076,3 +1076,139 @@ historiques intégralement conservées. Suite globale complète sur SHA figé,
 0 échec, 0 erreur, 0 timeout, `done.success=True`, `EXIT=0`. Aucune formule,
 aucun poids, aucun seuil, aucun critère, aucun TOP3, aucun ELO, aucune règle
 financière ou de conservation modifié. LOT 3 non engagé.**
+
+---
+
+## §12quater — MANDAT IDENTITE (§4.1 → §6) : clôture sur SHA `c433648`
+
+**SHA validé : `c433648321b61bb45fa1dc37de98b8a2130471b4`**
+**TREE : `8d3e57e8320c0fb12837e1815be6f7efdf6f1b80`**
+Référence de départ du lot : `a19be80108078aa8c98444fcbba60fee714cb3a1`.
+
+### §12quater.1 — LE DÉFAUT CORRIGÉ (une seule racine, trois symptômes)
+
+L'**identité d'une course** était dérivée de l'**instant de départ**
+(`heureDepart`), au lieu du **jour officiel du programme**. Pour une course du
+programme du 27/12 partie le 28/12 à 00h15, toutes les clés devenaient
+`…_28122026` — le lendemain — et ne retrouvaient plus ni le programme, ni
+l'arrivée officielle, ni le pronostic, ni le ticket.
+
+Correctifs **additifs** (aucune formule, aucun poids, aucun seuil touché) :
+
+| Site | Correction |
+|---|---|
+| `ZtCourse.formaterDistanceAffichage` / `distanceAffichee` | affichage de distance normalisé (plus de `2100mm`) |
+| `ZoneTurfService.chargerStatutsPartants(dateStrProgramme:)` | l'URL porte le **jour du programme** ; jour non établi ⇒ **aucune** requête |
+| `decisionsEnAttenteDeCourse(jourProgramme:)` | le jour vient de l'autorité, jamais de `heureDepart` |
+| `DataRefreshService.reAnalyserCourse(codeReunionSource:)` | garde d'identité **avant** tout calcul et toute écriture mémoire ; rend `bool` |
+| `AlertService.resoudreCibleDeepLink` / `CibleDeepLink` | résolution d'un deep-link par identité démontrée, plus par `contains` |
+| `AlertService.disqPourCourseIdentite` | lecture des DQ par clé **datée** du jour du programme |
+| `AlertService` bloc `estMise` | filtre « Dernière chance » par identité, plus par (n° course, hippodrome) |
+| `AppAlert.jourProgramme` | l'alerte porte son jour d'identité |
+| `mes_paris_screen` / `paris_detail_screen` | recherche de course par `identiteCourseDemontree`, plus par ressemblance de libellé |
+| `main.dart` (deep-link) | la notification cible une **identité**, plus un `contains` |
+
+### §12quater.2 — Suite globale machine (métrique canonique)
+
+Journaux : `PREUVES_LOT2_CLOTURE_DEFINITIVE_c433648_20261229/suite_c433648.jsonl`
+(12 507 118 octets), `stderr.log` = 0 octet, `duree.log` = `real 15m37.399s`,
+`exit.txt` = `EXIT=0`, `FINI` présent.
+
+| Compteur | Valeur mesurée |
+|---|---:|
+| suites | **662** |
+| `testDone` | **9 263** |
+| réussites visibles **hors ignorés** | **8 368** |
+| événements internes (`hidden=true`) | **230** |
+| chargements (`loading …`) | **662** |
+| ignorés historiques | **3** |
+| échecs / erreurs / timeouts réels | **0 / 0 / 0** |
+| `done.success` | **true** |
+
+> **Distinction des 8 371 / 8 368** : le compteur « réussites visibles » inclut
+> les 3 tests `skipped` (ils portent `result: success` avec `skipped: true`).
+> 8 371 − 3 = **8 368 visibles hors ignorés**. Les deux chiffres sont justes ;
+> le compteur canonique retenu ici est **8 368**.
+
+Vérification indépendante (`tool/compter_suite_machine_cloture.py` **et**
+relecture JSONL propre) : identique, somme des 4 catégories = 9 263,
+`done.success=True`, 0 `error`.
+
+### §12quater.3 — Réconciliation du différentiel de témoins
+
+| | `a19be80` → `c433648` |
+|---|---:|
+| suites | **+13** (649 → 662) |
+| testDone | **+97** (9 166 → 9 263) |
+| visibles | **+76** (8 292 → 8 368) |
+| internes | **+8** (222 → 230) |
+| chargements | **+13** |
+| ignorés | **+0** (3 → 3) |
+
+Origine mesurée du **+76** : **13 nouveaux fichiers** de test = **74 visibles**
+(+ 8 internes + 13 chargements = 95 `testDone`) **plus +2 visibles** dans le
+fichier **préexistant** `test/bloc3_lot2_a48r_ecran_rapprochement_test.dart`
+(3 → 5). 74 + 2 = **76**. Aucun compteur n'a été modifié.
+
+### §12quater.4 — Contre-épreuves comportementales (base `a19be80` → corrigé `c433648`)
+
+Méthode : le harnais n'utilise que des interfaces **présentes sur la base** ;
+l'observable et l'assertion sont identiques ; seule l'expression du jour ou un
+paramètre **exigé par la signature corrigée** diffère.
+
+| Famille | `a19be80` | `c433648` | Verdict |
+|---|---|---:|---|
+| CE distances CE-1…CE-7 | +2 −5 | +7 verts | **anomalie reproduite** (`2100mm`) |
+| A50 (vue d'erreur du ticket) | +2 −6 | verts | **anomalie reproduite** |
+| A48-W (tap sur alerte) | +2 −1 | vert | **anomalie reproduite** |
+| A48-X (écran détail) | +4 −1 | vert | **anomalie reproduite** |
+| A48-Y (accueil, prochaines courses) | +0 −3 | vert | **anomalie reproduite** |
+| A48-Z (filtre `estMise`) | +1 −3 | vert | **anomalie reproduite** |
+| **A48-U** (URL statuts = jour programme) | **+0 −2** | **+2 verts** | **anomalie reproduite** — `Expected ['28122026'] / Actual ['29122026']` |
+| **A48-V** (décision de gain filtée par jour) | **+0 −1** | **+1 vert** | **anomalie reproduite** — `Actual ['jour28']` au lieu de `['jour27']` |
+| **A49-B** (refus sur clé non datée) | **+0 −1** | **+1 vert** | **anomalie reproduite** — `[IaMem] Nouveau pronostic créé (post-DQ): R1C1` |
+| **A48-T** (réinjection RAM) | +1 vert sur 3 routes | vert | **protection nouvelle** — aucune anomalie comportementale reproduite |
+| **A48-S** (deep-link) | symbole inexistant | vert | **extension d'API** — le comportement antérieur était un rapprochement par `contains` : **la fonction de résolution n'existait pas** |
+| **A49-A** (`AppAlert.jourProgramme`) | getter inexistant | vert | **extension d'API** |
+| **CE-5** | — | — | **durcissement défensif** (et non anomalie reproduite) |
+| CE-7, témoins positifs A50-1a | verts | verts | **témoins positifs de conservation** |
+
+⚠️ **Limite déclarée** : un échec de **compilation** sur la base n'est jamais
+compté comme contre-épreuve. A48-S et A49-A sont des **extensions d'API** : le
+comportement fonctionnel antérieur (rapprochement par ressemblance) est couvert
+par A48-W/A48-X/A48-Y et par A48-V.
+
+### §12quater.5 — Contrôle différentiel `a19be80` → `c433648`
+
+`git diff --stat` : **41 fichiers, +7 723 / −341**, **26 commits**.
+
+- **16 fichiers `lib/`** modifiés, **aucun fichier protégé** ;
+- **0** changement de `pubspec.yaml`, `pubspec.lock`, `analysis_options.yaml`,
+  `android/`, `web/` ;
+- **0 test supprimé**, **0 nouveau skip** ;
+- `lib/services/ia_pronostic_engine.dart`, `lib/utils/date_utils.dart`,
+  `lib/services/gains_tardifs_en_attente.dart`, `lib/services/elo_service.dart`,
+  `lib/models/pmu_models.dart`, `lib/services/ia_memory_service.dart`,
+  `lib/screens/ia_performance_screen.dart`, `lib/data/**` : **différentiel nul**.
+
+### §12quater.6 — Protections §8 (vérifiées **à l'intérieur** des 16 fichiers modifiés)
+
+| Mécanisme protégé | Constat |
+|---|---|
+| 19 critères, poids, seuils | `ia_pronostic_engine.dart` **non modifié** ; aucun littéral de poids/seuil apparu dans le diff `lib/` (recherche mesurée) |
+| gradient descent / apprentissage | `ia_memory_service.dart` **non modifié** |
+| TOP3, ELO | inchangés — aucune ligne |
+| `analyseJourneeComplete()` | `ia_performance_screen.dart` **non modifié** |
+| règles de conservation, `kPurgeE1CActivee`, `_maxPronostics`, `_maxPronosticsAge` | `purge_pronostics_sqlite.dart` / `ia_memory_service.dart` **non modifiés** |
+| T0 / T−10 (fenêtres) | aucune comparaison temporelle ajoutée dans le diff `lib/` (recherche mesurée) |
+| `verifierCleMemoireIa`, module `date_utils.dart` pur (0 import) | **non modifié**, 0 import |
+| garde §9.5 (`identitePari`), garde U-1 (`acquisition_pmu.dart`) | aucun fichier concerné modifié |
+| `_reservations` jamais vidée | `alert_service.dart` : seuls ajouts d'identité, aucune vidange |
+
+**Conclusion §12quater : le LOT 2 sous mandat IDENTITE est clos sur
+`c433648321b61bb45fa1dc37de98b8a2130471b4`. Suite globale 662 / 9 263 /
+8 368 visibles / 230 internes / 662 chargements / 3 ignorés / 0 échec / 0 erreur,
+`done.success=True`, `EXIT=0`. Analyse statique : 87 issues, 0 erreur, 0
+avertissement. Aucune formule, aucun poids, aucun seuil, aucun critère, aucun
+TOP3, aucun ELO, aucune règle financière ou de conservation modifié.
+LOT 3 non engagé.**

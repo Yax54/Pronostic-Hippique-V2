@@ -6218,3 +6218,80 @@ conservation modifié ; aucune donnée historique supprimée ni migrée.
 LOT 3 non engagé.**
 
 Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§12ter**.
+
+---
+
+## §43 — LOT 2 / MANDAT IDENTITE : CLÔTURE DÉFINITIVE
+
+**SHA validé : `c433648321b61bb45fa1dc37de98b8a2130471b4`**
+**TREE : `8d3e57e8320c0fb12837e1815be6f7efdf6f1b80`**
+Référence de départ du lot : `a19be80`.
+
+### §43.1 — Ce qui est acquis
+
+L'identité d'une course est désormais le **jour officiel du programme**, jamais
+l'instant de départ. Une course du programme du 27/12 partie le 28/12 à 00h15
+reste identifiée par `…_27122026` : elle retrouve son programme, son arrivée
+officielle, son pronostic et son ticket.
+
+Correctifs additifs : `ZtCourse.formaterDistanceAffichage`,
+`ZoneTurfService.chargerStatutsPartants(dateStrProgramme:)`,
+`decisionsEnAttenteDeCourse(jourProgramme:)`,
+`DataRefreshService.reAnalyserCourse(codeReunionSource:)` + retour `bool`,
+`AlertService.resoudreCibleDeepLink` / `CibleDeepLink`,
+`AlertService.disqPourCourseIdentite`, filtre `estMise` par identité,
+`AppAlert.jourProgramme`, recherche de course par `identiteCourseDemontree`.
+
+### §43.2 — Métrique canonique
+
+suites **662** (+13) · testDone **9 263** (+97) · **visibles 8 368** (+76) ·
+internes **230** (+8) · chargements **662** (+13) · ignorés **3** (+0) ·
+**échecs 0** · **erreurs 0** · **0 timeout réel** · `done.success=True` ·
+**`EXIT=0`** · analyse statique **87 issues / 0 erreur / 0 warning**.
+
+> 8 368 vs 8 371 : le compteur brut de « réussites visibles » **inclut** les 3
+> `skipped` (`result: success, skipped: true`). Le compteur canonique hors
+> ignorés est **8 368**. 8 371 − 3 = 8 368.
+
+Origine mesurée du **+76** : **74 visibles** dans les 13 nouveaux fichiers de
+test (+ 8 internes + 13 chargements) **+ 2 visibles** dans le fichier
+préexistant `test/bloc3_lot2_a48r_ecran_rapprochement_test.dart` (3 → 5).
+
+### §43.3 — Contre-épreuves
+
+**Anomalies comportementales reproduites** (échec sur `a19be80`, succès sur
+`c433648` à assertion identique) : CE distances CE-1…CE-7, A50, A48-W, A48-X,
+A48-Y, A48-Z, **A48-U** (`Expected ['28122026'] / Actual ['29122026']`),
+**A48-V** (`['jour28']` au lieu de `['jour27']`), **A49-B**
+(`[IaMem] Nouveau pronostic créé (post-DQ): R1C1`).
+
+**Protection nouvelle** (aucune anomalie reproduite) : A48-T — la garde
+d'identité de `reAnalyserCourse` rend le refus explicite sans qu'une
+réinjection fût observée sur les trois routes essayées.
+
+**Extensions d'API** (la fonction n'existait pas sur la base) : A48-S
+(`resoudreCibleDeepLink`), A49-A (`AppAlert.jourProgramme`). Le comportement
+antérieur — rapprochement par ressemblance — est couvert par A48-W/X/Y et A48-V.
+
+**Durcissement défensif** : CE-5. **Témoins positifs de conservation** : CE-7,
+A50-1a, et les 13 fichiers de témoins permanents verts sur `c433648`.
+
+Un échec de **compilation** n'est jamais compté comme contre-épreuve.
+
+### §43.4 — Contrôle différentiel et protections
+
+41 fichiers, +7 723 / −341, 26 commits. 16 fichiers `lib/` modifiés, **aucun
+fichier protégé**. Différentiel **nul** sur `ia_pronostic_engine.dart`,
+`date_utils.dart` (module pur, 0 import), `gains_tardifs_en_attente.dart`,
+`elo_service.dart`, `pmu_models.dart`, `ia_memory_service.dart`,
+`ia_performance_screen.dart`, `lib/data/**`. **Aucun** changement de
+`pubspec.yaml`, `pubspec.lock`, `analysis_options.yaml`, `android/`, `web/`.
+**Aucun test supprimé**, **aucun nouveau skip**, **aucune assertion affaiblie**.
+
+Aucun littéral de poids/seuil apparu dans le diff `lib/` ; aucune comparaison
+temporelle ajoutée (T0 / T−10 intacts) ; `kPurgeE1CActivee`,
+`_maxPronostics`, `_maxPronosticsAge` intacts ; `_reservations` jamais vidée.
+
+**Conclusion §43 : mandat IDENTITE clos et livré. LOT 3 non engagé.**
+
+Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§12quater**.
