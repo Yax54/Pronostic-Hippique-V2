@@ -9492,9 +9492,38 @@ class IaMemoryService extends ChangeNotifier {
         //
         // Lecture seule vis-à-vis de l'apprentissage : aucune mise à jour de
         // _poids, _seuils, ELO ou résultat n'est déclenchée ici.
+        //
+        // ══════════════════════════════════════════════════════════════════
+        //  ★ A53-4 — MÊME FILTRE QUE LES DEUX AUTRES CHEMINS (paliers 1 et 3)
+        //
+        //  ── MESURÉ AVANT CORRECTION (témoin A53-4, preuve rouge conservée) ──
+        //     La recréation transmettait `course` ENTIÈRE : un cheval
+        //     `estHorsCourse` participait aux scores recréés
+        //         scoresIA.keys = [1, 2, 3]  avec n°2 DISQUALIFIE
+        //
+        //  ── PÉRIMÈTRE TEMPOREL — LA CONSIGNE, À LA LETTRE ────────────────
+        //     « ne jamais utiliser une disqualification connue APRÈS la course
+        //     pour modifier rétroactivement une capture de pronostic
+        //     historique ». Cette méthode ne recrée QUE la journée cible
+        //     (`cibleStr`), et le garde-fou existant `_autoriserRecerationPasse`
+        //     (constant `false`) REFUSE toute date ANTÉRIEURE à aujourd'hui
+        //     AVANT d'entrer dans cette boucle. Le statut lu ici est donc, par
+        //     construction, celui publié le jour même : aucune rétroaction
+        //     n'est introduite par ce filtre. Les captures HISTORIQUES déjà
+        //     en mémoire ne sont ni relues ni réécrites.
+        //
+        //  ⚠️ Aucun critère, aucun poids, aucun seuil, aucune formule touchés.
+        //     « Aucun partant actif ⇒ aucun pronostic » : la course est écartée.
+        //     `copyWith` conserve l'effectif réglementaire (zt_models, A53).
+        // ══════════════════════════════════════════════════════════════════
+        final List<ZtPartant> partantsActifs =
+            course.partants.where((p) => !p.estHorsCourse).toList();
+        if (partantsActifs.isEmpty) continue;
+        final ZtCourse courseFiltre = course.copyWith(partants: partantsActifs);
+
         final (List<ZtPartant>, Map<String, ScoresCriteres>) result =
             IaPronosticEngine.analyserCourseAvecCriteres(
-          course, poidsOverride: _poids);
+          courseFiltre, poidsOverride: _poids);
         final List<ZtPartant> partantsClasses = result.$1;
         final Map<String, ScoresCriteres> scoresCriteres = result.$2;
         if (partantsClasses.isEmpty) continue;
@@ -9520,7 +9549,7 @@ class IaMemoryService extends ChangeNotifier {
         //   vient de calculer (`scoreConf`, `coteTop`) — pas un recalcul du
         //   classement, qui pourrait diverger.
         final typePari = deciderPari(
-          course: course,
+          course: courseFiltre, // ★ A53-4 : périmètre réellement analysé
           seuils: _seuils,
           scoreConf: scoreConf,
           score2nd: partantsClasses.length >= 2
@@ -9539,7 +9568,10 @@ class IaMemoryService extends ChangeNotifier {
         final favoriNum = scores.isEmpty ? null
             : scores.entries.reduce((a, b) => a.value > b.value ? a : b).key;
         final favoriNom = favoriNum != null
-            ? course.partants.where((p) => p.numero == favoriNum).firstOrNull?.nom
+            ? courseFiltre.partants
+                .where((p) => p.numero == favoriNum)
+                .firstOrNull
+                ?.nom
             : null;
 
         // Calculer la variance si les scores sont disponibles (Cas 3 recalcul)
@@ -9560,7 +9592,7 @@ class IaMemoryService extends ChangeNotifier {
             : scores.values.reduce((a, b) => a > b ? a : b);
         final precIA = _poids.poidsIndices.calculerPrecision(
           scoreCriteres: bestScore,
-          confianceIA:   course.confianceIA,
+          confianceIA:   courseFiltre.confianceIA, // ★ A53-4
           tauxReussite:  tauxRAuMoment ?? 50.0,
         );
 
@@ -9574,7 +9606,7 @@ class IaMemoryService extends ChangeNotifier {
           scoresIA:             scores,
           scoresCriteres:       scoresCriteres,
           varianceScores:       varianceRecree,
-          confiancePredite:     course.confianceIA,
+          confiancePredite:     courseFiltre.confianceIA, // ★ A53-4
           typePariConseille:    typePari,
           tauxReussiteAuMoment: tauxRAuMoment,
           precisionIA:          precIA,

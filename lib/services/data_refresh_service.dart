@@ -1926,6 +1926,18 @@ class DataRefreshService extends ChangeNotifier {
   Future<void> executerBatchIsolatePourMesure(List<ZtReunion> reunions) =>
       _enregistrerPronosticsBatchIsolate(reunions);
 
+  /// Exécute le lot de pronostics par le chemin de REPLI SYNCHRONE, celui que
+  /// `_enregistrerPronosticsBatchIsolate` emprunte dans son `catch` quand
+  /// `compute()` échoue. Réservé à la mesure.
+  ///
+  /// ⚠️ Même précédent exact que `executerBatchIsolatePourMesure` : cette
+  ///    méthode n'existe QUE pour rendre le chemin réel mesurable. Elle ne
+  ///    modifie aucun comportement — elle appelle la méthode privée que
+  ///    `_doRefresh` emploie déjà, sans en créer une seconde implémentation.
+  @visibleForTesting
+  Future<void> executerFallbackPourMesure(List<ZtReunion> reunions) =>
+      _enregistrerPronosticsBatchFallback(reunions);
+
   Future<void> _enregistrerPronosticsBatchIsolate(
       List<ZtReunion> reunions) async {    // Filtrer les courses sans pronostic existant
     final reunionsFiltrees = <ZtReunion>[];
@@ -2175,11 +2187,35 @@ class DataRefreshService extends ChangeNotifier {
 
         if (IaMemoryService.instance.getPronostic(courseKey) != null) continue;
 
+        // ══════════════════════════════════════════════════════════════════
+        //  ★ A53-3 — MÊME FILTRE QUE LE CHEMIN ISOLATE (palier 1)
+        //
+        //  ── MESURÉ AVANT CORRECTION (témoin A53-3, preuve rouge conservée) ──
+        //     Le palier 1 avait filtré l'isolate ; le REPLI (`compute()`
+        //     échoue) transmettait encore `course` ENTIÈRE :
+        //         scoresIA.keys = [1, 2, 3]  avec n°2 DISQUALIFIE
+        //     Défaut jumeau, corrigé ici par le MÊME principe, à la lettre :
+        //         partantsActifs = course.partants
+        //             .where((p) => !p.estHorsCourse).toList();
+        //
+        //  ⚠️ `copyWith` CONSERVE désormais `nombreDeclaresPartants`
+        //     (zt_models.dart, ajout A53) : `nbInscrits` (ARB-57, effectif
+        //     réglementaire) reste celui du programme, pas celui des partants
+        //     analysés. Aucune règle de conservation n'est touchée.
+        //
+        //  « Aucun partant actif ⇒ aucun pronostic » : la course est écartée.
+        //  Moteur, formules, poids, seuils : inchangés.
+        // ══════════════════════════════════════════════════════════════════
+        final partantsActifs =
+            course.partants.where((p) => !p.estHorsCourse).toList();
+        if (partantsActifs.isEmpty) continue;
+        final courseFiltre = course.copyWith(partants: partantsActifs);
+
         final (partantsClasses, scoresCriteres) =
-            IaPronosticEngine.analyserCourseAvecCriteres(course);
+            IaPronosticEngine.analyserCourseAvecCriteres(courseFiltre);
         if (partantsClasses.isEmpty) continue;
 
-        final confiance = course.confianceIA;
+        final confiance = courseFiltre.confianceIA;
         final seuils    = IaMemoryService.instance.seuilsConfiance;
         final scoreConf = partantsClasses.first.scoreIA;
         final coteTop   = partantsClasses.first.coteDecimale;
@@ -2193,7 +2229,7 @@ class DataRefreshService extends ChangeNotifier {
         //   supprime la cause : la branche Quarté+ ne peut plus être oubliée
         //   dans une copie.
         final typePari = deciderPari(
-          course: course,
+          course: courseFiltre,
           seuils: seuils,
           scoreConf: scoreConf,
           score2nd: partantsClasses.length >= 2
@@ -2214,7 +2250,10 @@ class DataRefreshService extends ChangeNotifier {
 
         nouveaux.add({
           'courseKey':         courseKey,
-          'course':            course,
+          // ★ A53-3 — la course FILTRÉE est transmise : `enregistrerPronosticsBatch`
+          //   en dérive `nbPartantsAnalyses` et la capture T0, qui doivent décrire
+          //   le périmètre RÉELLEMENT analysé (comme sur le chemin isolate).
+          'course':            courseFiltre,
           'partantsClasses':   partantsClasses,
           'scoresCriteres':    scoresCriteres,
           'confiance':         confiance,

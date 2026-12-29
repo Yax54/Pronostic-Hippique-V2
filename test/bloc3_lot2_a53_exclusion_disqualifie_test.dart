@@ -324,4 +324,186 @@ void main() {
       );
     }, () => client);
   });
+
+  // ═════════════════════════════════════════════════════════════════════════
+  //  A53-3 — CHEMIN FALLBACK SYNCHRONE
+  //  (`data_refresh_service.dart:2179`, `_enregistrerPronosticsBatchFallback`)
+  //
+  //  ── DÉFAUT ─────────────────────────────────────────────────────────────
+  //  Le palier 1 a filtré le chemin ISOLATE. Le chemin de REPLI (`compute()`
+  //  échoue) transmettait encore `course` ENTIÈRE au moteur : un cheval
+  //  `estHorsCourse` participait aux scores. Défaut jumeau, non corrigé.
+  //
+  //  ── CHEMIN RÉEL ────────────────────────────────────────────────────────
+  //  Le témoin emprunte le délégué de mesure `executerFallbackPourMesure`,
+  //  qui appelle EXACTEMENT la méthode privée utilisée par `_doRefresh` dans
+  //  son `catch` — même précédent que `executerBatchIsolatePourMesure`.
+  //  Le chemin public `refresh()` est aussi exercé en amont pour peupler RAM.
+  // ═════════════════════════════════════════════════════════════════════════
+  test('A53-3 — le chemin FALLBACK exclut le cheval hors course', () async {
+    await remettreAZero();
+    final jour = jourJjmmaaaa();
+    final courseKey = 'R1C1_$jour';
+    statutCheval2 = 'DISQUALIFIE';
+
+    final client = MockClient((http.Request r) async {
+      if (r.url.path.contains('participants')) return reponseParticipants();
+      if (r.url.path.contains('programme')) return reponseProgramme();
+      return http.Response('{}', 404,
+          headers: const {'content-type': 'application/json'});
+    });
+
+    await http.runWithClient(() async {
+      // Le programme réel est chargé par le chemin public, puis la mémoire
+      // IA est VIDE : c'est le fallback qui doit créer le pronostic.
+      final reunions = await ZoneTurfService.chargerProgramme(forceRefresh: true);
+      final ZtCourse c = reunions.single.courses.single;
+      expect(
+        c.partants.map((p) => p.estHorsCourse).toList(),
+        <bool>[false, true, false],
+        reason: 'le statut officiel est bien transporté par le parseur',
+      );
+
+      expect(
+        IaMemoryService.instance.getPronostic(courseKey),
+        isNull,
+        reason: 'mémoire vide : le pronostic sera créé par le FALLBACK',
+      );
+
+      await DataRefreshService.instance.executerFallbackPourMesure(reunions);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+
+      final p = IaMemoryService.instance.getPronostic(courseKey);
+      expect(p, isNotNull, reason: 'le fallback a créé le pronostic');
+      expect(
+        p!.scoresIA.keys.toList(),
+        <String>['1', '3'],
+        reason: 'PREUVE ROUGE AVANT A53-3 : le fallback transmettait la course '
+            'entière et le hors-course participait aux scores',
+      );
+      expect(
+        p.nbPartantsAnalyses,
+        2,
+        reason: 'le périmètre analysé est celui des partants actifs',
+      );
+    }, () => client);
+  });
+
+  // ═════════════════════════════════════════════════════════════════════════
+  //  A53-4 — CHEMIN DE RECRÉATION
+  //  (`ia_memory_service.dart:9496`, `recreerPronosticsManquants`)
+  //
+  //  ── DÉFAUT ─────────────────────────────────────────────────────────────
+  //  La recréation transmettait `course` ENTIÈRE au moteur : un cheval
+  //  `estHorsCourse` y participait aux scores recréés.
+  //
+  //  ── CONTEXTE TEMPOREL (consigne) ──────────────────────────────────────
+  //  La recréation ne doit JAMAIS employer une disqualification connue APRÈS
+  //  la course pour modifier rétroactivement une capture historique. Le
+  //  garde-fou existant `_autoriserRecerationPasse == false` refuse toute
+  //  date cible ANTÉRIEURE à aujourd'hui : on le mesure ici (refus) et on
+  //  n'applique le filtre QUE dans le périmètre accepté (journée courante),
+  //  où le statut publié est celui de l'instant — pas une rétroaction.
+  // ═════════════════════════════════════════════════════════════════════════
+  test('A53-4 — la RECRÉATION exclut le cheval hors course, et reste refusée '
+      'pour une date passée', () async {
+    await remettreAZero();
+    final jour = jourJjmmaaaa();
+
+    // ── (a) DATE PASSÉE : le garde-fou existant refuse toujours ─────────────
+    final hier = DateTime.now().subtract(const Duration(days: 1));
+    final ZtReunion reunionPassee = _reunionSynthetique(
+      coursKeyJour: '${hier.day.toString().padLeft(2, '0')}'
+          '${hier.month.toString().padLeft(2, '0')}${hier.year}',
+      heure: '14:30',
+    );
+    final int nbPasse =
+        await IaMemoryService.instance.recreerPronosticsManquants(
+      <ZtReunion>[reunionPassee],
+      dateCible: hier,
+    );
+    expect(
+      nbPasse,
+      0,
+      reason: 'aucune fabrication rétroactive : la date passée est refusée',
+    );
+
+    // ── (b) JOURNÉE COURANTE : le hors-course ne doit pas être recréé ───────
+    final ZtReunion reunionJour = _reunionSynthetique(
+      coursKeyJour: jour,
+      heure: '23:59',
+    );
+    final int nbCrees =
+        await IaMemoryService.instance.recreerPronosticsManquants(
+      <ZtReunion>[reunionJour],
+      dateCible: DateTime.now(),
+    );
+    expect(nbCrees, 1, reason: 'un pronostic est recréé');
+
+    final p = IaMemoryService.instance.getPronostic('R1C1_$jour');
+    expect(p, isNotNull);
+    expect(
+      p!.scoresIA.keys.toList(),
+      <String>['1', '3'],
+      reason: 'PREUVE ROUGE AVANT A53-4 : la recréation transmettait la course '
+          'entière et le hors-course participait aux scores',
+    );
+    expect(
+      p.nbPartantsAnalyses,
+      2,
+      reason: 'le périmètre analysé est celui des partants actifs',
+    );
+  });
+}
+
+/// Réunion synthétique minimale : 3 partants, le n°2 hors course.
+///
+/// `heure` est réglée sur 23:59 pour que `heureSurDateProgramme` tombe bien
+/// sur `coursKeyJour` (le tri de la recréation porte sur ce jour-là).
+ZtReunion _reunionSynthetique({
+  required String coursKeyJour,
+  required String heure,
+}) {
+  ZtPartant partant(String n, String statut) => ZtPartant(
+        numero: n,
+        nom: 'CHEVAL_$n',
+        driver: 'D$n',
+        entraineur: 'E$n',
+        proprietaire: 'P$n',
+        gains: '10000',
+        record: '1\'15"0',
+        musique: '1a 2a 3a',
+        cote: '5.0',
+        ageSexe: '5H',
+        statutPmu: statut,
+      );
+
+  return ZtReunion(
+    code: 'R1',
+    lieu: 'Vincennes',
+    discipline: 'Trot',
+    dateStr: coursKeyJour,
+    courses: <ZtCourse>[
+      ZtCourse(
+        numCourse: 1,
+        anchor: '11',
+        nom: 'PRIX A53 RECREATION',
+        heure: heure,
+        distance: '2850m',
+        prix: '30000',
+        type: 'Trot Attelé',
+        piste: 'bon',
+        categorie: 'Course D',
+        isQuinte: false,
+        pronosticZt: const <int>[1, 3],
+        dateStr: coursKeyJour,
+        nombreDeclaresPartants: 3,
+        partants: <ZtPartant>[
+          partant('1', 'PARTANT'),
+          partant('2', 'DISQUALIFIE'),
+          partant('3', 'PARTANT'),
+        ],
+      ),
+    ],
+  );
 }

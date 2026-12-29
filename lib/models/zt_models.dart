@@ -1708,8 +1708,21 @@ class ZtCourse {
         parisNonRenseignes: clearParisEnVente
             ? null
             : (parisNonRenseignes ?? this.parisNonRenseignes),
-        observationAvantDepart:
+            observationAvantDepart:
             observationAvantDepart ?? this.observationAvantDepart,
+        // ★ A53-3/A53-4 — l'EFFECTIF RÉGLEMENTAIRE survit à `copyWith`.
+        //
+        //  DÉFAUT MESURÉ : `copyWith` ne recopiait pas `nombreDeclaresPartants`.
+        //  Une copie de course perdait donc l'effectif réglementaire lu au
+        //  programme (`nbInscrits`, ARB-57 — employé par le verdict de places
+        //  payées), et retombait sur la borne inférieure `nbPartantsAnalyses`.
+        //
+        //  Ce champ n'est PAS modifiable par `copyWith` (aucun appelant n'a de
+        //  raison de le réécrire sur une copie) : il est simplement CONSERVÉ,
+        //  comme `dateStr`. Aucune règle de conservation n'est touchée.
+        //  (aucun paramètre correspondant dans `copyWith` : le champ est
+        //  simplement conservé tel quel, sans être modifiable par une copie)
+        nombreDeclaresPartants: nombreDeclaresPartants,
       );
 
   factory ZtCourse.fromJson(Map<String, dynamic> j) => ZtCourse(
