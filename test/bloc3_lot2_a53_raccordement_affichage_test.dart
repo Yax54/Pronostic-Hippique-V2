@@ -27,6 +27,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/ia_pronostic_engine.dart';
+import 'package:pronostic_hippique/services/instantane_t0.dart';
+import 'package:pronostic_hippique/services/recherche/score_brut_v6.dart';
 import 'package:pronostic_hippique/services/recommandation_pari_service.dart';
 
 void main() {
@@ -51,7 +53,10 @@ void main() {
 
   ZtCourse course(List<ZtPartant> partants, {int? declares}) => ZtCourse(
         numCourse: 1,
-        anchor: '11',
+        // ★ HARNAIS — ancre au format `R<n>C<n>` exigé par l'adaptateur
+        //   d'identité T₀ (`numerosDepuisAnchor`). Avec « 11 », toute capture
+        //   était refusée sur `ancre_illisible` — mesuré, pas supposé.
+        anchor: 'R1C1',
         nom: 'PRIX A53 AFFICHAGE',
         heure: '14:30',
         distance: '2850m',
@@ -374,5 +379,155 @@ void main() {
 
     // ignore: avoid_print
     print('MESURE-A53-A8 declaresOfficiels=8 analyses=7');
+  });
+
+  // ═════════════════════════════════════════════════════════════════════════
+  //  SCÉNARIO 8b — NON-RÉGRESSION de `score_brut_v6` : tous les chevaux
+  //  actifs ⇒ résultat strictement identique (il filtrait déjà son champ).
+  // ═════════════════════════════════════════════════════════════════════════
+  test('A53-A9 — score_brut_v6 : tous actifs identique, DQ hors des notes',
+      () {
+    final ZtCourse tousActifs = course(<ZtPartant>[
+      partant('1', 'PARTANT', cote: '3.0'),
+      partant('2', 'PARTANT', cote: '9.0'),
+      partant('3', 'PARTANT', cote: '12.0'),
+    ], declares: 3);
+
+    final bruts = scoresBrutsV6(tousActifs);
+    expect(bruts.estDisponible, isTrue);
+    expect(bruts.scores.keys.toSet(), <String>{'1', '2', '3'},
+        reason: 'tous actifs : les trois chevaux sont notés, comme avant');
+    expect(bruts.echelleCoherente, isTrue,
+        reason: 'la somme des poids projetés reste celle de la configuration');
+
+    // Référence : la course est intégralement active, donc `partantsActifsIA`
+    // == `partants` : la copie de travail est la course elle-même.
+    expect(identical(tousActifs.courseAnalyseIA, tousActifs), isTrue);
+
+    // Avec un DQ : les notes ne contiennent AUCUNE entrée pour lui.
+    final ZtCourse avecDq = course(<ZtPartant>[
+      partant('1', 'PARTANT', cote: '3.0'),
+      partant('2', 'DISQUALIFIE', cote: '9.0'),
+      partant('3', 'PARTANT', cote: '12.0'),
+    ], declares: 3);
+    final brutsDq = scoresBrutsV6(avecDq);
+    expect(brutsDq.scores.keys.toSet(), <String>{'1', '3'},
+        reason: 'PREUVE ROUGE AVANT L\'ARBITRAGE : extraireScoresCriteres était '
+            'appelé sur la course ENTIÈRE et notait le disqualifié');
+    expect(brutsDq.scores.containsKey('2'), isFalse);
+
+    // ignore: avoid_print
+    print('MESURE-A53-A9 tousActifs=${bruts.scores.keys.toList()} '
+        'avecDq=${brutsDq.scores.keys.toList()}');
+  });
+
+  // ═════════════════════════════════════════════════════════════════════════
+  //  SCÉNARIO 6b — CAPTURE T₀ : le champ capturé est CELUI RÉELLEMENT ANALYSÉ
+  //  (`capturerDepuisPartants` recalcule les bruts sur `course.partants` :
+  //   il doit recevoir la même copie filtrée que le moteur).
+  // ═════════════════════════════════════════════════════════════════════════
+  test('A53-A10 — capture T0 : champ, bruts et classement concordants', () {
+    final ZtCourse avecDq = course(<ZtPartant>[
+      partant('1', 'PARTANT', cote: '3.0'),
+      partant('2', 'DISQUALIFIE', cote: '9.0'),
+      partant('3', 'PARTANT', cote: '12.0'),
+    ], declares: 3);
+
+    final ZtCourse copie = avecDq.courseAnalyseIA;
+    final List<ZtPartant> partantsProduits =
+        IaPronosticEngine.analyserCourse(copie);
+    expect(partantsProduits.map((p) => p.numero).toList(), <String>['1', '3']);
+
+    // Le champ transmis à la capture est EXACTEMENT celui analysé.
+    expect(copie.partants.map((p) => p.numero).toList(), <String>['1', '3'],
+        reason: 'la capture reçoit la même copie filtrée que le moteur');
+
+    final CaptureT0 capture = IaPronosticEngine.capturerDepuisPartants(
+      copie,
+      partantsProduits,
+      instantT0: DateTime(2026, 12, 29, 12, 0),
+    );
+
+    // Concordance exacte : chevaux analysés == chevaux capturés.
+    expect(capture.partants.map((p) => p.numero).toList(), <String>['1', '3'],
+        reason: 'aucun cheval hors course dans le champ capturé');
+    expect(capture.instantane, isNotNull,
+        reason: 'identité résoluble et champ non vide ⇒ capture produite');
+
+    final InstantaneT0 ins = capture.instantane!;
+    // Le champ exact de l'instantané est la même liste de numéros.
+    expect(ins.champ.numerosAnalyses.toSet(), <String>{'1', '3'},
+        reason: 'PREUVE ROUGE AVANT L\'ARBITRAGE : le champ capturé contenait '
+            'le n°2 car la course ENTIÈRE était transmise');
+    expect(ins.champ.numerosAnalyses.contains('2'), isFalse);
+
+    // Les scores normalisés capturés sont ceux du classement produit.
+    final Map<String, double> normalises = <String, double>{
+      for (final ScoreNormaliseT0 s in ins.normalises)
+        s.numero: s.scoreNormalise,
+    };
+    expect(normalises.keys.toSet(), <String>{'1', '3'});
+    for (final ZtPartant p in partantsProduits) {
+      expect(normalises[p.numero], p.scoreIA,
+          reason: 'le score capturé est exactement le score affiché');
+    }
+
+    // Aucun score brut pour le disqualifié.
+    expect(ins.bruts.map((ScoreBrutT0 b) => b.numero).contains('2'), isFalse,
+        reason: 'aucun brut capturé pour un cheval hors course');
+
+    // ignore: avoid_print
+    print('MESURE-A53-A10 champCapture=${ins.champ.numerosAnalyses} '
+        'normalises=${normalises.keys.toList()}');
+  });
+
+  // ═════════════════════════════════════════════════════════════════════════
+  //  SCÉNARIO 4b — ACTUALISATION après disqualification, SANS réintroduction
+  //  (le pronostic déjà produit puis recalculé ne retrouve pas le DQ).
+  // ═════════════════════════════════════════════════════════════════════════
+  test('A53-A11 — actualisation : le DQ apparu après le 1er calcul reste exclu',
+      () {
+    // État 1 : les trois chevaux sont partants.
+    final ZtCourse avant = course(<ZtPartant>[
+      partant('1', 'PARTANT', cote: '3.0'),
+      partant('2', 'PARTANT', cote: '9.0'),
+      partant('3', 'PARTANT', cote: '12.0'),
+    ], declares: 3);
+    final List<ZtPartant> classes1 =
+        IaPronosticEngine.analyserCourse(avant.courseAnalyseIA);
+    expect(classes1.length, 3,
+        reason: 'au 1er calcul, les trois chevaux sont actifs');
+
+    // État 2 : le n°2 devient officiellement DISQUALIFIE (mêmes données).
+    final ZtCourse apres = course(<ZtPartant>[
+      partant('1', 'PARTANT', cote: '3.0'),
+      partant('2', 'DISQUALIFIE', cote: '9.0'),
+      partant('3', 'PARTANT', cote: '12.0'),
+    ], declares: 3);
+    final List<ZtPartant> classes2 =
+        IaPronosticEngine.analyserCourse(apres.courseAnalyseIA);
+
+    expect(classes2.map((p) => p.numero).toList(), <String>['1', '3'],
+        reason: 'PREUVE ROUGE AVANT L\'ARBITRAGE : le recalcul réintroduisait '
+            'le n°2 dès lors que la course entière était transmise');
+    expect(classes2.any((p) => p.numero == '2'), isFalse);
+    // Les rangs sont renumérotés sans trou.
+    expect(classes2.map((p) => p.rang).toList(), <int>[1, 2]);
+
+    // La liste officielle, elle, conserve le n°2 avec son statut.
+    final ZtCourse enrichie =
+        apres.copyWith(partants: ZtCourse.fusionnerOfficielsEtClassement(
+      officiels: apres.partants,
+      actifsClasses: classes2,
+    ));
+    expect(enrichie.partants.length, 3);
+    expect(enrichie.partants.any((p) => p.numero == '2' && p.estHorsCourse),
+        isTrue);
+    expect(enrichie.partantsParRangIA.map((p) => p.numero).toList(),
+        <String>['1', '3']);
+
+    // ignore: avoid_print
+    print('MESURE-A53-A11 avant=3 apres=${classes2.length} '
+        'officiels=${enrichie.partants.length}');
   });
 }
