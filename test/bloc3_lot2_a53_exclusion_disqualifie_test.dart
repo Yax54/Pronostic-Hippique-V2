@@ -48,6 +48,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   tearDownAll(() => DataRefreshService.instance.dispose());
 
+  /// Statut officiel PUBLIÉ pour le cheval n°2. Modifiable à chaud : c'est la
+  /// SEULE donnée que la scène A53-2 fait varier entre deux rafraîchissements
+  /// (« les autres données restent identiques »).
+  String statutCheval2 = 'PARTANT';
+
   /// Jour du PROGRAMME de la course simulée (clé mémoire = `R1C1_<jjmmaaaa>`).
   String jourJjmmaaaa() {
     final n = DateTime.now();
@@ -97,7 +102,7 @@ void main() {
       json.encode({
         'participants': [
           {'numPmu': 1, 'nom': 'CHEVAL_1', 'statut': 'PARTANT'},
-          {'numPmu': 2, 'nom': 'CHEVAL_2', 'statut': 'DISQUALIFIE'},
+          {'numPmu': 2, 'nom': 'CHEVAL_2', 'statut': statutCheval2},
           {'numPmu': 3, 'nom': 'CHEVAL_3', 'statut': 'PARTANT'},
         ],
       }),
@@ -133,6 +138,8 @@ void main() {
       '(1er et 2e rafraîchissement)', () async {
     await remettreAZero();
     final jour = jourJjmmaaaa();
+    // Le n°2 est DÉJÀ hors course dès la publication (aucune transition).
+    statutCheval2 = 'DISQUALIFIE';
 
     final client = MockClient((http.Request r) async {
       if (r.url.path.contains('participants')) return reponseParticipants();
@@ -186,6 +193,134 @@ void main() {
         <String>['1', '3'],
         reason: 'PREUVE ROUGE AVANT A53 : VERDICT-B valait true '
             '(le n°2 participait après 2e refresh)',
+      );
+    }, () => client);
+  });
+
+  // ═════════════════════════════════════════════════════════════════════════
+  //  A53-2 — ACTUALISATION DU PRONOSTIC DÉJÀ EN MÉMOIRE
+  //
+  //  ── DÉFAUT MESURÉ AVANT CE CORRECTIF (sonde
+  //     `zz_sonde_a53_scenario_memoire_test`, preuve rouge conservée) ──────
+  //      refresh 1 : chevaux 1-2-3 PARTANT      → scoresIA = [1, 2, 3]
+  //      refresh 2 : le n°2 passe DISQUALIFIE   → scoresIA = [1, 2, 3]
+  //      refresh 3 : source identique           → scoresIA = [1, 2, 3]
+  //      recharger()                             → scoresIA = [1, 2, 3]
+  //
+  //  DEUX OBSTACLES, mesurés séparément :
+  //    (a) `_signaturedReunions` ne contient PAS le statut : un passage
+  //        PARTANT → DISQUALIFIE à effectif constant ne change pas la
+  //        signature ⇒ `_doRefresh` saute TOUTE la cascade, donc
+  //        `_detecterNonPartants` (qui porte le mécanisme EXISTANT
+  //        d'invalidation : reAnalyserCourse → invaliderEtRecalculer) ;
+  //    (b) `_enregistrerPronosticsBatchIsolate` écarte la course dès que
+  //        `getPronostic(courseKey) != null` (anti-doublon, à CONSERVER :
+  //        il empêche un recalcul systématique à chaque cycle).
+  //
+  //  ── CE TÉMOIN ASSERVIE ────────────────────────────────────────────────
+  //    1. refresh 1 : 3 actifs → scores [1, 2, 3] ;
+  //    2. refresh 2 : seul `statut` du n°2 change → scores [1, 3] EN RAM ;
+  //    3. `recharger()` : toujours [1, 3] (persistance cohérente) ;
+  //    4. refresh 3 : identique → [1, 3], le n°2 ne réapparaît pas, et
+  //       AUCUN recalcul redondant n'est déclenché.
+  // ═════════════════════════════════════════════════════════════════════════
+  test('A53-2 — le pronostic en mémoire est ACTUALISÉ quand un cheval devient '
+      'hors course (RAM, disque, et 3e refresh sans recalcul redondant)',
+      () async {
+    await remettreAZero();
+    final jour = jourJjmmaaaa();
+    final courseKey = 'R1C1_$jour';
+
+    statutCheval2 = 'PARTANT';
+
+    final client = MockClient((http.Request r) async {
+      if (r.url.path.contains('participants')) return reponseParticipants();
+      if (r.url.path.contains('programme')) return reponseProgramme();
+      return http.Response('{}', 404,
+          headers: const {'content-type': 'application/json'});
+    });
+
+    await http.runWithClient(() async {
+      // ── 1) Premier rafraîchissement : 3 chevaux actifs ──────────────────
+      await DataRefreshService.instance.refresh();
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+
+      final p1 = IaMemoryService.instance.getPronostic(courseKey);
+      expect(p1, isNotNull, reason: 'pronostic enregistré au 1er refresh');
+      expect(
+        p1!.scoresIA.keys.toList(),
+        <String>['1', '2', '3'],
+        reason: 'les trois partants actifs participent au calcul',
+      );
+      expect(p1.nbPartantsAnalyses, 3);
+
+      // ── 2) Deuxième rafraîchissement : le n°2 devient DISQUALIFIE ────────
+      //    SEULE cette donnée change : cotes, effectifs, heure, tout le reste
+      //    est strictement identique (même réponse `programme`).
+      statutCheval2 = 'DISQUALIFIE';
+      await DataRefreshService.instance.refresh();
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+
+      final ZtCourse c2 =
+          DataRefreshService.instance.reunions.single.courses.single;
+      expect(
+        c2.partants.map((p) => p.estHorsCourse).toList(),
+        <bool>[false, true, false],
+        reason: 'le statut officiel est bien parvenu au partant',
+      );
+
+      final p2 = IaMemoryService.instance.getPronostic(courseKey);
+      expect(
+        p2!.scoresIA.keys.toList(),
+        <String>['1', '3'],
+        reason: 'PREUVE ROUGE AVANT A53-2 : le pronostic obsolète [1, 2, 3] '
+            'était conservé (signature inchangée + anti-doublon)',
+      );
+
+      // ── 3) Rechargement de la mémoire persistée ─────────────────────────
+      await IaMemoryService.instance.recharger();
+      final p3 = IaMemoryService.instance.getPronostic(courseKey);
+      expect(
+        p3!.scoresIA.keys.toList(),
+        <String>['1', '3'],
+        reason: 'la cohérence du pronostic actif survit au rechargement',
+      );
+
+      // ── 4) Troisième rafraîchissement : source identique ────────────────
+      await DataRefreshService.instance.refresh();
+      await Future<void>.delayed(const Duration(milliseconds: 1000));
+
+      final p4 = IaMemoryService.instance.getPronostic(courseKey);
+      expect(
+        p4!.scoresIA.keys.toList(),
+        <String>['1', '3'],
+        reason: 'le n°2 ne réapparaît pas au 3e rafraîchissement',
+      );
+
+      // ★ AUCUN RECALCUL REDONDANT : un recalcul (`invaliderEtRecalculer`)
+      //   CONSTRUIT une nouvelle fiche et la place dans `_pronostics[idx]`.
+      //   Si la fiche est le MÊME objet qu'après le rechargement, c'est
+      //   qu'aucun recalcul n'a été déclenché sur une source inchangée —
+      //   l'anti-doublon et le discriminant font leur travail.
+      //   (la signature de production est mesurée ici pour mémoire)
+      expect(
+        identical(p3, p4),
+        isTrue,
+        reason: 'source inchangée au 3e refresh ⇒ aucune reconstruction de la '
+            'fiche (aucun recalcul redondant)',
+      );
+      expect(
+        DataRefreshService.instance.signaturePourMesure(
+          DataRefreshService.instance.reunions,
+        ),
+        contains('!1:PARTANT'),
+        reason: 'la signature porte désormais le statut officiel',
+      );
+      expect(
+        DataRefreshService.instance.signaturePourMesure(
+          DataRefreshService.instance.reunions,
+        ),
+        contains('!2:DISQUALIFIE'),
       );
     }, () => client);
   });

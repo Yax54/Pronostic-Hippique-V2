@@ -795,6 +795,48 @@ class DataRefreshService extends ChangeNotifier {
             buf.write('~${p.numero}:${cote.toStringAsFixed(1)}');
           }
         }
+
+        // ══════════════════════════════════════════════════════════════════
+        //  ★ A53-2 — LE STATUT D'UN CHEVAL DOIT ÊTRE UN CHANGEMENT UTILE
+        //
+        //  ⚠️ DÉFAUT MESURÉ AVANT CETTE CORRECTION (témoin A53-2 du fichier
+        //     `test/bloc3_lot2_a53_exclusion_disqualifie_test.dart`, preuve
+        //     rouge conservée) : la signature ne contenait NI le statut, NI
+        //     l'ensemble des partants ACTIFS. Un passage
+        //         n°2 : PARTANT → DISQUALIFIE   (effectif CONSTANT : 3 → 3)
+        //     produisait donc EXACTEMENT la même signature :
+        //         signature(statuts tous PARTANT)   = R1:1|116:08A3~1:..~2:..~3:..
+        //         signature(n°2 DISQUALIFIE)        = R1:1|116:08A3~1:..~2:..~3:..
+        //     `_doRefresh` en concluait « source inchangée : cascade ignorée »
+        //     et SAUTAIT tout le bloc, dont `_detecterNonPartants` — qui porte
+        //     le mécanisme EXISTANT d'invalidation (reAnalyserCourse →
+        //     invaliderEtRecalculer). Le pronostic obsolète [1, 2, 3] restait
+        //     en mémoire, et l'anti-doublon empêchait qu'il soit recalculé.
+        //
+        //  CE QUI EST AJOUTÉ, ET SON PÉRIMÈTRE EXACT :
+        //     • le STATUT de chaque partant, lu tel quel (`statutPmu`, déjà
+        //       transporté par le parseur — aucun champ inventé). Une course
+        //       terminée ne change plus de statut : le bloc est donc, comme
+        //       pour les cotes, réservé aux courses NON TERMINÉES.
+        //     • la forme est `!${p.numero}:${p.statutPmu}` — même famille que
+        //       le bloc de cotes (`~numero:cote`), afin de rester LISIBLE et
+        //       STRICTEMENT DISJOINT de la partie `~` (un état de statut ne
+        //       peut jamais être confondu avec une variation de cote).
+        //
+        //  ⚠️ AUCUN CRITÈRE, AUCUN POIDS, AUCUN SEUIL N'EST TOUCHÉ ICI.
+        //     On ne fait que rendre VISIBLE du discriminant une information
+        //     que le parseur publie déjà. Conséquence recherchée : un
+        //     changement de statut rend la signature DIFFÉRENTE, donc la
+        //     cascade s'exécute, donc `_detecterNonPartants` compare l'ensemble
+        //     des partants ACTIFS (`estHorsCourse`) mémorisé au nouvel ensemble
+        //     et déclenche le recalcul EXISTANT. Sur une source inchangée, la
+        //     signature reste IDENTIQUE : aucun cycle, aucun recalcul redondant.
+        // ══════════════════════════════════════════════════════════════════
+        if (!isTerminee) {
+          for (final p in c.partants) {
+            buf.write('!${p.numero}:${p.statutPmu}');
+          }
+        }
       }
     }
     return buf.toString();
