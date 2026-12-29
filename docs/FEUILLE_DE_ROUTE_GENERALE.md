@@ -6295,3 +6295,68 @@ temporelle ajoutée (T0 / T−10 intacts) ; `kPurgeE1CActivee`,
 **Conclusion §43 : mandat IDENTITE clos et livré. LOT 3 non engagé.**
 
 Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§12quater**.
+
+## §44 — LOT 2 / R1 + R2 (provenance des notifications, annonce honnête du
+##       recalcul IA) : clôture sur SHA `77cdcf5` (20261229)
+
+**SHA validé : `77cdcf55515dcb7e511eaaeeaa996072f4ca1945`**
+**TREE : `c9cf69cc4552b57fad82e97c6a8ddd6d0c8b9eb1`**
+Départ : `9f30e09cf69a397e3e483ded772f2499fe3199c1`.
+
+### §44.1 — Ce qui a été corrigé
+
+- **R1 — provenance.** Le payload natif du canal
+  `com.racepredictor.predict/deep_link` est un **identifiant d'alerte**, pas une
+  identité de course. `AlertService.resoudreCibleDeepLink(payload,
+  depuisNotification:)` le confronte aux **données réelles** des suivis
+  (identifiant durable exact, sinon identité officielle démontrée
+  jour + réunion + course). Avec `depuisNotification: true`, plus de repli
+  « clé canonique ». Les trois défauts (`identitesCompatibles` permissif,
+  repli `contains`, scroll vers la première carte) sont **supprimés**.
+- **R2 — annonce.** Ordre **détecter → recalculer → annoncer**.
+  « 🔄 Pronostic IA mis à jour » n'est émis qu'après un recalcul réel confirmé ;
+  en cas de refus, « Recalcul IA non confirmé ».
+
+### §44.2 — Périmètre différentiel
+
+5 fichiers `lib/` modifiés (les seuls autorisés) : `alert_service.dart`,
+`data_refresh_service.dart`, `main.dart`, `widgets/paris/alert_widgets.dart`,
+`widgets/paris/resultat_dialog.dart`. 2 fichiers de témoins **nouveaux**.
+**Aucun** changement de `pubspec.*`, `analysis_options.yaml`, `android/`,
+`web/` ; **aucune** formule, aucun poids, aucun seuil, aucun critère, aucun
+TOP3, aucun ELO ; **aucun** test supprimé, **aucun** skip ajouté, **aucune**
+assertion affaiblie.
+
+Contrôle statique du handler `openCourse` (`lib/main.dart` l.1330-1373) :
+lecture seule, **aucun harnais Android nouveau**.
+
+### §44.3 — Validation
+
+| Mesure | Résultat |
+|---|---|
+| Témoins permanents | 15 (A51 ×9, A52 ×6) — tous VERT |
+| Contre-épreuves sur `9f30e09` | A52-1 ROUGE, A52-2 ROUGE, A52-4 ROUGE ; A52-3, A52-5a, A52-5b VERTS avant et après |
+| Validations ciblées | 22 fichiers, 170 tests, 0 échec |
+| `flutter analyze` global | **87** diagnostics, réconciliation **individuelle identique** à `9f30e09` |
+| Suite globale machine | **664 suites / 9 282 testDone** / 8 386 visibles / 896 internes / 3 ignorés / **0 échec / 0 erreur** / `done.success=True` / `EXIT=0` |
+
+Réconciliation du différentiel **+19** : `+11`
+(`bloc3_lot2_a51_provenance_notifications_test.dart`) et `+8`
+(`bloc3_lot2_a52_annonce_recalcul_reel_test.dart`) = 15 témoins visibles
++ 2 `loading` + 2 `tearDownAll`. **Toutes les 662 autres suites : Δ = 0.**
+
+### §44.4 — Fait mesuré laissé à l'arbitrage
+
+Un cheval officiellement `DISQUALIFIE` **participe encore** au recalcul IA
+`[DÉMONTRÉ]` : `statutPmu` n'est jamais assigné dans `lib/` (le parseur saute
+les `NON_PARTANT` et ne pose pas le statut), `estHorsCourse` reste `false`,
+`reAnalyserCourse` ne filtre que sur `estHorsCourse` et n'utilise `disqualifies`
+que pour le libellé de log, et `analyserCourseAvecCriteres` ne filtre aucun
+statut. **Comportement préexistant**, hors périmètre du mandat : **non
+corrigé**, aucun nouvel audit, aucun arbitrage. La portée du témoin A52-5b est
+« aucun partant actif ⇒ pas de recalcul », **pas** « un disqualifié est exclu ».
+
+**Conclusion §44 : mandat LOT 2 / R1 + R2 clos et livré sur `77cdcf5`.
+LOT 3 non engagé. Aucun APK.**
+
+Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§12quinquies**.

@@ -1212,3 +1212,146 @@ par A48-W/A48-X/A48-Y et par A48-V.
 avertissement. Aucune formule, aucun poids, aucun seuil, aucun critère, aucun
 TOP3, aucun ELO, aucune règle financière ou de conservation modifié.
 LOT 3 non engagé.**
+
+## §12quinquies — LOT 2 / R1 (provenance des notifications) + R2 (annonce
+##                 honnête du recalcul IA) : clôture sur SHA `77cdcf5`
+
+**SHA validé : `77cdcf55515dcb7e511eaaeeaa996072f4ca1945`**
+**TREE : `c9cf69cc4552b57fad82e97c6a8ddd6d0c8b9eb1`**
+Référence de départ : `9f30e09cf69a397e3e483ded772f2499fe3199c1`.
+
+### §12quinquies.1 — Périmètre (strictement les 5 fichiers autorisés)
+
+| Fichier | Δ | Objet |
+|---|---|---|
+| `lib/services/alert_service.dart` | +424 / −107 | R1 `resoudreCibleDeepLink(payload, depuisNotification:)` ; R2 `ajouterAlertNonPartant(recalculReel:)`, diagnostics de chaîne d'émission |
+| `lib/services/data_refresh_service.dart` | +97 | R2 : ordre détecter → recalculer → annoncer |
+| `lib/main.dart` | +10 | R1.5 : le handler `openCourse` passe `depuisNotification: true` |
+| `lib/widgets/paris/alert_widgets.dart` | +143 | R1.5 : `AlertTile.onTap` transmet la provenance réelle de l'alerte |
+| `lib/widgets/paris/resultat_dialog.dart` | +2 | `signalerResultat(..., storageKeySuivi:, jourProgramme:)` |
+
+**Aucun** changement de `pubspec.yaml`, `pubspec.lock`, `analysis_options.yaml`,
+`android/`, `web/`. **Aucune** formule, aucun poids, aucun seuil, aucun critère,
+aucun TOP3, aucun ELO, aucune règle de conservation modifié.
+`lib/services/ia_pronostic_engine.dart`, `lib/models/zt_models.dart`,
+`lib/services/ia_memory_service.dart`, `lib/services/zone_turf_service.dart`,
+`lib/services/backup_service.dart` : **différentiel nul**.
+
+### §12quinquies.2 — R1 : la provenance, pas la ressemblance
+
+Le payload natif transporté par le canal
+`com.racepredictor.predict/deep_link` (`MainActivity.kt` l.109 et l.121) est un
+**identifiant d'alerte**, jamais une identité officielle de course. Le résolveur
+`resoudreCibleDeepLink` le confronte désormais aux **données réelles** des
+suivis : identifiant durable exact, sinon identité officielle démontrée
+(jour + réunion + course). Avec `depuisNotification: true`, le repli « clé de
+course canonique » est **interdit** : un payload nu ne fabrique plus de cible
+par simple ressemblance.
+
+Les trois défauts antérieurs — `identitesCompatibles` (jour inconnu ⇒ `true`),
+repli `keys.any((k) => k.contains(courseKey))`, `_scrollToCourse` retombant sur
+la première carte — sont **supprimés**.
+
+Contrôle statique du handler `openCourse` (`lib/main.dart` l.1330-1373) :
+pièce `controle_statique/CONTROLE_STATIQUE_HANDLER_opencourse.md` des preuves
+hors dépôt. Lecture seule, **aucun harnais Android nouveau** : garde `mounted`,
+seule branche traitée `tab == 'mes_paris'`, décision unique par
+`resoudreCibleDeepLink`, scroll **conditionné** à `cible.storageKey`.
+
+### §12quinquies.3 — R2 : annoncer le recalcul seulement s'il a eu lieu
+
+Ordre imposé : **détecter → recalculer → annoncer**. Le libellé
+« 🔄 Pronostic IA mis à jour » n'est émis qu'après un recalcul réel confirmé
+(`reAnalyserCourse` ⇒ `true`, transmis par `recalculReel: true`). En cas de
+refus (`false`), le message est « Recalcul IA non confirmé » et les numéros
+concernés sont persistés tels quels.
+
+### §12quinquies.4 — Témoins permanents (15)
+
+| Bloc | Fichier | Témoins | Résultat |
+|---|---|---|---|
+| A51 | `test/bloc3_lot2_a51_provenance_notifications_test.dart` | 9 (A51-1 … A51-8bis) | 9/9 VERT |
+| A52 | `test/bloc3_lot2_a52_annonce_recalcul_reel_test.dart` | 6 (A52-1, -2, -3, -4, -5a, -5b) | 6/6 VERT |
+
+`flutter analyze` sur ces deux fichiers : `No issues found!`.
+
+### §12quinquies.5 — Contre-épreuves comportementales (base `9f30e09`)
+
+Assertions **identiques** avant et après ; worktree détaché sur `9f30e09`.
+
+| Témoin | `9f30e09` | `77cdcf5` |
+|---|---|---|
+| A52-1 | ROUGE | VERT |
+| A52-2 | ROUGE | VERT |
+| A52-3 | VERT | VERT |
+| A52-4 | ROUGE | VERT |
+| A52-5a | VERT | VERT |
+| A52-5b | VERT | VERT |
+
+Journaux : `journaux/ROUGE_A52_<témoin>_9f30e09.log` (6 fichiers, hors dépôt).
+Journal de suivi unique : `JOURNAL_SUIVI.md` (9 lignes d'incidents + mesures
+négatives + matrice).
+
+### §12quinquies.6 — Analyse statique
+
+`flutter analyze` global : **87 diagnostics**, 0 erreur, 0 avertissement.
+Réconciliation **individuelle** contre la référence `9f30e09` : ensembles de
+diagnostics **identiques** (0 en moins, 0 en plus). Pièces :
+`analyse/ANALYSE_9f30e09_PROPRE_87.txt`,
+`analyse/ANALYSE_APRES_RETRAIT_SONDE_DQ.txt`.
+
+### §12quinquies.7 — Suite globale machine (métrique canonique)
+
+```
+suites           664   (référence 662 → +2 fichiers de témoins)
+testDone        9282   (référence 9 263 → +19)
+visibles        8386   (9 282 − 896 hidden)
+ignorés            3   (inchangé)
+échecs             0
+erreurs            0
+done.success    true
+EXIT               0
+```
+
+Réconciliation **individuelle** du différentiel (9 282 − 9 263 = **+19**) :
+
+| Suite | avant | après | Δ |
+|---|---|---|---|
+| `bloc3_lot2_a51_provenance_notifications_test.dart` | 0 | 11 | +11 |
+| `bloc3_lot2_a52_annonce_recalcul_reel_test.dart` | 0 | 8 | +8 |
+| **toutes les 662 autres suites** | — | — | **0** |
+
+Détail des 19 lignes : 15 témoins visibles + 2 `loading` + 2 `tearDownAll`
+(les compteurs « loading » et « tearDownAll » sont `hidden=true` dans le
+protocole `--machine`). **Aucun autre fichier n'a changé de nombre de tests.**
+
+### §12quinquies.8 — Fait mesuré laissé à l'arbitrage (aucune correction)
+
+**Question posée** : un cheval officiellement `DISQUALIFIE` peut-il encore
+participer au recalcul IA ? **Réponse mesurée : OUI** `[DÉMONTRÉ]`.
+
+Trois preuves indépendantes :
+1. `data_refresh_service.dart:1640-1642` filtre sur `estHorsCourse` seulement ;
+   `disqualifies` n'est lu qu'aux l.1669-1670 pour l'étiquette de log `'DQ: …'`.
+2. `statutPmu` n'est **jamais assigné** dans `lib/` (seul lecteur :
+   `surveillance_elo_coordination.dart:328`) ; le parseur ne construit
+   `ZtPartant` qu'en `zone_turf_service.dart:2735` **sans** `statutPmu`, et il
+   **saute** les `NON_PARTANT` (l.2021) ; `estHorsCourse` reste donc `false`.
+3. `ia_pronostic_engine.dart:556-559` ne filtre aucun statut.
+
+Sonde : `sondes/zz_sonde_dq_dans_recalcul_test.dart` (hors dépôt). Sortie :
+`statuts=[PARTANT,PARTANT,PARTANT]`, `horsCourse=[false,false,false]`,
+`scoresIA.keys=[1,2,3]`, `reAnalyserCourse(disqualifies:[2]) => true`,
+`scoresIA.keys` après recalcul `= [1,2,3]`, partants réinjectés `= [1,2,3]`.
+
+**Comportement préexistant**, hors des 5 fichiers autorisés, non introduit par
+R1/R2. **Non corrigé** (aucun arbitrage, aucun nouvel audit). Portée exacte du
+témoin A52-5b : « aucun partant actif ⇒ pas de recalcul » — et **non** « un
+disqualifié est exclu ».
+
+### §12quinquies.9 — Conclusion
+
+Mandat LOT 2 / R1 + R2 clos sur `77cdcf55515dcb7e511eaaeeaa996072f4ca1945`.
+15 témoins verts, contre-épreuves exécutées, analyse statique 87 identique,
+suite globale 664 / 9 282 / 0 échec / `done.success=True` / `EXIT=0`.
+**LOT 3 non engagé. Aucun APK.**
