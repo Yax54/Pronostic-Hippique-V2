@@ -1355,3 +1355,174 @@ Mandat LOT 2 / R1 + R2 clos sur `77cdcf55515dcb7e511eaaeeaa996072f4ca1945`.
 15 témoins verts, contre-épreuves exécutées, analyse statique 87 identique,
 suite globale 664 / 9 282 / 0 échec / `done.success=True` / `EXIT=0`.
 **LOT 3 non engagé. Aucun APK.**
+
+## §12sexies — LOT 2 / A53 : exclusion du cheval hors course dans le calcul IA
+
+**SHA fonctionnel : `5a78d34a9fc3c09aa7e7fdf28faaaf0237b04b1c`**
+**TREE : `f28b5eaa5013cf8e56835d0d25f01e66e4c33667`**
+Départ : `e9a10f3cf...` → réparations `bb00918`, `185aa4b`, `6eda696`, `a154bc1`,
+témoins `59c9411`, transport `5a78d34`.
+
+### §12sexies.1 — Le défaut mesuré
+
+Un cheval officiellement **hors course** (`DISQUALIFIE`, `NON_PARTANT`, `ARRETE`,
+`TOMBE`, `DISTANCE`, `ABANDONNE`, `RETRAIT`) **participait encore au calcul IA**
+`[DÉMONTRÉ]`. Mesuré par la sonde
+`sondes/zz_sonde_dq_dans_recalcul_test.dart` (§12quinquies.8) :
+`scoresIA.keys = [1, 2, 3]` avec un n°2 `DISQUALIFIE`.
+
+Quatre chemins portaient la course **entière** au moteur :
+
+| # | Chemin | Site |
+|---|---|---|
+| 1 | calcul initial de masse (isolate) | `data_refresh_service.dart` `_calculerPronosticsBatch` |
+| 2 | actualisation d'un pronostic existant | `_signaturedReunions` + `reanalyserCourse` |
+| 3 | repli synchrone | `_enregistrerPronosticsBatchFallback` |
+| 4 | recréation | `ia_memory_service.dart` `recreerPronosticsManquants` |
+
+### §12sexies.2 — Ce qui a été corrigé (4 paliers, aucun moteur touché)
+
+- **Palier 1 (`185aa4b`)** — `_calculerPronosticsBatch` (isolate) filtre
+  `course.partants.where((p) => !p.estHorsCourse)` et transmet `courseFiltre`
+  au moteur, à la décision de pari et à la sérialisation (`courseJson`).
+  Aucun partant actif ⇒ `continue` (aucun pronostic).
+- **Palier 2 (`6eda696`)** — `_signaturedReunions` porte désormais le **statut
+  officiel** (`'!${p.numero}:${p.statutPmu}'` pour les courses non terminées).
+  Un passage `PARTANT → DISQUALIFIE` à effectif constant change donc la
+  signature, la cascade n'est plus sautée, et le mécanisme **existant**
+  d'invalidation (`reAnalyserCourse` → `invaliderEtRecalculer`) fait son
+  travail. L'**anti-doublon est conservé** aux trois niveaux.
+- **Palier 3 (`a154bc1`)** — le repli synchrone et la recréation filtrent de la
+  même façon ; `ZtCourse.copyWith` **conserve** `nombreDeclaresPartants`
+  (une copie de course ne perd plus l'effectif réglementaire). La recréation
+  reste soumise au garde-fou temporel existant `_autoriserRecerationPasse` :
+  **aucune** disqualification connue après la course n'est appliquée
+  rétroactivement à une capture historique.
+- **Complément (`5a78d34`)** — `ZtCourse.toJson()` / `fromJson()` transportent
+  `nombreDeclaresPartants` sous la clé `nombre_declares_partants`.
+
+### §12sexies.3 — Le transport de l'effectif réglementaire (complément)
+
+`nombreDeclaresPartants` n'était sérialisé dans **aucun** sens. Tout
+aller-retour JSON le perdait — cache local, sauvegarde/restauration, et surtout
+**retour d'isolate** (`compute()`). La fiche enregistrée portait
+`nbInscrits == null` et le verdict de places payées (ARB-57) retombait sur la
+borne inférieure.
+
+```
+toJson()   : if (nombreDeclaresPartants != null)
+               'nombre_declares_partants': nombreDeclaresPartants,
+fromJson() : nombreDeclaresPartants: j['nombre_declares_partants'] as int?,
+```
+
+Le filtrage A53 rend ce défaut **décisif** : l'effectif analysé baisse (8 → 7)
+alors que l'effectif officiel reste 8, et c'est **l'officiel** qui gouverne
+« 2 places de 4 à 7 inscrits, 3 places dès 8 inscrits ».
+
+| Donnée | Avant A53 | Après A53 sans transport | Après réparation |
+|---|---|---|---|
+| Inscrits officiels | 8 | 8 | 8 |
+| Chevaux analysés | 8 | 7 | 7 |
+| `nbInscrits` mémorisé | null | null | **8** |
+| Verdict du troisième | Payé | Indéterminé | **Payé** |
+
+**Portée** : on transporte une information officielle **déjà disponible**.
+Aucune valeur modifiée, aucune valeur inventée ; clé absente (ancien JSON) ⇒
+`null` ; effectif inconnu ⇒ la clé n'est pas écrite ; **aucune migration
+historique** ; verdict réglementaire inchangé ; `invaliderEtRecalculer`
+inchangé ; moteur, poids, seuils et formules intacts.
+
+### §12sexies.4 — Témoins permanents (9, fichier unique)
+
+`test/bloc3_lot2_a53_exclusion_disqualifie_test.dart`
+
+| Témoin | Objet |
+|---|---|
+| A53-1 | calcul initial de masse, n°2 déjà DQ, 1er **et** 2e rafraîchissement |
+| A53-2 | actualisation en mémoire quand le statut change ; `recharger()` ; 3e refresh sans recalcul redondant |
+| A53-3 | repli synchrone (`executerFallbackPourMesure`) |
+| A53-4 | recréation + refus d'une date passée |
+| A53-5 | DQ successives n°2 puis n°3 : `[1,2,3]` → `[1,3]` → `[1]`, sans réintroduction |
+| A53-6 | aucun partant actif ⇒ aucun pronostic, aucun succès annoncé, aucune bulle |
+| A53-7 | mêmes numéros dans une autre course (R1C2) et une autre journée (J-2) : aucune contamination |
+| A53-8 | **cas discriminant** : 8 inscrits officiels, 1 DQ, 7 analysés, chemin réel de l'isolate ⇒ `nbInscrits == 8`, `nbPartantsAnalyses == 7`, `verdictPlace(rang:3) == paye` ; contre-épreuve dans le même témoin : `nbInscrits == null` ⇒ `indetermine` |
+| A53-9 | sérialisation : aller-retour conserve l'effectif ; ancien JSON sans la clé ⇒ `null` ; effectif inconnu ⇒ aucune clé |
+
+### §12sexies.5 — Effectifs : ce que le filtrage conserve
+
+`[MESURÉ]`
+
+- **Effectif réglementaire conservé** : `nombreDeclaresPartants == 3` après
+  exclusion (A53-1), `== 8` dans A53-8, inchangé aux deux paliers de A53-5.
+- **Périmètre analysé** : `nbPartantsAnalyses` = chevaux **effectivement
+  analysés** (2 dans A53-1/3/4, 7 dans A53-8, 1 au dernier palier de A53-5).
+- **Contrat ARB-57 respecté** : `nbPartantsAnalyses` est la **borne inférieure
+  figée à la création** ; `invaliderEtRecalculer` la **conserve**
+  délibérément. A53-2 et A53-5 asservissent cette **conservation**, pendant que
+  les **scores** portent l'exclusion. Aucune modification de
+  `invaliderEtRecalculer`, du modèle, ni des règles de verdict placé.
+
+### §12sexies.6 — Contre-épreuves comportementales
+
+`[MESURÉ]` Un même témoin portable (`sondes/zz_ce_a53_portable_test.dart`),
+qui **compile sur les trois états** et échoue sur ses **assertions** (aucune
+erreur de compilation) :
+
+| État | CE-A53-1 | CE-A53-2 | CE-A53-6 |
+|---|---|---|---|
+| `e9a10f3` (avant tout correctif DQ) | 🔴 `[1,2,3]` | 🔴 `[1,2,3]` | 🔴 pronostic créé |
+| `bb00918` (correctif partiel : seul `reAnalyserCourse` filtrait) | 🔴 `[1,2,3]` | 🔴 `[1,2,3]` | 🔴 pronostic créé |
+| `a154bc1` (courant) | 🟢 `[1,3]` | 🟢 `[1,3]` | 🟢 `null` |
+
+Contre-épreuve du **transport**, worktree `/home/user/ce_59c9411` (état
+`59c9411`, sans la réparation) : `A53-1 Expected: <3> Actual: <null>`,
+`A53-8 Expected: <8> Actual: <null>`, `A53-9 Expected: <8> Actual: <null>`.
+Journal : `journaux/ROUGE_AVANT_REPARATION_TRANSPORT_59c9411.log`.
+
+**Distinction des deux états historiques** : `e9a10f3` est l'état **avant le
+premier correctif DQ** (aucune exclusion, nulle part) ; `bb00918` est l'état
+**après le correctif partiel** (seul `reAnalyserCourse` filtrait — le calcul
+initial de masse, le repli et la recréation ne filtraient pas encore).
+
+### §12sexies.7 — Analyse statique
+
+`[MESURÉ]` `flutter analyze` global : **87 informations**, **0 erreur**,
+**0 avertissement** ; réconciliation **individuelle identique** à la référence
+`9f30e09` (`diff` des 87 lignes : identique). Aucun nouveau diagnostic.
+
+### §12sexies.8 — Suite globale machine (métrique canonique)
+
+| Mesure | Résultat |
+|---|---|
+| sujets | **665 suites** |
+| `testDone` | **9 293** (dont 898 `hidden`, **3 ignorés** historiques) |
+| échecs / erreurs | **0 / 0** |
+| `done.success` | **true** |
+| code de sortie | **0** |
+| `done.time` | 958 804 ms |
+
+Référence `77cdcf5` : 664 suites / 9 282 `testDone` / 3 ignorés.
+Palier 4 `59c9411` : 665 suites / 9 291 `testDone` / 3 ignorés.
+Différentiel : **+1 suite**, **+11 `testDone`**, ignorés inchangés
+(`+9` du palier 4, `+2` pour A53-8 et A53-9). Aucune suite disparue.
+
+**Incident de mesure consigné** : un premier run global a rendu `EXIT=1` sur un
+**unique** échec, `test/services/l2_e5_arb55_restauration_test.dart`,
+témoin S12 (`cloturesDeLaGeneration(generationApres)` = 2 au lieu de 1). Ce
+témoin repose sur une **minuterie réelle** (`_prochaineFrontiere(minSecondes:
+12)`) et n'atteint **ni** `toJson` **ni** `fromJson` de `ZtCourse` : il ne
+construit aucun pronostic. Caractérisation mesurée, sans rien modifier : le
+fichier relancé seul est vert 12/12 quatre fois de suite ; vert dans les suites
+`77cdcf5` et `59c9411` ; le run global suivant est entièrement vert. Aucune
+assertion affaiblie, aucun skip, aucun test modifié. Le run de référence
+retenu est le run vert (`suite_5a78d34.jsonl`) ; le run instable est conservé
+(`suite_5a78d34_RUN1_INSTABLE.jsonl`).
+
+### §12sexies.9 — Conclusion
+
+Correctif A53 clos sur `5a78d34a9fc3c09aa7e7fdf28faaaf0237b04b1c`.
+9 témoins permanents verts, contre-épreuves comportementales exécutées sur
+`e9a10f3`, `bb00918` et `59c9411`, analyse statique 87 identique, suite globale
+665 / 9 293 / 0 échec / `done.success=True` / `EXIT=0`.
+**Moteur IA, poids, seuils, formules et règles de conservation intacts.
+LOT 3 non engagé. Aucun APK.**

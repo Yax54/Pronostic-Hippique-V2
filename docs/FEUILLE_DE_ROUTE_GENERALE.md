@@ -6360,3 +6360,70 @@ corrigé**, aucun nouvel audit, aucun arbitrage. La portée du témoin A52-5b es
 LOT 3 non engagé. Aucun APK.**
 
 Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§12quinquies**.
+
+## §45 — LOT 2 / A53 (exclusion du cheval hors course dans le calcul IA) :
+##       clôture sur SHA `5a78d34` (20261229)
+
+**SHA validé : `5a78d34a9fc3c09aa7e7fdf28faaaf0237b04b1c`**
+**TREE : `f28b5eaa5013cf8e56835d0d25f01e66e4c33667`**
+Départ : `e9a10f3cf69a397e3e483ded772f2499fe3199c1`.
+
+### §45.1 — Ce qui a été corrigé
+
+- **Palier 1 `185aa4b`** — `_calculerPronosticsBatch` (isolate) transmet une
+  course **filtrée** (`!p.estHorsCourse`) au moteur, à la décision de pari et à
+  la sérialisation. Aucun partant actif ⇒ aucun pronostic.
+- **Palier 2 `6eda696`** — `_signaturedReunions` porte le **statut officiel**
+  des partants (`!numero:statutPmu`) pour les courses non terminées : un
+  passage `PARTANT → DISQUALIFIE` à effectif constant déclenche la cascade
+  **existante** (détection → `reAnalyserCourse` → `invaliderEtRecalculer`).
+  Anti-doublon **conservé**.
+- **Palier 3 `a154bc1`** — repli synchrone et recréation filtrés de même ;
+  `ZtCourse.copyWith` **conserve** `nombreDeclaresPartants`.
+- **Complément `5a78d34`** — `ZtCourse.toJson()` / `fromJson()` transportent
+  `nombreDeclaresPartants` (clé `nombre_declares_partants`).
+
+### §45.2 — Périmètre différentiel
+
+**3 fichiers `lib/`** modifiés sur l'ensemble du chantier A53 :
+`lib/services/data_refresh_service.dart`, `lib/services/ia_memory_service.dart`,
+`lib/models/zt_models.dart` — **3 fichiers de production au total**, tous
+strictement limités au **périmètre des partants transmis** et au **transport**
+de l'effectif réglementaire.
+**Aucun** changement de `pubspec.*`, `analysis_options.yaml`, `android/`,
+`web/`. **Aucune** formule, aucun poids, aucun seuil, aucun critère, aucun
+TOP3, aucun ELO, aucun apprentissage. **Aucun** test supprimé, **aucun** skip
+ajouté, **aucune** assertion affaiblie. **Aucun APK. LOT 3 non engagé.**
+
+### §45.3 — Validation
+
+| Mesure | Résultat |
+|---|---|
+| Témoins permanents | **9** (A53-1 … A53-9) — tous VERT |
+| Contre-épreuves `e9a10f3` | CE-A53-1, CE-A53-2, CE-A53-6 ROUGES (échecs d'**assertion**, pas de compilation) |
+| Contre-épreuves `bb00918` | idem : les trois ROUGES |
+| Contre-épreuve du transport (`59c9411`) | A53-1, A53-8, A53-9 ROUGES : `Actual: <null>` |
+| ARB-57 + G67 | 91 tests, 0 échec |
+| Protections directes (A51, A52, a48t, mecanismes, chaîne 12 étapes) | 37 tests, 0 échec |
+| `flutter analyze` global | **87** diagnostics, réconciliation **individuelle identique** à `9f30e09` |
+| Suite globale machine | **665 suites / 9 293 testDone** / 898 internes / 3 ignorés / **0 échec / 0 erreur** / `done.success=True` / `EXIT=0` |
+
+Réconciliation du différentiel **+11** vs `77cdcf5` (664 / 9 282) : la seule
+suite ajoutée est `test/bloc3_lot2_a53_exclusion_disqualifie_test.dart`
+(9 témoins + 2 lignes `hidden`). **Toutes les 664 autres suites : Δ = 0.**
+
+### §45.4 — Incident de mesure consigné (aucune correction)
+
+Un premier run global a rendu `EXIT=1` sur **un seul** échec :
+`test/services/l2_e5_arb55_restauration_test.dart`, témoin S12
+(`cloturesDeLaGeneration(generationApres)` = 2 au lieu de 1). Ce témoin repose
+sur une **minuterie réelle** et n'atteint ni `toJson` ni `fromJson` de
+`ZtCourse`. Mesuré : le fichier seul est vert 12/12 quatre fois de suite, vert
+dans les suites `77cdcf5` et `59c9411`, et le run global suivant est
+entièrement vert. **Aucune assertion affaiblie, aucun skip, aucun test
+modifié.** Les deux runs sont conservés (`suite_5a78d34.jsonl` retenu,
+`suite_5a78d34_RUN1_INSTABLE.jsonl` archivé).
+
+**Conclusion §45 : chantier A53 clos et livré sur `5a78d34`.**
+
+Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§12sexies**.
