@@ -30,6 +30,11 @@ import '../services/alert_service.dart';         // ★ v10.23
 import '../main.dart' show NavigationNotifier;   // ★ v10.23
 import 'ia_performance_screen.dart';             // ★ v10.27 : raccourci calendrier
 import '../utils/premium_utils.dart';            // ★ v10.55 : helpers premium centralisés
+// ★ BLOC 3 / LOT 3 — A06 : la catégorie de confiance est une SOURCE UNIQUE
+//   (couleur + libellé produits ensemble). Les quatre copies des seuils
+//   80/65/50 de cet écran délèguent désormais à `categoriePourMesure`.
+//   Aucun seuil n'est modifié.
+import '../utils/categorie_confiance.dart';
 import '../utils/date_utils.dart' show dateDepuisCourseKey; // ★ A-2 : date réelle de la course
 import '../utils/premium_streak_ui.dart';        // ★ v10.61 : phrase série premium commune
 import '../services/ia_memory_models.dart' show PremiumStreak; // ★ v10.61
@@ -2040,16 +2045,15 @@ class _HomeScreenState extends State<HomeScreen> {
     );
 
     // Confiance
+    // ★ A06 : catégorie issue de la source unique (aucun seuil recopié).
     final confianceCourse = course.confianceIA;
-    final confiance = confianceCourse > 0 ? confianceCourse.round() : cheval.scoreIA.round();
-    final confianceColor = confiance >= 80
-        ? const Color(0xFF00E676)
-        : confiance >= 65
-            ? const Color(0xFFFFEA00)
-            : confiance >= 50
-                ? const Color(0xFFFF6D00)
-                : const Color(0xFFFF1744);
-    final confianceLabel = confiance >= 80 ? 'FORTE' : confiance >= 65 ? 'BONNE' : confiance >= 50 ? 'MOY.' : 'FAIBLE';
+    final double mesureConfiance =
+        confianceCourse > 0 ? confianceCourse : cheval.scoreIA;
+    final CategorieConfiance? categorieConfiance =
+        categoriePourMesure(mesureConfiance);
+    final confianceColor =
+        categorieConfiance?.couleur ?? const Color(0xFFFF1744);
+    final confianceLabel = categorieConfiance?.libelle ?? 'FAIBLE';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2331,16 +2335,12 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
 
-    final confianceColor = score >= 80
-        ? const Color(0xFF00E676)
-        : score >= 65
-            ? const Color(0xFFFFEA00)
-            : score >= 50
-                ? const Color(0xFFFF6D00)
-                : const Color(0xFFFF1744);
-    final confianceLabel = score >= 80 ? 'FORTE'
-        : score >= 65 ? 'BONNE'
-        : score >= 50 ? 'MOY.' : 'FAIBLE';
+    // ★ A06 : même source unique que le Meilleur Pari — la couleur et le
+    //   libellé de la confiance ne peuvent plus diverger entre les deux cartes.
+    final CategorieConfiance categorieConfiance =
+        categoriePourMesure(score) ?? CategorieConfiance.faible;
+    final confianceColor = categorieConfiance.couleur;
+    final confianceLabel = categorieConfiance.libelle;
 
     final PremiumStreak streakMeilleurPari = streakPourSource(
       sourceWidget: 'meilleurPari',
@@ -2851,15 +2851,9 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   Widget _iaBadge(double score) {
-    final color = score >= 80
-        ? const Color(0xFF00E676)
-        : score >= 65
-            ? const Color(0xFFFFEA00)
-            : score >= 50
-                ? const Color(0xFFFF6D00)
-                : score > 0
-                    ? const Color(0xFFFF1744)
-                    : Colors.white24;
+    // ★ A06 : la couleur du badge de score délègue à la source unique ; le
+    //   cas « aucune mesure » garde son propre état (jamais « FAIBLE »).
+    final color = couleurPourMesure(score) ?? Colors.white24;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
@@ -2889,10 +2883,18 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     final Color c;
     final String lbl;
-    if (confiance >= 80) { c = const Color(0xFF00E676); lbl = '🔥 FORTE'; }
-    else if (confiance >= 65) { c = const Color(0xFFFFEA00); lbl = '✅ BONNE'; }
-    else if (confiance >= 50) { c = const Color(0xFFFF6D00); lbl = '⚠️ MOY.'; }
-    else { c = const Color(0xFFFF1744); lbl = '❌ FAIBLE'; }
+    // ★ A06 : la catégorie vient de la source unique. L'emoji reste propre à
+    //   ce badge (présentation) ; le libellé et la couleur, eux, sont communs.
+    final CategorieConfiance categorie =
+        categoriePourMesure(confiance) ?? CategorieConfiance.faible;
+    c = categorie.couleur;
+    lbl = categorie.libelle == 'FORTE'
+        ? '🔥 FORTE'
+        : categorie.libelle == 'BONNE'
+            ? '✅ BONNE'
+            : categorie.libelle == 'MOY.'
+                ? '⚠️ MOY.'
+                : '❌ FAIBLE';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
