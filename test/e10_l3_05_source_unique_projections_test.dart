@@ -152,7 +152,11 @@ void main() {
             '.invaliderTout()');
         final bool lit = code.contains('SourceProjections.instance'
             '.obtenir');
-        expect(invalide || lit, isTrue,
+        final bool publication =
+            (fichier == 'lib/services/raccordement_t10.dart' ||
+             fichier == 'lib/services/persistance_actualisation_t0.dart') &&
+            code.contains('SourceProjections.instance.invalider(cleIdentite)');
+        expect(invalide || lit || publication, isTrue,
             reason: 'MESURÉ : un usage hors source ne doit être qu\'une '
                 'invalidation ou une lecture par la source. Trouvé dans '
                 '$fichier');

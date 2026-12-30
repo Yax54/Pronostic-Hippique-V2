@@ -20,6 +20,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,17 +28,27 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:pronostic_hippique/data/connaissances/_adapters/depot_sqlite.dart';
+import 'package:pronostic_hippique/data/connaissances/_adapters/pont_elo.dart';
 import 'package:pronostic_hippique/main.dart' show NavigationNotifier;
 import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/screens/best_bet_screen.dart';
 import 'package:pronostic_hippique/screens/conseils_screen.dart';
 import 'package:pronostic_hippique/screens/programme_screen.dart';
 import 'package:pronostic_hippique/screens/races_screen.dart';
+import 'package:pronostic_hippique/services/adaptateur_identite_t0.dart';
 import 'package:pronostic_hippique/services/alert_service.dart';
 import 'package:pronostic_hippique/services/cote_tracker_service.dart';
 import 'package:pronostic_hippique/services/data_refresh_service.dart';
+import 'package:pronostic_hippique/services/ia_memory_service.dart';
+import 'package:pronostic_hippique/services/ia_pronostic_engine.dart';
+import 'package:pronostic_hippique/services/projection_pronostics_pmu.dart';
+import 'package:pronostic_hippique/services/raccordement_cycle_t0.dart';
+import 'package:pronostic_hippique/services/source_projections.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
+import 'package:pronostic_hippique/widgets/ia/aura_cheval.dart';
 import 'package:pronostic_hippique/widgets/ia/ligne_double_compacte.dart';
 
 import 'support/double_canal_file_notifs.dart';
@@ -96,7 +107,11 @@ ZtReunion _reunionDeTemoin(DateTime maintenant) {
     type: 'Attelé',
     piste: 'Grande piste',
     categorie: 'D',
-    isQuinte: false,
+    // ★ Fixture POSITIVE : offerte Quinté+ (dérivée du champ `paris` par
+    //   `zone_turf_service.dart:769`). Aucun seuil n'est modifié : c'est la
+    //   course qui est éligible, et `_calculerOpportunites` (l.599) ne
+    //   l'écarte donc pas par `top.scoreIA < seuilMinScore`.
+    isQuinte: true,
     isQuarte: false,
     pronosticZt: const <int>[1, 2, 3],
     partants: List<ZtPartant>.generate(6, (int i) => _p(i + 1)),
@@ -106,12 +121,36 @@ ZtReunion _reunionDeTemoin(DateTime maintenant) {
     departEpochMs: depart.millisecondsSinceEpoch,
   );
 
+  // ★ DEUX courses Quinté+ : la première alimente la CARTE TOP
+  //   (`_TopBetCard`, best_bet_screen.dart:2711) et la seconde la LIGNE DE
+  //   LISTE (`_BetRow`, best_bet_screen.dart:3078) — les DEUX sites d'appel
+  //   de `LigneDoubleCompacte` de cet écran sont donc réellement rendus.
+  final ZtCourse course2 = ZtCourse(
+    numCourse: 2,
+    anchor: 'R1C2',
+    nom: 'PRIX TOP5 RACCORDEMENT B',
+    heure: heure,
+    distance: '2850',
+    prix: '60000',
+    type: 'Attelé',
+    piste: 'Grande piste',
+    categorie: 'D',
+    isQuinte: true,
+    isQuarte: false,
+    pronosticZt: const <int>[1, 2, 3],
+    partants: List<ZtPartant>.generate(6, (int i) => _p(i + 1)),
+    dateStr: dateStr,
+    nombreDeclaresPartants: 6,
+    offreParisPmu: const <String>['E_QUINTE_PLUS'],
+    departEpochMs: depart.millisecondsSinceEpoch,
+  );
+
   return ZtReunion(
     code: 'R1',
     lieu: 'VINCENNES',
     discipline: 'Plat',
     dateStr: dateStr,
-    courses: <ZtCourse>[course],
+    courses: <ZtCourse>[course, course2],
   );
 }
 
@@ -140,7 +179,21 @@ http.Client _clientFixture(ZtReunion reunion) {
               'heureDepart': ts,
               'dateStr': dateStr,
               'paris': <Map<String, Object?>>[
+                <String, Object?>{'typePari': 'E_QUINTE_PLUS'},
                 <String, Object?>{'typePari': 'E_SIMPLE_GAGNANT'},
+              ],
+            },
+            <String, Object?>{
+              'numOrdre': 2,
+              'libelle': 'PRIX TOP5 RACCORDEMENT B',
+              'distance': 2850,
+              'montantPrix': 60000,
+              'discipline': 'TROT_ATTELE',
+              'nombreDeclaresPartants': 6,
+              'heureDepart': ts,
+              'dateStr': dateStr,
+              'paris': <Map<String, Object?>>[
+                <String, Object?>{'typePari': 'E_QUINTE_PLUS'},
               ],
             },
           ],
@@ -208,6 +261,10 @@ Future<void> _poserCacheEtInit(WidgetTester tester, ZtReunion reunion) async {
   AlertService.instance.reinitialiserChaineFilePourTest();
   ZoneTurfService.viderCachePourResetComplet();
   DataRefreshService.instance.viderMemoirePourResetComplet();
+  // ★ Recharger la mémoire IA : sans cela les poids restent ceux d'usine
+  //   (`nbMisesAJour == 0`) et `_calculerOpportunites` rend `[]` — Best Bet
+  //   afficherait « IA en apprentissage », ce qui ne prouverait rien.
+  await IaMemoryService.instance.recharger();
   await AlertService.instance.recharger();
 
   await http.runWithClient(() async {
@@ -216,6 +273,155 @@ Future<void> _poserCacheEtInit(WidgetTester tester, ZtReunion reunion) async {
       await tester.pump(const Duration(milliseconds: 100));
     }
   }, () => _clientFixture(reunion));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★ BLOC 3 / LOT 3 — CONTRÔLE DE NON-VACUITÉ DES RACCORDEMENTS
+// ═══════════════════════════════════════════════════════════════════════════
+//
+//  Le paramètre `nombreAffiche` de l'écran NE PROUVE RIEN à lui seul : sans
+//  état T₀ lisible, `SourceProjections` rend `depotIndisponible` et AUCUNE
+//  pastille n'est dessinée. On pose donc un DÉPÔT SQLITE DE TEST et on fait
+//  écrire l'état T₀ de CHAQUE course de la fixture par le PRODUCTEUR RÉEL
+//  (`RaccordementCycleT0` + `IaPronosticEngine.analyserCourse`), exactement
+//  comme le témoin GU1 — déjà vert.
+//
+//  ⚠️ `SharedPreferences` n'est PAS touché ici : le cache du jour posé par
+//     `_poserCacheEtInit` reste celui que lisent les écrans.
+//  ⚠️ Aucun code de production n'est modifié : le dépôt manquant était un
+//     défaut de PRÉPARATION du harnais, pas un défaut de produit.
+//  ⚠️ Chaque course est capturée avec SA date et SON départ propres : la
+//     capture T₀ refuse un départ non futur (`raccordement_cycle_t0.dart:374`).
+
+/// Attente BORNÉE des pastilles : la lecture de projection est une I/O SQLite
+/// réelle, qui ne progresse sous `testWidgets` (zone FakeAsync) que si la main
+/// est rendue au VRAI asynchrone. Jamais un délai fixe comme preuve : on sort
+/// dès que [attendu] pastilles sont rendues.
+Future<void> _attendrePastilles(WidgetTester tester, int attendu) async {
+  for (var i = 0;
+      i < 150 && find.byType(PastilleNumeroAura).evaluate().length < attendu;
+      i++) {
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+  }
+}
+
+/// Pose le dépôt de test et fait écrire, PAR LE PRODUCTEUR, l'état T₀ de
+/// chaque course ; rend la projection de référence de chacune, indexée par sa
+/// clé d'identité T₀.
+Future<Map<String, ProjectionPronostics>> _capturerT0ParProducteur(
+    WidgetTester tester, ZtReunion reunion) async {
+  final Map<String, ProjectionPronostics> refs =
+      <String, ProjectionPronostics>{};
+  await tester.runAsync(() async {
+    sqfliteFfiInit();
+    SourceProjections.instance.invaliderTout();
+    await PontElo.instance.fermer();
+    PontElo.instance.utiliserFabrique(databaseFactoryFfi);
+    final Directory racine =
+        Directory.systemTemp.createTempSync('bloc3_raccordement_top5_');
+    addTearDown(() {
+      if (racine.existsSync()) racine.deleteSync(recursive: true);
+    });
+    final bool ouvert =
+        await PontElo.instance.ouvrir(racineForcee: racine.path);
+    expect(ouvert, isTrue,
+        reason: 'HARNAIS : dépôt de test raccordement réellement ouvert');
+    final DepotSqlite depot = PontElo.instance.depotPourSauvegarde!;
+    final DateTime maintenant = DateTime.now();
+    for (final ZtCourse c in reunion.courses) {
+      final ResultatRaccordementT0 t0 =
+          await RaccordementCycleT0(depot: depot).capturerSiAbsent(
+        c,
+        partantsProduits: IaPronosticEngine.analyserCourse(c),
+        instantReference: maintenant,
+      );
+      expect(t0.issue, IssueRaccordementT0.captureEcrite,
+          reason: 'HARNAIS : capture T₀ de ${c.anchor} réellement écrite : '
+              '$t0');
+      final String cle = resoudreIdentiteT0(course: c, reunion: reunion)
+          .identite!
+          .cleIdentite;
+      refs[cle] = await ProjectionPronosticsService(depot: depot)
+          .projeter(cleIdentite: cle, nombreAffiche: 5);
+    }
+  });
+  return refs;
+}
+
+/// Les pastilles RÉELLEMENT rendues pour chaque comparatif monté, comparées à
+/// la projection de production de SA course : numéros, ordre, auras.
+void _controlerPastilles(
+  WidgetTester tester,
+  String site,
+  Map<String, ProjectionPronostics> refs,
+) {
+  final List<LigneDoubleCompacte> comparatifs = tester
+      .widgetList<LigneDoubleCompacte>(find.byType(LigneDoubleCompacte))
+      .toList(growable: false);
+  expect(comparatifs, isNotEmpty,
+      reason: '★ $site : la comparaison est réellement montée');
+
+  final List<int> comptes = <int>[];
+  for (final LigneDoubleCompacte l in comparatifs) {
+    final List<PastilleNumeroAura> past = tester
+        .widgetList<PastilleNumeroAura>(find.descendant(
+            of: find.byWidget(l), matching: find.byType(PastilleNumeroAura)))
+        .toList(growable: false);
+    final String cle =
+        resoudreIdentiteT0(course: l.course, reunion: l.reunion)
+            .identite!
+            .cleIdentite;
+    final ProjectionPronostics ref = refs[cle]!;
+    final List<String> refIa = ref.ligneInitiale.selection
+        .map((PartantPronostic p) => p.numero)
+        .toList(growable: false);
+    final List<String> refPmu = ref.lignePmu.selection
+        .map((PartantPronostic p) => p.numero)
+        .toList(growable: false);
+    debugPrint('[MESURE TOP5 RACCORDEMENT] $site '
+        'IA=${past.take(5).map((PastilleNumeroAura p) => p.numero).toList()} '
+        'PMU=${past.skip(5).map((PastilleNumeroAura p) => p.numero).toList()} '
+        'refIA=$refIa refPMU=$refPmu');
+    expect(refIa, hasLength(5),
+        reason: '★ $site : la projection de production offre cinq rangs IA');
+    expect(refPmu, hasLength(5),
+        reason: '★ $site : la projection offre cinq rangs IA + PMU');
+    expect(past, hasLength(10),
+        reason: '★ $site : deux lignes de cinq chevaux rendues '
+            '(mesuré : ${past.length})');
+    expect(past.take(5).map((PastilleNumeroAura p) => p.numero).toList(), refIa,
+        reason: '★ $site : les cinq numéros IA, dans l\'ordre de la projection '
+            'de production');
+    expect(past.skip(5).map((PastilleNumeroAura p) => p.numero).toList(), refPmu,
+        reason: '★ $site : les cinq numéros IA + PMU, dans l\'ordre de la '
+            'projection de production');
+    expect(past.take(5).every((PastilleNumeroAura p) => p.aura == Aura.aucune),
+        isTrue,
+        reason: '★ $site : §17, la ligne IA ne porte aucune aura');
+    expect(past.skip(5).map((PastilleNumeroAura p) => p.aura).toList(),
+        ref.lignePmu.selection
+            .map((PartantPronostic p) => p.aura)
+            .toList(growable: false),
+        reason: '★ $site : auras de la ligne IA + PMU identiques à la '
+            'projection');
+    expect(past.take(5).map((PastilleNumeroAura p) => p.numero).toList()[3],
+        refIa[3],
+        reason: '★ $site : le 4ᵉ rang IA est rendu');
+    expect(past.take(5).map((PastilleNumeroAura p) => p.numero).toList()[4],
+        refIa[4],
+        reason: '★ $site : le 5ᵉ rang IA est rendu');
+    expect(past.skip(5).map((PastilleNumeroAura p) => p.numero).toList()[3],
+        refPmu[3],
+        reason: '★ $site : le 4ᵉ rang IA + PMU est rendu');
+    expect(past.skip(5).map((PastilleNumeroAura p) => p.numero).toList()[4],
+        refPmu[4],
+        reason: '★ $site : le 5ᵉ rang IA + PMU est rendu');
+    comptes.add(past.length);
+  }
+  debugPrint('[MESURE TOP5 RACCORDEMENT] $site pastilles_par_comparatif='
+      '$comptes total=${comptes.fold<int>(0, (int a, int b) => a + b)}');
 }
 
 /// Monte un écran dans un `MultiProvider` minimal (mêmes providers que l'app).
@@ -270,52 +476,80 @@ void main() {
     expect(DataRefreshService.instance.reunions, isNotEmpty,
         reason: 'HARNAIS : le cache du jour porte la réunion de témoin');
 
+    //   ★ CONTRÔLE DE NON-VACUITÉ — l'état T₀ de CHAQUE course est écrit par le
+    //     PRODUCTEUR RÉEL dans un dépôt de test. Sans lui, `SourceProjections`
+    //     rend `depotIndisponible` et AUCUNE pastille n'est rendue : le
+    //     `nombreAffiche` seul ne prouverait rien.
+    final Map<String, ProjectionPronostics> refs =
+        await _capturerT0ParProducteur(tester, reunion);
+    expect(refs, isNotEmpty,
+        reason: 'HARNAIS : une projection de référence par course');
+
     // ── ① Programme ──────────────────────────────────────────────────────
     await _monter(tester, const ProgrammeScreen());
+    await _attendrePastilles(tester, 20);
     final List<int> profProgramme = _profondeurs(tester);
     debugPrint('[MESURE TOP5 RACCORDEMENT] programme=$profProgramme');
     expect(profProgramme, isNotEmpty,
         reason: '★ la comparaison est rendue sur la carte de course');
     expect(profProgramme.every((int v) => v == 5), isTrue,
         reason: '★ Programme passe CINQ rangs (mesuré : $profProgramme)');
+    _controlerPastilles(tester, 'programme', refs);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 100));
 
     // ── ② Courses ────────────────────────────────────────────────────────
     await _monter(tester, const RacesScreen());
+    await _attendrePastilles(tester, 20);
     final List<int> profRaces = _profondeurs(tester);
     debugPrint('[MESURE TOP5 RACCORDEMENT] races=$profRaces');
     expect(profRaces, isNotEmpty,
         reason: '★ la comparaison est rendue dans l\'onglet Courses');
     expect(profRaces.every((int v) => v == 5), isTrue,
         reason: '★ Courses passe CINQ rangs (mesuré : $profRaces)');
+    _controlerPastilles(tester, 'races', refs);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 100));
 
     // ── ③ Conseils ───────────────────────────────────────────────────────
     await _monter(tester, const ConseilsScreen());
+    await _attendrePastilles(tester, 20);
     final List<int> profConseils = _profondeurs(tester);
     debugPrint('[MESURE TOP5 RACCORDEMENT] conseils=$profConseils');
     expect(profConseils, isNotEmpty,
         reason: '★ la comparaison est rendue dans la liste de conseils');
     expect(profConseils.every((int v) => v == 5), isTrue,
         reason: '★ Conseils passe CINQ rangs (mesuré : $profConseils)');
+    _controlerPastilles(tester, 'conseils', refs);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 100));
 
     // ── ④ Best Bet (deux sites d'appel) ──────────────────────────────────
     await _monter(tester, const BestBetScreen());
+    await _attendrePastilles(tester, 20);
     final List<int> profBestBet = _profondeurs(tester);
     debugPrint('[MESURE TOP5 RACCORDEMENT] best_bet=$profBestBet');
-    if (profBestBet.isNotEmpty) {
-      expect(profBestBet.every((int v) => v == 5), isTrue,
-          reason: '★ Best Bet passe CINQ rangs (mesuré : $profBestBet)');
-    } else {
-      debugPrint('[MESURE TOP5 RACCORDEMENT] best_bet : aucune comparaison '
-          'rendue sur cette fixture — profondeur vérifiée sur la source');
-    }
+    expect(profBestBet, isNotEmpty,
+        reason: '★ HARNAIS : la fixture Quinté+ doit produire une opportunité '
+            'réellement affichée (l\'état « IA en apprentissage » ne prouve '
+            'rien)');
+    expect(profBestBet.every((int v) => v == 5), isTrue,
+        reason: '★ Best Bet passe CINQ rangs (mesuré : $profBestBet)');
+    //   ★ Les DEUX comparatifs de cet écran (`_TopBetCard` puis `_BetRow`) sont
+    //     contrôlés SÉPARÉMENT : cinq chevaux IA ET cinq chevaux IA + PMU
+    //     chacun, soit vingt pastilles.
+    expect(
+        tester
+            .widgetList<LigneDoubleCompacte>(find.byType(LigneDoubleCompacte))
+            .length,
+        2,
+        reason: '★ les DEUX comparatifs Best Bet sont montés');
+    _controlerPastilles(tester, 'best_bet', refs);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 100));
+    //   ★ Fermeture PROPRE du dépôt temporaire, APRÈS démontage des widgets :
+    //     plus aucun lecteur en vol ne peut tenir une base ouverte.
+    await tester.runAsync(() => PontElo.instance.fermer());
 
     // ── Fin : `dispose()` annule le minuteur auto de 15 min ───────────────
     CoteTrackerService.instance.arreter();

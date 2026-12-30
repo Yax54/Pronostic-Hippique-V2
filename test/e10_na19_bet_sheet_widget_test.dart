@@ -68,8 +68,12 @@ List<String> gDebordements = <String>[];
 /// Textes de l'onglet « Parier », relevés avant l'ouverture du calculateur.
 List<String> gTextesParier = <String>[];
 
+/// ★ BLOC 3 / LOT 3 — extension ADDITIVE du harnais : un appelant qui a
+/// besoin d'une identité T₀ authentique (date + ancre) peut fournir sa
+/// propre `ZtReunion`. Valeur par défaut : la `reunion` du harnais, donc
+/// AUCUN changement de comportement pour les témoins BS-01 … BS-06.
 Future<List<String>> ouvrirCalculateur(WidgetTester tester, ZtCourse c,
-    {double largeur = 700}) async {
+    {double largeur = 700, ZtReunion? reunionOverride}) async {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = Size(largeur, 5000);
   addTearDown(tester.view.reset);
@@ -107,7 +111,7 @@ Future<List<String>> ouvrirCalculateur(WidgetTester tester, ZtCourse c,
             body: Builder(
               builder: (ctx) => TextButton(
                 onPressed: () => showBetSheet(ctx,
-                    reunion: reunion,
+                    reunion: reunionOverride ?? reunion,
                     course: c,
                     alertService: AlertService.instance,
                     onBetPlaced: () {}),

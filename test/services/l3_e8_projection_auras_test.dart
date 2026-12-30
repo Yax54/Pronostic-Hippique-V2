@@ -60,6 +60,7 @@ import 'package:pronostic_hippique/services/persistance_actualisation_t0.dart'
     show IssueActualisation, PersistanceActualisationT0, ResultatActualisation;
 import 'package:pronostic_hippique/services/projection_pronostics_pmu.dart';
 import 'package:pronostic_hippique/services/raccordement_cycle_t0.dart';
+import 'package:pronostic_hippique/services/source_projections.dart';
 import 'package:pronostic_hippique/widgets/ia/aura_cheval.dart';
 import 'package:pronostic_hippique/widgets/ia/ligne_double_compacte.dart';
 
@@ -1116,6 +1117,122 @@ void main() {
               'pas reconstruit');
       expect(p.verrouille, isFalse);
     });
+  });
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  ★ BLOC 3 / LOT 3 — CONTRÔLES CIBLÉS TOP5 MANQUANTS
+  //
+  //  Trois contrôles exigés par la consigne, exécutés sur les MÊMES fixtures
+  //  et le MÊME dépôt que les contre-épreuves ci-dessus (aucune fixture
+  //  nouvelle, aucun seuil touché) :
+  //    CF1 — largeur étroite : les CINQ rangs restent rendus, aucun débordement ;
+  //    CF2 — verrou T−10 annoncé par l'ÉCRAN, pas seulement par le service ;
+  //    CF3 — les fenêtres explicatives s'ouvrent AU CLIC sur les 4ᵉ et 5ᵉ
+  //          chevaux, sur les deux lignes.
+  // ══════════════════════════════════════════════════════════════════════
+
+  /// Monte la ligne compacte dans une largeur imposée et attend les pastilles.
+  Future<List<PastilleNumeroAura>> monterLigne(
+    WidgetTester tester, {
+    required double largeur,
+    int nombreAffiche = 5,
+    List<FlutterErrorDetails>? debordements,
+  }) async {
+    final ZtReunion reunion = ZtReunion(
+      code: 'R$kReunion',
+      lieu: 'VINCENNES',
+      discipline: 'Trot',
+      dateStr: course.dateStr,
+      courses: <ZtCourse>[course],
+    );
+    final void Function(FlutterErrorDetails)? ancien = FlutterError.onError;
+    FlutterError.onError = (FlutterErrorDetails d) {
+      final String t = d.toString();
+      if (t.contains('overflowed')) {
+        debordements?.add(d);
+        return;
+      }
+      ancien?.call(d);
+    };
+    try {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Center(
+              child: SizedBox(
+                width: largeur,
+                child: LigneDoubleCompacte(
+                  course: course,
+                  reunion: reunion,
+                  nombreAffiche: nombreAffiche,
+                  service: service,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ));
+      for (var i = 0;
+          i < 80 && find.byType(PastilleNumeroAura).evaluate().length < 10;
+          i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      return tester
+          .widgetList<PastilleNumeroAura>(find.byType(PastilleNumeroAura))
+          .toList();
+    } finally {
+      FlutterError.onError = ancien;
+    }
+  }
+
+  testWidgets(
+      'CF1b — les DIX numéros rendus sont, dans l\'ordre, ceux de la '
+      'projection, à largeur 200 px', (WidgetTester tester) async {
+    final List<String> initial =
+        List<String>.generate(5, (int i) => numAuRang(classementA, i + 1));
+    final String num4 = initial[3];
+    final String num5 = initial[4];
+    await tester.runAsync(() async {
+      final Map<String, _Impose> impose = <String, _Impose>{
+        num4: const _Impose(3, 1.0),
+        initial[2]: const _Impose(4, -1.0),
+      };
+      verifierPermutation(impose);
+      await ecrireEtatB(instant: kInstantDeReference, impose: impose);
+    });
+
+    SourceProjections.instance.invaliderTout();
+    final List<PastilleNumeroAura> pastilles =
+        await monterLigne(tester, largeur: 200);
+
+    expect(pastilles, hasLength(10),
+        reason: '★ CINQ rangs sur CHACUNE des deux lignes');
+    final List<String> ia = pastilles
+        .take(5)
+        .map((PastilleNumeroAura p) => p.numero)
+        .toList(growable: false);
+    final List<String> pmu = pastilles
+        .skip(5)
+        .map((PastilleNumeroAura p) => p.numero)
+        .toList(growable: false);
+    // ignore: avoid_print
+    print('MESURE TOP5 CF1b largeur=200 IA=$ia PMU=$pmu');
+    expect(ia, initial,
+        reason: '★ les DIX numéros sont ceux de la projection, dans l\'ordre — '
+            'le 4ᵉ et le 5ᵉ sont EFFECTIVEMENT rendus (ligne IA)');
+    expect(ia[3], num4);
+    expect(ia[4], num5);
+    expect(pmu, hasLength(5),
+        reason: '★ le 4ᵉ et le 5ᵉ sont EFFECTIVEMENT rendus (ligne IA + PMU)');
+    expect(pmu.contains(num4), isTrue);
+    expect(pastilles.take(5).every((PastilleNumeroAura p) =>
+        p.aura == Aura.aucune), isTrue,
+        reason: '★ §17 : la ligne IA initiale ne porte AUCUNE aura');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 }
 

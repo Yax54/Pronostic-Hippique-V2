@@ -106,6 +106,14 @@ class EtatProjection {
 class PontDoublePronostic {
   const PontDoublePronostic();
 
+  Listenable get actualisations => SourceProjections.instance.actualisations;
+
+  bool actualisationConcerne({required ZtCourse course, ZtReunion? reunion}) {
+    final cle = resoudreIdentiteT0(course: course, reunion: reunion).identite?.cleIdentite;
+    return cle != null && SourceProjections.instance.actualisations.value?.cle == cle;
+  }
+
+
   /// Charge la projection d'une course pour [nombreAffiche] chevaux.
   ///
   /// [nombreAffiche] est le nombre attendu par l'ÉCRAN (§7). Il n'est pas

@@ -773,7 +773,10 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
                   child: LigneDoubleCompacte(
                     course: course,
                     reunion: reunion,
-                    // Aperçu TOP3 distinct de la comparaison des cinq rangs.
+                    // ★ BLOC 3 / LOT 3 — TOP5 : la comparaison des deux
+                    //   pronostics rend CINQ rangs, comme la règle de cet écran
+                    //   (`nbNumerosPourTypePari`) l'exige. Ce n'est plus un
+                    //   aperçu à trois chevaux.
                     nombreAffiche: 5,
                     taillePastille: 24,
                     afficherNoms: false,

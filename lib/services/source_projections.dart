@@ -42,8 +42,9 @@
 ///      vidages de caches RAM (`BackupService.reinitialiserComplet`) ;
 ///   ② `invaliderTout()` est appelé à l'ouverture d'une restauration, par le
 ///      même point que les autres caches (`CoordinationRestauration`) ;
-///   ③ chaque nouvelle projection d'une course remplace l'entrée précédente
-///      de cette course (une seule entrée par identité, jamais deux états).
+///   ③ après écriture effective d'un B ou d'un verrou T−10, le producteur
+///      invalide la seule course concernée. Le pont prévient ses vues montées.
+///      Chaque lecture antérieure à cette invalidation est écartée.
 ///
 ///  ⚠️ Aucune horloge propre n'est introduite : la durée de vie d'une entrée
 ///     est bornée par ces invalidations, et non par un `Timer` qui
@@ -51,11 +52,10 @@
 ///
 ///  ── LA LIBÉRATION DES RESSOURCES ─────────────────────────────────────────
 ///
-///  Aucun abonnement n'est posé, aucun `Stream` n'est écouté, aucun `Timer`
-///  n'est armé. La source ne détient que des objets immuables en mémoire, et
-///  `invaliderTout()` les libère. Il n'y a donc rien à `dispose()` : c'est
-///  volontaire, et c'est ce qui garantit l'absence de fuite à la fermeture
-///  des écrans.
+///  La source ne s'abonne à aucun producteur et n'arme aucun Timer.
+///  Les vues montées écoutent uniquement les publications de leur course
+///  via le pont et retirent leur écoute dans dispose(). invaliderTout()
+///  libère les projections et détache les lectures antérieures.
 // ═══════════════════════════════════════════════════════════════════════════
 library;
 
@@ -157,6 +157,15 @@ class SourceProjections {
 
   final Map<String, _Entree> _cache = <String, _Entree>{};
 
+  // Revision de la seule projection persistée modifiée, jamais un second classement.
+  final ValueNotifier<({String cle, int revision})?> _actualisations =
+      ValueNotifier<({String cle, int revision})?>(null);
+  ValueListenable<({String cle, int revision})?> get actualisations => _actualisations;
+  int _revision = 0;
+  int _generationGlobale = 0;
+  final Map<String, int> _revisions = <String, int>{};
+
+
   /// ★ LECTURES EN VOL, PAR COURSE.
   ///
   /// ⚠️ DÉFAUT MESURÉ ET CORRIGÉ ICI : deux consommateurs montés SIMULTANÉMENT
@@ -236,6 +245,8 @@ class SourceProjections {
   ///
   /// ⚠️ N'efface aucune donnée persistée : seuls des objets en mémoire.
   void invaliderTout() {
+    _generationGlobale++;
+    _revisions.clear();
     _cache.clear();
     //   ★ Les lectures EN VOL sont oubliées AUSSI : une lecture lancée avant
     //     l'invalidation ne doit plus pouvoir être attendue après. Sans cela,
@@ -253,8 +264,10 @@ class SourceProjections {
 
   /// Oublie UNE course (une nouvelle projection vient d'être publiée).
   void invalider(String cleIdentite) {
+    _revisions[cleIdentite] = ++_revision;
     _cache.remove(cleIdentite);
     _enVol.remove(cleIdentite);
+    _actualisations.value = (cle: cleIdentite, revision: _revision);
   }
 
   /// Demande la projection d'une course, découpée à [nombreAffiche] chevaux.
@@ -278,6 +291,11 @@ class SourceProjections {
       );
     }
     final String cle = identite.cleIdentite;
+    final int generation = _generationGlobale;
+    final int revision = _revisions[cle] ?? 0;
+    bool lectureCourante() =>
+        generation == _generationGlobale && revision == (_revisions[cle] ?? 0);
+
 
     // ── 2. Le cache, SI ET SEULEMENT SI sa profondeur suffit.
     final _Entree? entree = _cache[cle];
@@ -359,6 +377,9 @@ class SourceProjections {
       //    contre-épreuve l'a démontré). On mémorise donc la capacité RÉELLE.
       //    Aucune règle métier n'est ajoutée : c'est la longueur des classements
       //    que le service a lui-même produits.
+      if (!lectureCourante()) {
+        return ResultatSourceProjection.echec('Lecture remplacée par une actualisation.', cle);
+      }
       final int capacite = p.profondeurDisponible;
       if (capacite > 0) {
         _cache[cle] = _Entree(projection: p, profondeur: capacite);
@@ -379,7 +400,7 @@ class SourceProjections {
       //      `finally` ci-dessus : rien n'est retenu après un échec, donc un
       //      appel ultérieur RÉESSAIE réellement au lieu d'attendre une lecture
       //      morte.
-      _cache.remove(cle);
+      if (lectureCourante()) _cache.remove(cle);
       if (kDebugMode) {
         debugPrint('[SourceProjections] lecture impossible sur $cle : $e');
       }

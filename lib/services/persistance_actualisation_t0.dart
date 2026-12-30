@@ -124,6 +124,7 @@ import 'ia_pronostic_engine.dart';
 import 'instantane_t0.dart';
 import 'lecture_externe_t0.dart' show kFenetreVerrouillageT10;
 import 'persistance_t0.dart' show PersistanceT0;
+import 'source_projections.dart';
 import 'raccordement_t10.dart' show kAnneeSentinelleDepart;
 
 /// Version de format du contenu d'ACTUALISATION.
@@ -1169,6 +1170,7 @@ class PersistanceActualisationT0 {
       );
     }
 
+    SourceProjections.instance.invalider(cleIdentite);
     return ResultatActualisation(
       issue: IssueActualisation.ecrite,
       cleIdentite: cleIdentite,

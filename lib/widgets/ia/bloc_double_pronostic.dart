@@ -80,8 +80,17 @@ class _BlocDoublePronosticState extends State<BlocDoublePronostic> {
   ///   DÉCISION COMMUNE (`deciderOuLire`), jamais dans `build` (§18).
   String _typePari = '';
 
+  void _actualisation() {
+    if (mounted && const PontDoublePronostic().actualisationConcerne(
+      course: widget.course, reunion: widget.reunion,
+    )) {
+      _charger();
+    }
+  }
+
   @override
   void dispose() {
+    const PontDoublePronostic().actualisations.removeListener(_actualisation);
     // Invalide toute réponse encore en vol : après `dispose()`, plus aucune
     // génération n'est courante, donc aucun `setState` ne sera tenté.
     _generationDemande++;
@@ -91,6 +100,7 @@ class _BlocDoublePronosticState extends State<BlocDoublePronostic> {
   @override
   void initState() {
     super.initState();
+    const PontDoublePronostic().actualisations.addListener(_actualisation);
     _charger();
   }
 

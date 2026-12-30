@@ -94,6 +94,7 @@ class _LigneDoubleCompacteState extends State<LigneDoubleCompacte> {
   @override
   void initState() {
     super.initState();
+    const PontDoublePronostic().actualisations.addListener(_actualisation);
     _charger();
   }
 
@@ -107,8 +108,17 @@ class _LigneDoubleCompacteState extends State<LigneDoubleCompacte> {
     }
   }
 
+  void _actualisation() {
+    if (mounted && const PontDoublePronostic().actualisationConcerne(
+      course: widget.course, reunion: widget.reunion,
+    )) {
+      _charger();
+    }
+  }
+
   @override
   void dispose() {
+    const PontDoublePronostic().actualisations.removeListener(_actualisation);
     _generationDemande++;
     super.dispose();
   }
@@ -152,9 +162,12 @@ class _LigneDoubleCompacteState extends State<LigneDoubleCompacte> {
         //   demande de préserver. On affiche donc une réserve STATIQUE, de la
         //   taille exacte qu'occupera le contenu : la mise en page ne saute pas
         //   quand la lecture aboutit.
-        return SizedBox(
-          height: widget.taillePastille + 6,
-          child: Row(
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
               Container(
                 width: 46,
@@ -165,18 +178,14 @@ class _LigneDoubleCompacteState extends State<LigneDoubleCompacte> {
                   borderRadius: BorderRadius.circular(3),
                 ),
               ),
-              const SizedBox(width: 6),
               for (int i = 0; i < widget.nombreAffiche.clamp(1, 5); i++)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Container(
-                    width: widget.taillePastille,
-                    height: widget.taillePastille,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: theme.colorScheme.outlineVariant
-                          .withValues(alpha: 0.35),
-                    ),
+                Container(
+                  width: widget.taillePastille,
+                  height: widget.taillePastille,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: theme.colorScheme.outlineVariant
+                        .withValues(alpha: 0.35),
                   ),
                 ),
             ],

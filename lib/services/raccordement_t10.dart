@@ -59,6 +59,7 @@ import '../data/connaissances/_adapters/pont_elo.dart';
 import '../data/connaissances/_services/depot_pronostics_externes.dart';
 import 'instantane_t0.dart';
 import 'lecture_externe_t0.dart';
+import 'source_projections.dart';
 
 /// État APPLIQUÉ du verrou pour une course, à un instant donné.
 ///
@@ -670,6 +671,7 @@ class RaccordementT10 {
         ],
       );
 
+      SourceProjections.instance.invalider(cleIdentite);
       return ResultatVerrouT10(
         etat: EtatVerrouT10.verrouille,
         instantVerrouillage: instant.toUtc(),
