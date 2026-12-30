@@ -14,6 +14,7 @@ import '../../services/ia_badges_service.dart';       // ★ v9.85
 import '../../services/ia_user_prefs_service.dart';   // ★ v9.85
 import '../../services/reprise_restauration_service.dart';
 import '../../utils/format_euros.dart';
+import '../../services/version_application_service.dart'; // ★ BLOC 3 / LOT 3 — A10
 import '../../utils/date_utils.dart' show identiteDepuisDateStr, jjmmaaaaDepuisDateStr, IdentiteCourse; // ★ BLOC 3 / LOT 2 — A05/A45
 import '../../utils/type_pari_utils.dart'; // ★ A-0 — reconnaissance Gagnant+Placé
 import '../../screens/widget_setup_screen.dart';
@@ -1165,11 +1166,18 @@ class ProfileProfilTabState extends State<ProfileProfilTab> {
           iconColor: const Color(0xFFFFB74D),
           onTap: () => _confirmerReinitialisationPremium(context),
         ),
+        // ★ BLOC 3 / LOT 3 — A10 : `onTap` ÉTAIT VIDE.
+        //
+        //   Le bouton « À propos » ne faisait RIEN : un geste de l'utilisateur
+        //   sans effet. Il ouvre désormais la fiche construite par
+        //   `_ouvrirAPropos`, à partir des métadonnées EXISTANTES du projet
+        //   (nom et description du paquet) et de la version RÉELLEMENT
+        //   INSTALLÉE, lue auprès du `PackageManager` Android.
         ProfileSettingItem(
           icon: Icons.info_outline,
           label: 'À propos',
           subtitle: 'Pronostic Hippique — PMU + IA Pronostics',
-          onTap: () {},
+          onTap: () => _ouvrirAPropos(context),
         ),
 
         const SizedBox(height: 24),
@@ -1213,6 +1221,44 @@ class ProfileProfilTabState extends State<ProfileProfilTab> {
         ),
         const SizedBox(height: 20),
       ]),
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  ★ BLOC 3 / LOT 3 — A10 : FICHE « À PROPOS »
+  // ══════════════════════════════════════════════════════════════════════
+  //
+  //  CE QUI EST MONTRÉ, ET D'OÙ VIENT CHAQUE LIGNE
+  //
+  //    • Nom de l'application  → constante `_nomApplication` ci-dessous,
+  //      la seule métadonnée projet disponible à l'exécution sans asset.
+  //    • Description           → `_descriptionApplication`, idem.
+  //    • Version installée     → `VersionApplicationService.instance.lire()`,
+  //      c'est-à-dire `PackageManager.getPackageInfo(packageName, 0)`
+  //      (`versionName` + `longVersionCode`).
+  //
+  //  CE QUI N'EST PAS MONTRÉ, ET POURQUOI
+  //
+  //    • AUCUNE version en dur : pas de « 9.94.0 », pas de « 9.94 ».
+  //      `RepriseRestaurationService._versionApplication` n'est PAS utilisée
+  //      ici : elle identifie les instantanés de sauvegarde et ne garantit
+  //      pas la version installée.
+  //    • Aucune ligne « dernière mise à jour » : elle n'existe nulle part
+  //      dans les métadonnées du projet, et l'inventer serait un mensonge.
+  //    • Aucun lien externe : aucun n'est référencé par le paquet.
+  //
+  //  ⚠️ La lecture de la version est ASYNCHRONE. La fiche s'ouvre tout de
+  //     suite avec « Lecture de la version… », puis se complète. En cas
+  //     d'indisponibilité (Web, méthode absente, erreur Kotlin) elle affiche
+  //     « Version non disponible » — jamais une valeur de repli chiffrée.
+  static const String _nomApplicationAPropos = 'Pronostic Hippique';
+  static const String _descriptionApplicationAPropos =
+      'Application IA de pronostics PMU.';
+
+  void _ouvrirAPropos(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => const _FicheAPropos(),
     );
   }
 
@@ -2411,3 +2457,123 @@ class ProfileSettingItem extends StatelessWidget {
 }
 
 
+// ══════════════════════════════════════════════════════════════════════════
+//  FICHE « À PROPOS » ★ BLOC 3 / LOT 3 — A10
+// ══════════════════════════════════════════════════════════════════════════
+//
+//  Widget séparé, et non un `showDialog` monolithique, pour deux raisons
+//  vérifiables : il porte un état (la version arrive de façon asynchrone) et
+//  il peut être monté directement par un témoin, sans traverser tout l'écran
+//  Profil.
+//
+//  SÉPARATION ÉTAT / AFFICHAGE : `_version` vaut `null` tant que la lecture
+//  n'a pas rendu. Trois affichages seulement sont possibles :
+//    1. `null`                  → « Lecture de la version… »
+//    2. `disponible == true`    → « Version 9.94.0 (build 184) » (valeur du
+//                                 PackageManager, jamais recopiée du code)
+//    3. `disponible == false`   → « Version non disponible »
+class _FicheAPropos extends StatefulWidget {
+  const _FicheAPropos();
+
+  @override
+  State<_FicheAPropos> createState() => _FicheAProposState();
+}
+
+class _FicheAProposState extends State<_FicheAPropos> {
+  VersionInstallee? _version;
+
+  @override
+  void initState() {
+    super.initState();
+    _chargerVersion();
+  }
+
+  Future<void> _chargerVersion() async {
+    // Ne remonte JAMAIS d'exception : `lire()` rend une version
+    // indisponible en cas de défaillance du canal.
+    final v = await VersionApplicationService.instance.lire();
+    if (!mounted) return;
+    setState(() => _version = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final VersionInstallee? v = _version;
+    // `null` = lecture en vol → on n'affiche AUCUNE version, même pas un
+    // libellé qui laisserait croire à une valeur acquise.
+    final String ligneVersion = v == null ? 'Lecture de la version…' : v.libelle;
+
+    return AlertDialog(
+      backgroundColor: const Color(0xFF0B1626),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: const Row(
+        children: [
+          Icon(Icons.info_outline, color: Color(0xFF4CAF7D), size: 22),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'À propos',
+              style: TextStyle(
+                  color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              ProfileProfilTabState._nomApplicationAPropos,
+              style: TextStyle(
+                  color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              ProfileProfilTabState._descriptionApplicationAPropos,
+              style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF162033).withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.verified_outlined,
+                      color: Color(0xFF4CAF7D), size: 18),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      ligneVersion,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            // On ne prétend RIEN sur la mise à jour : cette information
+            // n'existe pas dans les métadonnées du projet.
+            const Text(
+              'Version lue sur l\'appareil (PackageManager Android).',
+              style: TextStyle(color: Colors.white38, fontSize: 11.5, height: 1.35),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Fermer', style: TextStyle(color: Color(0xFF4CAF7D))),
+        ),
+      ],
+    );
+  }
+}

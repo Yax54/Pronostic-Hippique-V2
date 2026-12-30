@@ -429,6 +429,44 @@ class MainActivity : FlutterActivity() {
                             result.error("NOTIF_ERROR", e.message, null)
                         }
                     }
+                    // ★ BLOC 3 / LOT 3 — A10 : VERSION RÉELLEMENT INSTALLÉE.
+                    //
+                    //   POURQUOI ICI, ET PAS UNE CONSTANTE DART :
+                    //     la fiche « À propos » doit montrer la version que
+                    //     l'utilisateur a EFFECTIVEMENT sur son appareil. Une
+                    //     constante Dart (`_versionApplication` du service de
+                    //     restauration) décrit les instantanés et ne garantit
+                    //     rien sur l'APK installé ; une valeur codée en dur
+                    //     dans le `pubspec` demanderait un asset et ne
+                    //     prouverait rien de plus.
+                    //   SOURCE DE VÉRITÉ : `PackageManager`, c'est-à-dire
+                    //     l'archive réellement installée par le système.
+                    //
+                    //   ⚠️ LIMITE ASSUMÉE : cette branche n'a été vérifiée ni
+                    //   par un test instrumenté ni sur un appareil — sa
+                    //   compilation Android relève de la validation physique
+                    //   restant à effectuer. Le côté Dart, lui, est couvert
+                    //   par des témoins (valeur rendue, indisponibilité,
+                    //   fermeture).
+                    "versionApplication" -> {
+                        try {
+                            val info = packageManager.getPackageInfo(packageName, 0)
+                            val versionName: String = info.versionName ?: ""
+                            val versionCode: Long =
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                    info.longVersionCode
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    info.versionCode.toLong()
+                                }
+                            result.success(mapOf<String, Any>(
+                                "versionName" to versionName,
+                                "versionCode" to versionCode
+                            ))
+                        } catch (e: Exception) {
+                            result.error("VERSION_ERROR", e.message, null)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
