@@ -1,0 +1,14 @@
+# Compilation Kotlin complète du code de PRODUCTION — LOT 4 / A31
+# date: 2026-12-30 22:33:19 UTC
+# commit: adaa86db37097d5ad8ab7489340a443d951317a9
+# sources: 9 fichiers .kt
+# android.jar: /home/user/android-sdk/platforms/android-36/android.jar
+# flutter.jar: /opt/flutter/bin/cache/artifacts/engine/android-arm64/flutter.jar
+# kotlin: 2.0.21 (kotlin-compiler-embeddable)
+
+== commande ==
+K2JVMCompiler -classpath <stdlib>:<compiler>:json-20180813:android-36/android.jar:android-arm64/flutter.jar:core-1.13.1:work-runtime-2.9.0:work-runtime-ktx-2.9.0:annotation-jvm-1.8.0:lifecycle-common-2.6.2 -no-stdlib -nowarn -d /tmp/kc *.kt Rstub.kt
+
+== sortie du compilateur (erreurs) ==
+erreurs=0
+classes=29

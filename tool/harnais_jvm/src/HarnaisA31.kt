@@ -404,6 +404,79 @@ fun main() {
     vEgalA31("courseCommence=false → rappelQuotidien PAS touché", true,
         cfgSansCommence.autoriseProvenance("rappelQuotidien"))
 
+    // ── G11 : PORTE `activerProgressionElo` DU PRODUCTEUR NATIF ────────────
+    //
+    //  Le lecteur `AlertConfigNative.lire` est la SEULE source de cette porte
+    //  (HippiqueWorker.alerterProgressionEloCheval). Ce groupe vérifie donc,
+    //  sur le composant Kotlin RÉEL, que la valeur lue suit exactement le
+    //  réglage — y compris dans les cas hostiles où un lecteur naïf
+    //  (`optBoolean`) se tromperait.
+    groupeA31("A31-H11 — porte activerProgressionElo : lu == réglage")
+
+    // Défaut (clé absente) : le réglage est `true` ⇒ la porte laisse passer.
+    vEgalA31("défaut ⇒ activerProgressionElo=true (porte ouverte)",
+        true, AlertConfigNative.defaut.activerProgressionElo)
+
+    // Réglage explicitement coupé.
+    val eloCoupe = AlertConfigNative.decoder("{\"activerProgressionElo\":false}")
+    vEgalA31("coupé ⇒ false (porte fermée)", false, eloCoupe.activerProgressionElo)
+
+    // Réglage explicitement actif.
+    val eloActif = AlertConfigNative.decoder("{\"activerProgressionElo\":true}")
+    vEgalA31("actif ⇒ true (porte ouverte)", true, eloActif.activerProgressionElo)
+
+    // ★ CAS HOSTILE DÉCISIF — le lecteur naïf se trompait ici.
+    //   `JSONObject.optBoolean("activerProgressionElo", true)` sur la CHAÎNE
+    //   "false" rend... `false` par conversion, mais sur "true" rend `true`
+    //   par conversion aussi : un type inadéquat était donc ACCEPTÉ. Le
+    //   lecteur de référence, lui, rend le DÉFAUT sur un type inadéquat.
+    //   Conséquence pour la porte : une valeur corrompue ne coupe PAS la
+    //   notification par accident, elle retombe sur le réglage par défaut.
+    val eloChaine = AlertConfigNative.decoder("{\"activerProgressionElo\":\"false\"}")
+    vEgalA31("chaîne \"false\" (type inadéquat) ⇒ défaut true",
+        true, eloChaine.activerProgressionElo)
+    val eloNombre = AlertConfigNative.decoder("{\"activerProgressionElo\":0}")
+    vEgalA31("nombre 0 (type inadéquat) ⇒ défaut true",
+        true, eloNombre.activerProgressionElo)
+    val eloNull = AlertConfigNative.decoder("{\"activerProgressionElo\":null}")
+    vEgalA31("null (type inadéquat) ⇒ défaut true",
+        true, eloNull.activerProgressionElo)
+
+    // La porte ELO ne dépend QUE de son réglage : couper les autres réglages
+    // ne la ferme pas, et couper le sien ne coupe rien d'autre.
+    val autresCoupes = AlertConfigNative.decoder(
+        "{\"courseImminente\":false,\"courseCommence\":false,\"resultats\":false," +
+            "\"rappelMise\":false,\"activerConseilIA\":false," +
+            "\"activerDerniereChance\":false,\"activerRappelQuotidien\":false}"
+    )
+    vEgalA31("tous les autres réglages coupés ⇒ ELO reste ouvert",
+        true, autresCoupes.activerProgressionElo)
+
+    val seulEloCoupe = AlertConfigNative.decoder("{\"activerProgressionElo\":false}")
+    vEgalA31("ELO coupé ⇒ courseImminente reste ouvert",
+        true, seulEloCoupe.courseImminente)
+    vEgalA31("ELO coupé ⇒ resultats reste ouvert", true, seulEloCoupe.resultats)
+    vEgalA31("ELO coupé ⇒ scopeToutes reste ouvert", true, seulEloCoupe.scopeToutes)
+    vEgalA31("ELO coupé ⇒ la porte de provenance conseilIA reste ouverte",
+        true, seulEloCoupe.autoriseProvenance("conseilIA"))
+
+    // Lecture depuis le disque : même valeur qu'en décodage direct.
+    val dkElo = mutableMapOf<String, String>(
+        AlertConfigNative.CLE_PHYSIQUE to "{\"activerProgressionElo\":false}"
+    )
+    val prefsElo = FauxSharedPreferences(dkElo, "FauxElo")
+    vEgalA31("lire(prefs) ⇒ false, comme decoder",
+        false, AlertConfigNative.lire(prefsElo).activerProgressionElo)
+    vEgalA31("lire(prefs) n'écrit rien (aucun commit)", 0, prefsElo.nbCommit.get())
+
+    // Les deux bornes du corpus réel, relues par le composant Kotlin.
+    val corpusActif = cas.getJSONObject("defautComplet").getString("brut")
+    val corpusCoupe = cas.getJSONObject("fauxExplicites").getString("brut")
+    vEgalA31("corpus defautComplet ⇒ ELO=true",
+        true, AlertConfigNative.decoder(corpusActif).activerProgressionElo)
+    vEgalA31("corpus fauxExplicites ⇒ ELO=false",
+        false, AlertConfigNative.decoder(corpusCoupe).activerProgressionElo)
+
     // ── Bilan ──────────────────────────────────────────────────────────────
     println()
     println("── BILAN A31 ──────────────────────────────────────────────────────")

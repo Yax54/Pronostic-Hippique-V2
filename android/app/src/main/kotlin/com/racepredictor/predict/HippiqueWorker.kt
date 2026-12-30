@@ -788,6 +788,46 @@ class HippiqueWorker(
         val prefs = context.getSharedPreferences(PREFS_FLUTTER, Context.MODE_PRIVATE)
         val notifSentPrefs = context.getSharedPreferences(KEY_NOTIF_SENT, Context.MODE_PRIVATE)
 
+        // ★ LOT 4 / A31 — PORTE DU RÉGLAGE `activerProgressionElo`.
+        //
+        //   POURQUOI ICI, ET POURQUOI CETTE CORRESPONDANCE EST PROUVÉE — et
+        //   non déduite :
+        //
+        //   • L'interrupteur de l'application s'appelle EXACTEMENT
+        //     « Cheval en progression ELO »
+        //     (alert_settings_widgets.dart:583, `activerProgressionElo`) et son
+        //     sous-titre décrit ce producteur MOT POUR MOT :
+        //     « Notifie quand un cheval suivi (ELO > 1 600, progression > 60
+        //     pts/mois, 5 courses) participe à une course ».
+        //     Les trois seuils cités sont LITTÉRALEMENT les trois conditions
+        //     testées plus bas : `rating > 1600`, `variation > 60`,
+        //     `nbCourses >= 5`.
+        //   • Le producteur Dart jumeau porte la même porte sur le même
+        //     réglage : `signalerProgressionElo` →
+        //     `if (!_config.activerProgressionElo) return false;`
+        //     (alert_service.dart:3893).
+        //   • Le titre émis, « 📈 Cheval en forme : <nom> », est le seul de la
+        //     famille ELO dans les deux implémentations.
+        //
+        //   DONC : la notification native « Cheval en forme » était émise MÊME
+        //   lorsque l'utilisateur avait coupé ce réglage. C'est le défaut
+        //   mesuré (N2). Il est corrigé ici, à la source, avant toute lecture
+        //   de données — comme le fait le chemin Dart.
+        //
+        //   PORTÉE EXACTE : cette porte ne coupe QUE cette notification. Elle
+        //   ne touche ni la surveillance ELO, ni l'indicateur affiché dans les
+        //   courses, ni aucun autre producteur (le sous-titre le promet déjà :
+        //   « La surveillance et l'indicateur dans les courses restent actifs
+        //   même si tu désactives cette notification »).
+        //
+        //   ⚠️ `AlertConfigNative.lire` est le SEUL lecteur de la configuration :
+        //      aucun `optBoolean` local n'est réintroduit ici.
+        val cfgElo = AlertConfigNative.lire(prefs)
+        if (!cfgElo.activerProgressionElo) {
+            Log.d(TAG, "⏭ Alerte ELO non émise : réglage activerProgressionElo désactivé")
+            return
+        }
+
         // ★ R21 §4 — CORRECTION TECHNIQUE (autorisation explicite §4 du recadrage).
         //
         //   DÉFAUT MESURÉ — la version précédente lisait « elo_ratings_v1 ».

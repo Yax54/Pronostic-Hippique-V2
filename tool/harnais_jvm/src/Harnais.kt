@@ -109,6 +109,7 @@ fun main() {
     processusNeuf(); g10_remplacerEtPlafond()
     processusNeuf(); g11_nePasConfondreMemoireEtPersiste()
     processusNeuf(); g12_devenirDeLEntreeFantome()
+    processusNeuf(); g13_srcSurvieInterruptionEtDedup()
 
     println("\n" + "═".repeat(72))
     if (echecs == 0) {
@@ -783,5 +784,173 @@ fun g12_devenirDeLEntreeFantome() {
         verifierEgal("migration refusee annoncee honnetement", false, m.ok)
         verifier("l'ancienne cle est CONSERVEE (aucune perte)",
             p.disqueDirect()[FileNotifsNative.CLE_PHYSIQUE_FAUTIVE] != null)
+    }
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  G13 — `src` (PROVENANCE) : survie à l'interruption/reprise et déduplication
+//
+//  POINT 3 DE LA CONSIGNE : « Conservation de src après interruption et
+//  reprise native » + « Déduplication réelle, sans modifier l'identité
+//  historique des notifications ».
+//
+//  CE QUI EST MESURÉ ICI (composant Kotlin RÉEL, compilé tel quel)
+//    • `src` survit à une mort de processus (reprise depuis le disque) ;
+//    • `src` survit à un refus d'écriture suivi d'une reprise : l'entrée
+//      non persistée disparaît, celle qui porte `src` reste entière ;
+//    • l'IDENTITÉ de déduplication reste `id@timestampMs` — donc la MÊME
+//      clé qu'avant l'ajout de `src` : la provenance n'entre PAS dans la clé ;
+//    • deux entrées de même identité et de provenance DIFFÉRENTE sont
+//      dédupliquées comme avant (une seule survit) : `src` n'a pas créé une
+//      seconde identité ;
+//    • deux entrées de même provenance et d'identité DIFFÉRENTE survivent
+//      toutes les deux : `src` n'a pas non plus fusionné des voisines ;
+//    • `src` est conservée lors de la migration de l'ancienne clé.
+// ══════════════════════════════════════════════════════════════════════════
+fun entreeSrc(id: Int, cat: String, ts: Long, src: String): String =
+    org.json.JSONObject()
+        .put("v", 2).put("id", id).put("cat", cat)
+        .put("t", "Titre $id").put("m", "message $id").put("ts", ts)
+        .put("src", src)
+        .toString()
+
+fun g13_srcSurvieInterruptionEtDedup() {
+    FileNotifsNative.reinitialiserIncertitudePourTest()
+    groupe("G13 — src : interruption/reprise et deduplication")
+
+    // ── 1. `src` survit à une mort de processus ───────────────────────────
+    run {
+        val ctx1 = FauxContext()
+        val avecSrc = entreeSrc(101, "depart10", 90001, "progressionElo")
+        FileNotifsNative.ajouter(ctx1, avecSrc)
+        FileNotifsNative.ajouter(ctx1, entree(102, "depart10", 90002))
+
+        val ctx2 = ctx1.apresRedemarrage()
+        val relu = FileNotifsNative.lire(ctx2)
+        verifierEgal("reprise : les 2 entrees sont relues", 2, relu.entrees.size)
+        val decodees = relu.entrees.mapNotNull { NotifCodec.decoder(it) }
+        val avec = decodees.firstOrNull { it.id == 101 }
+        val sans = decodees.firstOrNull { it.id == 102 }
+        verifierEgal("reprise : src conservee", "progressionElo", avec?.src)
+        verifierEgal("reprise : l'entree sans src reste sans src", null, sans?.src)
+        // Le texte encodé est IDENTIQUE (aucune réécriture du champ).
+        verifier("reprise : l'entree est identique au caractere pres",
+            relu.entrees.contains(avecSrc))
+    }
+
+    // ── 2. Interruption (refus d'écriture) puis reprise ───────────────────
+    run {
+        val ctx = FauxContext()
+        val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
+        val bonne = entreeSrc(201, "depart10", 91001, "confirmationSuivi")
+        FileNotifsNative.ajouter(ctx, bonne)
+
+        // Refus : l'entrée suivante n'est PAS persistée.
+        p.refuserCommit = true
+        val refus = FileNotifsNative.ajouter(
+            ctx, entreeSrc(202, "depart10", 91002, "rappelMise"))
+        p.refuserCommit = false
+        verifierEgal("interruption : l'ajout refuse est annonce", false, refus.ok)
+
+        // Reprise : nouveau processus, reprise depuis le disque.
+        val ctx2 = ctx.apresRedemarrage()
+        val relu2 = FileNotifsNative.lire(ctx2)
+        verifierEgal("reprise apres interruption : 1 seule entree", 1, relu2.entrees.size)
+        val seule = relu2.entrees.mapNotNull { NotifCodec.decoder(it) }.single()
+        verifierEgal("reprise : id de l'entree conservee", 201, seule.id)
+        verifierEgal("reprise : src de l'entree conservee",
+            "confirmationSuivi", seule.src)
+        verifier("reprise : l'entree non persistee (202) est absente",
+            relu2.entrees.none { NotifCodec.decoder(it)?.id == 202 })
+    }
+
+    // ── 3. L'IDENTITÉ de déduplication n'a PAS changé ─────────────────────
+    //   `FileNotifsNative.migrer` déduplique sur `"${n.id}@${n.timestampMs}"`.
+    //   Si `src` avait été ajoutée à la clé, deux entrées identiques mais de
+    //   provenance différente auraient cessé d'être dédupliquées : ce serait
+    //   un changement de comportement. On mesure qu'il n'en est rien.
+    run {
+        val ctx = FauxContext()
+        val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
+        // File courante : une entrée id=301, ts=92001, src=A.
+        FileNotifsNative.ajouter(ctx, entreeSrc(301, "depart10", 92001, "courseCommence"))
+        // Ancienne clé : MÊME id, MÊME ts, provenance DIFFÉRENTE.
+        val ancienne = "[" + JSONObject.quote(
+            entreeSrc(301, "depart10", 92001, "confirmationSuivi")) +
+            "," + JSONObject.quote(entreeSrc(302, "depart10", 92002, "rappelQuotidien")) + "]"
+        p.ecrireDisquePourTest(FileNotifsNative.CLE_PHYSIQUE_FAUTIVE, ancienne)
+        p.rechargerMemoirePourTest()
+
+        val m = FileNotifsNative.migrer(ctx)
+        verifierEgal("migration : ok", true, m.ok)
+        val apres = entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE)
+            .mapNotNull { NotifCodec.decoder(it) }
+        verifierEgal("dedup : 2 entrees au total (301 dedoublonnee, 302 ajoutee)",
+            2, apres.size)
+        val gardee301 = apres.firstOrNull { it.id == 301 }
+        verifierEgal(
+            "dedup : la provenance de l'entree DOUBLEE est celle DEJA EN FILE",
+            "courseCommence", gardee301?.src)
+        verifier("dedup : la provenance differente n'a PAS cree une 2e identite",
+            apres.count { it.id == 301 } == 1)
+        verifierEgal("dedup : l'entree 302 apporte sa propre provenance",
+            "rappelQuotidien", apres.firstOrNull { it.id == 302 }?.src)
+    }
+
+    // ── 4. Deux entrées de MÊME provenance, identités différentes ─────────
+    run {
+        val ctx = FauxContext()
+        val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
+        val ancienne = "[" + JSONObject.quote(
+            entreeSrc(401, "depart10", 93101, "progressionElo")) +
+            "," + JSONObject.quote(entreeSrc(402, "depart10", 93102, "progressionElo")) + "]"
+        p.ecrireDisquePourTest(FileNotifsNative.CLE_PHYSIQUE_FAUTIVE, ancienne)
+        p.rechargerMemoirePourTest()
+
+        val m = FileNotifsNative.migrer(ctx)
+        verifierEgal("migration : ok", true, m.ok)
+        val apres = entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE)
+            .mapNotNull { NotifCodec.decoder(it) }
+        verifierEgal("meme provenance, identites differentes : les 2 survivent",
+            2, apres.size)
+        verifier("les deux gardent leur src",
+            apres.all { it.src == "progressionElo" })
+    }
+
+    // ── 5. `src` survit au retrait d'une VOISINE et au plafond ────────────
+    run {
+        val ctx = FauxContext()
+        val a = entreeSrc(501, "depart10", 94001, "derniereChance")
+        val b = entreeSrc(502, "depart10", 94002, "conseilIA")
+        FileNotifsNative.ajouter(ctx, a)
+        FileNotifsNative.ajouter(ctx, b)
+        FileNotifsNative.retirer(ctx, b)
+        val relu = FileNotifsNative.lire(ctx).entrees
+            .mapNotNull { NotifCodec.decoder(it) }
+        verifierEgal("apres retrait de la voisine : 1 entree", 1, relu.size)
+        verifierEgal("sa provenance est intacte", "derniereChance", relu.single().src)
+        verifier("son texte n'a pas ete reecrit",
+            FileNotifsNative.lire(ctx).entrees.contains(a))
+    }
+
+    // ── 6. Le plafond de 10 ne perd ni n'invente de provenance ────────────
+    run {
+        val ctx = FauxContext()
+        val srcs = listOf(
+            "courseCommence", "confirmationSuivi", "rappelQuotidien", "rappelMise",
+            "conseilIA", "progressionElo", "derniereChance", "resultats",
+            "gainTardif", "resultatOfficiel", "nonPartant", "reussite",
+        )
+        for ((i, s) in srcs.withIndex()) {
+            FileNotifsNative.ajouter(
+                ctx, entreeSrc(600 + i, "depart10", 95000L + i, s))
+        }
+        val relu = FileNotifsNative.lire(ctx).entrees
+        verifier("plafond : au plus 10 entrees", relu.size <= 10)
+        val decodees = relu.mapNotNull { NotifCodec.decoder(it) }
+        verifier("chaque entree conserve une provenance non nulle",
+            decodees.all { it.src != null })
+        verifier("aucune provenance inventee (toutes dans la table)",
+            decodees.all { it.src in srcs })
     }
 }

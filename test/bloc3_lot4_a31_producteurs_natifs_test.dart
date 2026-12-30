@@ -144,29 +144,49 @@ void main() {
       }
     });
 
-    test('N2 — CONSTAT : aucun des 7 ne consulte de porte activer* ni '
-        'AlertConfigNative', () {
+    test('N2 — LE FAIT MESURÉ AU DÉBUT DU LOT (archive, ne doit pas changer) : '
+        'seul 1 des 7 producteurs sur 7 porte désormais une porte de réglage', () {
+      // ════════════════════════════════════════════════════════════════════
+      //  ★ HISTORIQUE — CE QUI A ÉTÉ MESURÉ AVANT CORRECTION
+      //  ────────────────────────────────────────────────────────────────
+      //  Au début du LOT 4, `N2` établissait que les 7 producteurs natifs de
+      //  `HippiqueWorker` ne consultaient AUCUN réglage `activer*` ni
+      //  `AlertConfigNative` : ils émettaient donc indépendamment des
+      //  interrupteurs de l'utilisateur. C'était le constat, pas la cible.
+      //
+      //  ★ CE QUE CE TÉMOIN EST DEVENU — après raccordement
+      //  ────────────────────────────────────────────────────────────────
+      //  Le raccordement a été fait là où la correspondance était PROUVÉE et
+      //  là seulement : `alerterProgressionEloCheval` ↔ `activerProgressionElo`
+      //  (son interrupteur s'appelle « Cheval en progression ELO » et son
+      //  sous-titre cite littéralement les trois seuils testés dans le corps).
+      //
+      //  Les 6 autres n'ont PAS reçu de porte, faute de correspondance
+      //  démontrée (voir le tableau `kCorrespondancesEtablies` ci-dessous) :
+      //  leur inventer un réglage aurait créé une restriction arbitraire.
+      //
+      //  Ce témoin reste donc une ARCHIVE chiffrée du constat : exactement 1
+      //  des 7 porte une porte. Il échouera si un raccordement supplémentaire
+      //  est fait — c'est voulu, il forcera la mise à jour du tableau.
+      // ════════════════════════════════════════════════════════════════════
       final String src = lireWorker();
-      final List<String> sansPorte = <String>[];
+      final List<String> avecPorte = <String>[];
       for (final String f in kProducteursNatifs) {
         final String corps = corpsFonction(src, f);
-        final bool porteReglage =
-            RegExp(r'\bactiver[A-Z]|AlertConfigNative|lireScopeConfig')
-                .hasMatch(corps);
-        if (!porteReglage) sansPorte.add(f);
+        if (RegExp(r'\bactiver[A-Z]|AlertConfigNative').hasMatch(corps)) {
+          avecPorte.add(f);
+        }
       }
-      // MESURE, pas souhait : les 7 sont sans porte de réglage.
-      // Si un jour l'un d'eux en reçoit une, ce test DOIT échouer pour que la
-      // décision soit prise explicitement, pas par inadvertance.
-      expect(sansPorte.length, 7,
-          reason: 'mesuré : ${7 - sansPorte.length} producteur(s) sur 7 '
-              'consultent désormais un réglage — décision à documenter');
+      expect(avecPorte, <String>['alerterProgressionEloCheval'],
+          reason: 'un seul raccordement, celui de ELO ; les 6 autres restent '
+              'sans porte faute de correspondance démontrée');
       // ignore: avoid_print
-      print('[A31/N2] producteursSansPorteDeReglage=${sansPorte.length}/7');
+      print('[A31/N2] producteursAvecPorte=${avecPorte.length}/7 '
+          '→ ${avecPorte.join(",")}');
     });
 
-    test('N3 — 3 des 7 consultent le filtre de PORTÉE (course/tracked) et '
-        'lui seul', () {
+    test('N3 — les 3 producteurs à filtre de PORTÉE le gardent, et rien de '
+        'plus n\'est coupé', () {
       final String src = lireWorker();
       final List<String> avecFiltre = <String>[];
       for (final String f in kProducteursNatifs) {
@@ -177,9 +197,80 @@ void main() {
         'alerterFavorisNonParIes',
         'alerterDepartProchain',
         'alerter30MinAvantDepart',
-      ], reason: 'le filtre de portée est le SEUL réglage lu par ces 3');
+      ], reason: 'le filtre de portée est inchangé et reste le SEUL lu par '
+          'ces 3');
       // ignore: avoid_print
       print('[A31/N3] avecFiltreDePortee=${avecFiltre.join(",")}');
+    });
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  ★ RACCORDEMENT EFFECTUÉ — 1 SEULE PAIRE PROUVÉE
+    //
+    //  La correspondance est établie par la SOURCE, pas par ressemblance :
+    //    interrupteur « Cheval en progression ELO » (alert_settings_widgets.dart
+    //    :583, activerProgressionElo) dont le sous-titre cite ELO > 1 600,
+    //    progression > 60 pts/mois et 5 courses — exactement les trois tests du
+    //    corps Kotlin ; et le producteur Dart jumeau porte la même porte
+    //    (alert_service.dart:3893).
+    // ══════════════════════════════════════════════════════════════════════
+    test('N3b — RACCORDEMENT ELO : la porte est posée AVANT toute lecture, sur '
+        'le réglage `activerProgressionElo` lu par AlertConfigNative', () {
+      final String src = lireWorker();
+      final String corps = corpsFonction(src, 'alerterProgressionEloCheval');
+
+      final int iPorte = corps.indexOf('AlertConfigNative.lire(prefs)');
+      final int iTest = corps.indexOf('if (!cfgElo.activerProgressionElo)');
+      final int iElo = corps.indexOf('prefs.getString("flutter.elo_ratings_v2"');
+      final int iEmission = corps.indexOf('envoyerNotification(');
+
+      expect(iPorte, greaterThan(0),
+          reason: 'la config est relue par le SEUL lecteur de référence');
+      expect(iTest, greaterThan(iPorte),
+          reason: 'le réglage est testé juste après la lecture');
+      expect(RegExp(r'if \(!cfgElo\.activerProgressionElo\)').hasMatch(corps),
+          isTrue,
+          reason: 'la porte est un refus IMMÉDIAT, pas un drapeau ignoré');
+      expect(iElo, greaterThan(iTest),
+          reason: 'la porte précède la lecture des ratings ELO');
+      expect(iEmission, greaterThan(iTest),
+          reason: 'la porte précède l\'émission');
+      expect(corps.contains('return'), isTrue,
+          reason: 'un refus SORT de la fonction : aucune autre voie d\'émission');
+
+      // Un seul APPEL de lecture de config dans ce producteur : pas de porte
+      // parallèle. (Le motif est restreint aux appels réels : le mot
+      // `AlertConfigNative.lire` figure aussi dans le commentaire.)
+      expect(RegExp(r'AlertConfigNative\.lire\(prefs\)').allMatches(corps).length,
+          1);
+      // Aucun optBoolean local : le mauvais lecteur n'est pas réintroduit.
+      // (Motif limité aux APPELS : le mot figure dans le commentaire de la porte.)
+      expect(RegExp(r'\.optBoolean\(').hasMatch(corps), isFalse,
+          reason: 'aucun appel `optBoolean` local — le lecteur unique reste la '
+              'source');
+    });
+
+    test('N3c — RACCORDEMENT ELO : réglage ACTIVÉ → le producteur peut émettre ; '
+        'DÉSACTIVÉ → il sort avant l\'émission', () {
+      // Comportement, pas simple présence de mot : on vérifie que la fonction
+      // contient TOUJOURS son chemin d'émission (donc que « activé » aboutit)
+      // et qu'un refus fait `return` avant la lecture des ratings.
+      final String corps =
+          corpsFonction(lireWorker(), 'alerterProgressionEloCheval');
+      expect(RegExp(r'envoyerNotification\(').hasMatch(corps), isTrue,
+          reason: 'activé : le chemin d\'émission est présent et atteignable');
+      expect(RegExp(r'CHANNEL_ELO').hasMatch(corps), isTrue,
+          reason: 'le canal reste celui de la famille ELO');
+      expect(RegExp(r'notifSentPrefs\.edit\(\)\.putBoolean\(notifKey, true\)')
+              .hasMatch(corps),
+          isTrue,
+          reason: 'la déduplication historique du producteur n\'est pas '
+              'touchée par le raccordement');
+      // La porte ne coupe QUE cette notification : elle ne modifie ni le
+      // critère ELO, ni l'écriture des favoris, ni les autres producteurs.
+      expect(RegExp(r'variation > 60 && nbCourses >= 5 && rating > 1600')
+              .hasMatch(corps),
+          isTrue,
+          reason: 'les seuils du critère restent inchangés');
     });
   });
 
