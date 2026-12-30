@@ -482,6 +482,46 @@ class EvaluationPari {
 
   bool get estQuasi => statut == ResultatPariType.quasi;
   bool get estPerdant => statut == ResultatPariType.perdant;
+
+  /// ★ BLOC 3 / LOT 3 — A03 : LA MÉDAILLE, ÉTAT TYPÉ.
+  ///
+  /// Le rendu déduisait la couleur du badge d'un PRÉFIXE TEXTUEL
+  /// (`label.startsWith('✅')`). Or les médailles réellement produites sont
+  /// « 🥇 Gagnant ordre » et « 🥈 Gagnant désordre » : aucun ne commence par
+  /// ✅, si bien qu'un pari GAGNANT s'affichait en ROUGE. Changer un mot du
+  /// libellé changeait donc la couleur — un contrat d'affichage porté par une
+  /// chaîne de caractères.
+  ///
+  /// La médaille est désormais dérivée des SEULS états métier produits par
+  /// l'évaluateur (`estGagnant`, `ordreExact`, `estQuasi`). Les règles
+  /// d'évaluation ci-dessus ne sont pas modifiées d'un iota : on ne fait que
+  /// nommer leur résultat pour l'affichage.
+  MedailleResultat get medaille {
+    if (estGagnant) {
+      return ordreExact
+          ? MedailleResultat.ordre
+          : MedailleResultat.desordre;
+    }
+    if (estQuasi) return MedailleResultat.quasi;
+    if (estPerdant) return MedailleResultat.perdu;
+    //   Toute valeur non nommée garde l'état « résultat absent » : on ne
+    //   fabrique ni gagnant, ni quasi, ni perdu.
+    return MedailleResultat.absent;
+  }
+}
+
+/// ★ A03 — La médaille d'un pari, état TYPÉ (jamais déduite d'un texte).
+///
+/// L'ordre des valeurs suit la lecture métier : gagnant dans l'ordre, gagnant
+/// dans le désordre, quasi, perdu, et — quand aucun résultat n'est établi —
+/// absent. `absent` est un état à part entière : il ne s'affiche pas comme une
+/// perte décidée.
+enum MedailleResultat {
+  ordre,
+  desordre,
+  quasi,
+  perdu,
+  absent,
 }
 
 /// Nombre de chevaux requis pour un type de pari (version publique v10.76).

@@ -33,6 +33,11 @@ import '../models/ia_narrative_models.dart';           // ★ v10.68 : IaNarrati
 import 'package:shared_preferences/shared_preferences.dart'; // ★ v10.68 : lecture pseudo
 import '../services/quasi_gros_paris_service.dart'
     show evaluerPariOrdreDesordre; // ★ v10.76 : évaluateur unifié
+// ★ BLOC 3 / LOT 3 — A03 : la médaille d'un pari est un ÉTAT TYPÉ
+//   (`MedailleResultat`), dérivé par `EvaluationPari.medaille` des seuls états
+//   métier (`estGagnant`, `ordreExact`, `estQuasi`). Le badge du Meilleur Pari
+//   en tire son texte, sa couleur et son fond — plus aucun `startsWith('✅')`.
+import '../models/quasi_gros_paris_models.dart' show MedailleResultat;
 // ★ CHANTIER 56 / LOT 3 / É9 — les deux pronostics, format compact. Raccordé à
 //   la SOURCE COMMUNE validée en brique 1 : aucun recalcul local.
 import '../widgets/ia/ligne_double_compacte.dart';
@@ -2158,6 +2163,32 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// ★ BLOC 3 / LOT 3 — A03 : LA COULEUR D'UNE MÉDAILLE, dérivée de l'ÉTAT.
+  ///
+  /// Une seule source pour le texte ET le fond du badge : aucune des deux ne
+  /// dépend plus des mots ou de l'emoji du libellé. Changer « 🥇 Gagnant
+  /// ordre » en « ✅ Bien joué » ne change donc plus la couleur.
+  ///
+  /// Les trois teintes sont celles qui existaient avant ce correctif, à
+  /// l'identique : ✅ vert `0xFF4CAF7D`, 🟡 ambre `0xFFFFD700`, sinon rouge
+  /// `0xFFEF5350`. Aucune nouvelle couleur n'est introduite.
+  Color _couleurMedaille(MedailleResultat medaille) {
+    switch (medaille) {
+      case MedailleResultat.ordre:
+      case MedailleResultat.desordre:
+        return const Color(0xFF4CAF7D);
+      case MedailleResultat.quasi:
+        return const Color(0xFFFFD700);
+      case MedailleResultat.perdu:
+        return const Color(0xFFEF5350);
+      case MedailleResultat.absent:
+        //   Aucun résultat établi : aucune couleur de succès ni d'échec n'est
+        //   affirmée. Le badge n'est de toute façon pas rendu (`labelResultat`
+        //   reste nul), ce retour n'est qu'un repli neutre.
+        return const Color(0xFF9E9E9E);
+    }
+  }
+
   // ── ★ v10.75 : Widget Meilleur Pari VIVANT ────────────────────────────────
   // Règle fondamentale : on fige la SÉLECTION IA (numeros, typePari, score).
   // On HYDRATE toujours depuis la course vivante : arrivée PMU, statut, clic.
@@ -2189,6 +2220,17 @@ class _HomeScreenState extends State<HomeScreen> {
     // Arrivée PMU vivante : si la course a un résultat dans les pronostics IA
     List<String>? arriveePMU;
     String? labelResultat;
+    //   ★ A03 — LA MÉDAILLE EST UN ÉTAT TYPÉ, PAS UN PRÉFIXE TEXTUEL.
+    //
+    //   Le rendu déduisait la couleur du badge de `lbl.startsWith('✅')`, alors
+    //   que les médailles produites ici sont « 🥇 Gagnant ordre » et
+    //   « 🥈 Gagnant désordre » : un pari GAGNANT s'affichait donc en ROUGE, et
+    //   changer un mot du libellé changeait la couleur. La médaille est
+    //   désormais portée par `MedailleResultat`, dérivée des seuls états métier
+    //   de l'évaluateur (`estGagnant`, `ordreExact`, `estQuasi`).
+    //   Aucune règle d'évaluation n'est modifiée : le texte reste celui
+    //   d'avant, seul le chemin qui décide de sa couleur change.
+    MedailleResultat medailleResultat = MedailleResultat.absent;
     if (courseViv != null || s.courseKey.isNotEmpty) {
       final keyRecherche = s.courseKey;
       final pronostics   = IaMemoryService.instance.pronostics;
@@ -2203,18 +2245,23 @@ class _HomeScreenState extends State<HomeScreen> {
                 predictionIA:       numeros,
                 arriveePMUComplete: arriveePMU,
               );
-              if (eval.estGagnant) {
-                labelResultat = eval.ordreExact
-                    ? '🥇 Gagnant ordre'
-                    : '🥈 Gagnant désordre';
-              } else if (eval.estQuasi) {
-                labelResultat =
-                    '🟡 Quasi (${eval.nbTrouves}/${eval.nbRequis})';
-              } else if (eval.nbTrouves > 0) {
-                labelResultat =
-                    '🟠 ${eval.nbTrouves}/${eval.nbRequis} trouvés';
-              } else {
-                labelResultat = '❌ Perdant';
+              //   ★ A03 : l'état typé D'ABORD, le libellé ensuite — jamais
+              //     l'inverse. Le texte ci-dessous est identique à l'ancien.
+              medailleResultat = eval.medaille;
+              switch (medailleResultat) {
+                case MedailleResultat.ordre:
+                  labelResultat = '🥇 Gagnant ordre';
+                case MedailleResultat.desordre:
+                  labelResultat = '🥈 Gagnant désordre';
+                case MedailleResultat.quasi:
+                  labelResultat =
+                      '🟡 Quasi (${eval.nbTrouves}/${eval.nbRequis})';
+                case MedailleResultat.perdu:
+                  labelResultat = eval.nbTrouves > 0
+                      ? '🟠 ${eval.nbTrouves}/${eval.nbRequis} trouvés'
+                      : '❌ Perdant';
+                case MedailleResultat.absent:
+                  medailleResultat = MedailleResultat.absent;
               }
             } catch (_) {}
           }
@@ -2297,20 +2344,15 @@ class _HomeScreenState extends State<HomeScreen> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                             decoration: BoxDecoration(
-                              color: lbl.startsWith('✅')
-                                  ? const Color(0xFF4CAF7D).withValues(alpha: 0.18)
-                                  : lbl.startsWith('🟡')
-                                      ? const Color(0xFFFFD700).withValues(alpha: 0.15)
-                                      : const Color(0xFFEF5350).withValues(alpha: 0.15),
+                              // ★ A03 : la couleur du fond suit la MÉDAILLE
+                              //   typée, jamais le préfixe du libellé.
+                              color: _couleurMedaille(medailleResultat)
+                                  .withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(lbl,
                                 style: TextStyle(
-                                  color: lbl.startsWith('✅')
-                                      ? const Color(0xFF4CAF7D)
-                                      : lbl.startsWith('🟡')
-                                          ? const Color(0xFFFFD700)
-                                          : const Color(0xFFEF5350),
+                                  color: _couleurMedaille(medailleResultat),
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                 )),
