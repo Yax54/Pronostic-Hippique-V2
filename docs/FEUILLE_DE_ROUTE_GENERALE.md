@@ -6503,3 +6503,58 @@ Compteurs mesurés, jamais imposés : `suite/RECONCILIATION_c0ce9e9_A53_AFFICHAG
 le moteur est gelé, la contre-épreuve est rouge avant et verte après.**
 
 Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§12septies**.
+
+---
+
+## §47 — LOT 2 · la publication du recalcul (30 décembre 2026)
+
+**Base** `c689a3eba4315bc93a74e214a8519755c0ac18a7` ·
+**SHA fonctionnel** `8d1f133a4197be38f5ee48b9100ecbbb8ab67c6c`
+(arbre `651dc83d0f7b308461579096d5b19ac882ef4e70`) ·
+**Mandat** `Consigne_unique_BLOC3_LOTS_2_3_4_6.md` §2.
+
+### §47.1 — Le défaut restant après §46
+
+`reAnalyserCourse` écrivait `newCourses[idx] = courseFiltre` : la **copie
+d'entrée** du moteur, qui porte les anciens `scoreIA` / `rang` et ne contient
+plus le disqualifié. Le produit du calcul (`partantsClasses`) n'était publié
+nulle part. Trois effets : scores périmés à l'écran, DQ disparu des officiels,
+classement en circulation à zéro actif. Le moteur n'était pas en cause.
+
+### §47.2 — Périmètre différentiel
+
+11 fichiers, 1 116 insertions / 207 suppressions. 8 fichiers `lib/` :
+`data_refresh_service.dart` (publication fusionnée, `statutsOfficiels`,
+`_ecrireProtegeCache`, nouvelle référence `_reunions`),
+`alert_service.dart` (motif PMU exact transmis), `ia_memory_service.dart`
+(`captureProbabilites` immuable), `zone_turf_service.dart`
+(`remplacerProgrammeSiCourant`), `programme_screen.dart` et `races_screen.dart`
+(`!identical` au lieu de la longueur), `course_detail_screen.dart`
+(`_suivrePublication`), `paris_detail_screen.dart` (fiche ouverte + favoris
+PMU sur champ actif + `_signalementHorsCourse` en `SliverToBoxAdapter`).
+3 fichiers `test/` : `bloc3_lot2_a53_publication_recalcul_test.dart` (créé,
+15 témoins), `a48t_reanalyse_verite` et `a49b_r04g_identite_refusee`
+(réalignés sur 6 officiels / 5 actifs, sans suppression d'assertion).
+
+### §47.3 — Validation
+
+| Mesure | Base | Copie corrigée |
+|---|---|---|
+| témoin publication (15 cas) | **+2 −13** | **+15** |
+| contrôles positifs R4 / R11 | verts | verts |
+| groupe ciblé (27 fichiers) | — | **207 tests, 0 échec** |
+| `flutter analyze` | 87 informations | **87 informations, 0 erreur, 0 avertissement** (87/87 identique) |
+| suite globale machine | 666 / 9 305 / 899 hidden / 3 ignorés | **667 / 9 322 / 901 hidden / 3 ignorés / 0 échec / 0 erreur / `EXIT=0` / `done.success=true`** |
+
+`+1 suite, +17 testDone, +2 hidden, ignorés inchangés, 0 suite disparue` ;
+une seule suite change de compteur. Journal 12 664 405 o,
+SHA-256 `babdb66bf798c1061841e6330c09b6300cb3f26c9d07a22540fc96c140f235f8`.
+
+`ia_pronostic_engine.dart` : **strictement inchangé** (vérifié avant commit).
+
+**Conclusion §47 : la publication du recalcul est raccordée — le produit du
+calcul est publié dans la réunion exacte, le DQ reste officiel, la confiance
+vient du classement recalculé, les écrans déjà ouverts sont notifiés. Le
+LOT 2 est clos sur `8d1f133`. Le LOT 3 n'est pas démarré.**
+
+Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§12octies**.

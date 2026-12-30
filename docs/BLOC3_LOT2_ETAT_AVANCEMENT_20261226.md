@@ -1653,3 +1653,140 @@ assertion affaiblie. Aucun APK. LOT 3 non engagé.
 
 `flutter analyze` : **87 informations, 0 erreur, 0 avertissement** ;
 réconciliation **individuelle 87/87 IDENTIQUE** à `9f30e09`.
+
+---
+
+## §12octies — LOT 2 · publication du recalcul : le produit du calcul au lieu de son entrée
+
+**Mandat** : `Consigne_unique_BLOC3_LOTS_2_3_4_6.md` §2 (30 décembre 2026).
+**Base** : `c689a3eba4315bc93a74e214a8519755c0ac18a7` (arbre `1a28d9d6`).
+**SHA fonctionnel livré** : `8d1f133a4197be38f5ee48b9100ecbbb8ab67c6c`
+(arbre `651dc83d0f7b308461579096d5b19ac882ef4e70`).
+**Correctif** : deux patchs fournis par la consigne — `01_preuves.patch`
+(arbre intermédiaire `508d028e1590e91d5bd4983bdff3b437faf8ba5b`),
+`02_publication.patch` (arbre final `651dc83d`). Les deux arbres ont été
+reproduits exactement par `git write-tree` avant tout commit.
+
+### §12octies.1 — Le défaut : écrire l'entrée au lieu du produit
+
+`reAnalyserCourse` (`lib/services/data_refresh_service.dart`) calculait
+correctement les nouveaux scores puis publiait **la copie d'entrée** :
+
+```dart
+final (partantsClasses, scoresCriteres) =
+    IaPronosticEngine.analyserCourseAvecCriteres(courseFiltre);   // produit
+...
+newCourses[idx] = courseFiltre;                                   // entrée réinjectée
+```
+
+`courseFiltre` ne porte que les chevaux actifs **avec leurs anciens
+`scoreIA` / `rang`**. Trois conséquences mécaniques, toutes mesurées par
+la contre-épreuve :
+
+| Conséquence | Mécanisme |
+|---|---|
+| scores et rangs périmés à l'écran | la mémoire IA reçoit `partantsClasses`, la liste servie garde l'ancien objet |
+| le DQ disparaît des officiels | la copie filtrée ne le contient plus → contredit l'arbitrage « deux listes » |
+| classement en circulation à zéro actif | sortie anticipée sans neutraliser les rangs |
+
+Ce n'était pas un défaut du moteur : l'entrée du moteur était bonne, c'était
+la **publication** de sa sortie qui manquait.
+
+### §12octies.2 — Ce que le correctif change
+
+- **Un seul calcul des actifs** : `officielle` (statuts actualisés) puis
+  `analyse = officielle.courseAnalyseIA` ; la liste, les rangs, la fiche et la
+  confiance viennent désormais de `partantsClasses`.
+- **Publication fusionnée** :
+  `publiee = officielle.copyWith(partants: fusionnerOfficielsEtClassement(officiels: officielle.partants, actifsClasses: classes))`
+  → le DQ reste dans la liste officielle avec son statut, sans rang IA.
+- **Nouvelle référence** (`_reunions = List.of(_reunions)..[i] = …`) : le
+  changement est observable à **effectif constant**.
+- **Statuts officiels transportés** : `AlertService` transmet le motif PMU
+  exact (une chute reste `TOMBE`, une DQ reste `DISQUALIFIE`) jusqu'à
+  `reAnalyserCourse` (entrée optionnelle `statutsOfficiels`, rétro-compatible).
+- **Caches protégés** : `ZoneTurfService.remplacerProgrammeSiCourant` n'échange
+  que l'instantané encore courant ; l'écriture passe par `_ecrireProtegeCache`
+  et ne crée aucune entrée ni ne prolonge le TTL.
+- **Capture immuable** : `invaliderEtRecalculer` réécrit
+  `captureProbabilites: idx >= 0 ? _pronostics[idx].captureProbabilites : null`.
+- **Écrans** : `programme_screen` et `races_screen` comparent les références
+  (`!identical`) et non les longueurs ; `course_detail_screen` suit la
+  publication sur le triplet exact et se désabonne ; `paris_detail_screen`
+  raccorde la fiche ouverte et alimente les favoris PMU depuis le champ actif.
+  `_signalementHorsCourse()` passe dans un `SliverToBoxAdapter` (le
+  débordement de 48 px mesuré disparaît).
+- **À zéro actif** : classement vide, confiance nulle, officiels consultables,
+  aucun succès annoncé, retour `false`.
+
+### §12octies.3 — Calcul, publication, rendu : trois étages distincts
+
+Les trois assertions sont séparées dans les témoins, comme la consigne
+l'exige (« ne pas s'arrêter au succès d'une fonction de fusion, du calcul des
+critères, d'une écriture de pronostic, ni même du seul en-tête ») :
+
+| Étage | Preuve | Contre-épreuve base |
+|---|---|---|
+| calcul des 19 critères | R9 (capture T0 intacte), R8 (durée de validité non prolongée) | échec |
+| publication dans la réunion | R1, R2, R3, R10 | échec |
+| rendu / écran déjà ouvert | R5, R6, R7, R12, R13, R14, R15 | échec |
+| contrôles positifs | **R4**, **R11** | **verts avant aussi** |
+
+Les deux « étapes » signalées par le mandat sont consignées séparément : la
+première correction du service laissait un **ticket déjà ouvert sur le TOP 3** ;
+après raccordement de l'écran le TOP 2 était juste mais le **n° 2 figurait
+encore dans les favoris PMU** — c'est le dernier maillon, couvert par R12 et R15.
+
+### §12octies.4 — Contre-épreuve et résultats
+
+| Mesure | Base `c689a3e` + `01_preuves` | Copie corrigée |
+|---|---|---|
+| `bloc3_lot2_a53_publication_recalcul_test.dart` | **EXIT=1, +2 -13** | **EXIT=0, +15** |
+| 13 échecs comportementaux | oui (aucun échec de compilation) | — |
+| contrôle positif R4 | vert | vert |
+| contrôle positif R11 | vert | vert |
+
+Worktree détaché `avant/temoin_c689a3e` hors de l'arbre principal, arbre
+`508d028e` vérifié par `git write-tree` ; `flutter pub get --enforce-lockfile`
+puis `git diff --exit-code -- lib pubspec.lock` → vide (le correctif ne touche
+ni le code ni le verrou).
+
+**Tests préexistants réalignés** (déclarés par le mandat §2.4) :
+`bloc3_lot2_a48t_reanalyse_verite_test.dart` et
+`bloc3_lot2_a49b_r04g_identite_refusee_test.dart` attendaient cinq chevaux au
+total après exclusion du sixième ; la fixture porte six officiels dont le
+sixième est déjà `NON_PARTANT`. Les deux fichiers vérifient désormais les six
+officiels, le motif et la neutralisation du sixième, puis les cinq actifs
+classés. Les refus sur identité invalide et les contrôles des autres courses
+sont conservés. Aucune suppression, aucun skip, aucune assertion neutralisée.
+
+### §12octies.5 — Validation
+
+| Mesure | Résultat |
+|---|---|
+| Groupe ciblé (27 fichiers, `liste_ciblee.txt`) | **207 tests, 0 échec** |
+| Témoins A53-R1…R15 | **15/15 verts** |
+| `bloc3_lot2_a48t` / `a49b_r04g` | 7 + 7 testDone, tous verts |
+| `flutter analyze --no-fatal-infos` | **87 informations, 0 avertissement, 0 erreur** |
+| Réconciliation des 87 localisations | **87/87 identique** à `c689a3e` |
+| Suite globale machine (`8d1f133`) | **667 suites / 9 322 testDone / 901 hidden / 3 ignorés / 0 échec / 0 erreur / `EXIT=0` / `done.success=true`** |
+
+Différentiel vs `c689a3e` (666 / 9 305 / 899 hidden / 3 ignorés) : **+1 suite,
++17 testDone, +2 hidden**, ignorés inchangés, **0 suite disparue**. Une seule
+suite change de compteur : `bloc3_lot2_a53_publication_recalcul_test.dart`
+(0 → 17, dont 2 hidden = 15 visibles). Journal : 12 664 405 octets,
+SHA-256 `babdb66bf798c1061841e6330c09b6300cb3f26c9d07a22540fc96c140f235f8`.
+
+### §12octies.6 — Gel du moteur et interdictions
+
+`git diff --cached --exit-code -- lib/services/ia_pronostic_engine.dart` →
+**vide**. Aucune formule, aucun poids, aucun seuil, aucun des 19 critères,
+aucun apprentissage, aucune règle financière, aucun montant officiel, aucune
+rétention modifiés. Aucune réouverture des corrections acquises (calcul
+initial, classement actif, capture T0, effectif réglementaire). Aucun audit
+général. Aucun APK. LOT 3 non démarré.
+
+**Limites** : les témoins valident les actions Flutter et le contenu remis au
+canal de notification simulé ; ils ne valident pas la réception sur un appareil
+Android. Aucune amélioration de la qualité prédictive n'est déduite de la
+réussite des tests.
