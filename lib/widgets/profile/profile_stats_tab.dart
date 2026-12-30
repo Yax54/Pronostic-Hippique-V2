@@ -7,6 +7,8 @@ import '../../models/pmu_models.dart';
 import '../../utils/format_euros.dart';
 
 import 'profile_common_widgets.dart';
+import '../../services/data_refresh_service.dart';   // ★ A15 — état d'acquisition
+import '../../services/zone_turf_service.dart' show IssueChargement; // ★ A15
 
 // Onglet Stats du ProfileScreen
 
@@ -561,34 +563,188 @@ class ProfileLegendDot extends StatelessWidget {
 }
 
 // ─── Statut API ────────────────────────────────────────────────────────────────
+
+/// ★ BLOC 3 / LOT 3 — A15 : ÉTAT RÉEL DE L'ACQUISITION.
+///
+/// DÉFAUT MESURÉ AVANT CORRECTION : `ProfileApiStatusCard` affichait en DUR
+///   « PMU — Données en temps réel »  +  `Icons.check_circle` vert,
+/// sans lire AUCUNE donnée d'acquisition. Une panne réseau totale, un premier
+/// lancement sans réponse, ou un simple chargement en cours produisaient donc
+/// exactement le même écran qu'une réussite : un échec présenté comme une
+/// réussite.
+///
+/// CORRECTIF : l'état est DÉRIVÉ des faits publiés par `DataRefreshService`
+/// (`derniereIssue`, `derniereTentative`, `lastRefresh`, `loading`,
+/// `reunions`) et par `PmuProvider` (`loadingState`, `errorMessage`,
+/// `reunions`). Quatre états DISTINCTS, jamais confondus :
+///
+///   • [StatuApi.attente]        rien n'a encore été tenté
+///   • [StatuApi.chargement]     une tentative est en vol
+///   • [StatuApi.reussite]       la source a répondu exploitablement
+///                               (complet / incomplet / aucuneCourse)
+///   • [StatuApi.cache]          données présentes mais issues d'une lecture
+///                               antérieure — la dernière tentative a échoué
+///   • [StatuApi.panne]          aucune réponse exploitable ET rien en réserve
+///
+/// ⚠️ AUCUNE REQUÊTE N'EST ÉMISE PAR CETTE CARTE : elle ne fait que LIRE un
+///    état déjà calculé. Sa reconstruction ne provoque donc aucun appel réseau.
+enum StatutApi { attente, chargement, reussite, cache, panne }
+
+/// Ce que la carte doit montrer — fonction PURE, donc vérifiable sans widget.
+@immutable
+class EtatApiAffiche {
+  final StatutApi statut;
+  final String titre;
+  final String detail;
+  final IconData icone;
+  final Color couleur;
+
+  const EtatApiAffiche({
+    required this.statut,
+    required this.titre,
+    required this.detail,
+    required this.icone,
+    required this.couleur,
+  });
+
+  @override
+  String toString() => 'EtatApiAffiche(${statut.name})';
+}
+
+/// Dérive l'affichage de l'état RÉEL de l'acquisition.
+///
+/// Toutes les entrées sont des OBSERVATIONS, aucune n'est un jugement :
+/// `issuDerniereTentative` est l'`IssueChargement` publiée par
+/// `DataRefreshService.derniereIssue` (ou `null` avant toute tentative),
+/// `enVol` vaut `DataRefreshService.loading`, `enReserve` dit si des réunions
+/// sont déjà en mémoire (donc « quelque chose à montrer »).
+EtatApiAffiche deriverEtatApi({
+  required IssueChargement? issuDerniereTentative,
+  required bool enVol,
+  required bool enReserve,
+  required DateTime? derniereReussite,
+  required DateTime? derniereTentative,
+}) {
+  // 1. Une tentative est EN VOL : c'est la première vérité, quel que soit
+  //    l'état antérieur — annoncer « en temps réel » pendant la requête
+  //    serait prématuré.
+  if (enVol) {
+    return const EtatApiAffiche(
+      statut: StatutApi.chargement,
+      titre: 'PMU — interrogation en cours…',
+      detail: 'Connexion aux données PMU en cours.',
+      icone: Icons.sync,
+      couleur: Color(0xFFFFB74D),
+    );
+  }
+
+  // 2. Rien n'a encore été tenté dans ce processus.
+  if (issuDerniereTentative == null) {
+    return const EtatApiAffiche(
+      statut: StatutApi.attente,
+      titre: 'PMU — aucune tentative',
+      detail: 'Aucune acquisition n\'a encore été tentée.',
+      icone: Icons.hourglass_empty,
+      couleur: Colors.white54,
+    );
+  }
+
+  // 3. La dernière tentative a RÉUSSI (complet / incomplet / aucuneCourse).
+  if (issuDerniereTentative.estReussite) {
+    final String qd = _quand(derniereReussite);
+    return EtatApiAffiche(
+      statut: StatutApi.reussite,
+      titre: 'PMU — données acquises',
+      detail: 'Dernière réussite : $qd.',
+      icone: Icons.check_circle,
+      couleur: const Color(0xFF4CAF7D),
+    );
+  }
+
+  // 4. La dernière tentative a ÉCHOUÉ, mais des données sont en réserve :
+  //    on montre le CACHE, daté, et on dit que l'actualisation a échoué.
+  if (enReserve) {
+    final String qd = _quand(derniereReussite);
+    return EtatApiAffiche(
+      statut: StatutApi.cache,
+      titre: 'PMU — données en cache',
+      detail: 'Dernière réussite : $qd. Dernière tentative : '
+          '${_quand(derniereTentative)} (échec).',
+      icone: Icons.history,
+      couleur: const Color(0xFF64B5F6),
+    );
+  }
+
+  // 5. Échec ET Rien en réserve : PANNE assumée.
+  return EtatApiAffiche(
+    statut: StatutApi.panne,
+    titre: 'PMU — données indisponibles',
+    detail: 'Dernière tentative : ${_quand(derniereTentative)} (échec). '
+        'Aucune donnée en réserve.',
+    icone: Icons.error_outline,
+    couleur: const Color(0xFFEF5350),
+  );
+}
+
+/// Horodatage lisible, ou « jamais » s'il n'y en a pas.
+String _quand(DateTime? d) {
+  if (d == null) return 'jamais';
+  String p2(int v) => v.toString().padLeft(2, '0');
+  return '${p2(d.day)}/${p2(d.month)}/${d.year} '
+      '${p2(d.hour)}:${p2(d.minute)}';
+}
+
 class ProfileApiStatusCard extends StatelessWidget {
   final PmuProvider provider;
   const ProfileApiStatusCard({super.key, required this.provider});
 
   @override
   Widget build(BuildContext context) {
+    // Lecture seule : aucune requête n'est déclenchée ici.
+    final DataRefreshService refresh = context.watch<DataRefreshService>();
+    final bool enReserve = refresh.reunions.isNotEmpty ||
+        provider.reunions.isNotEmpty;
+
+    final EtatApiAffiche etat = deriverEtatApi(
+      issuDerniereTentative: refresh.derniereIssue,
+      enVol: refresh.loading,
+      enReserve: enReserve,
+      derniereReussite: refresh.lastRefresh,
+      derniereTentative: refresh.derniereTentative,
+    );
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: const Color(0xFF1A2A3A).withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF1E3A5C).withValues(alpha: 0.4)),
+        border: Border.all(color: etat.couleur.withValues(alpha: 0.4)),
       ),
       child: Row(children: [
         Container(
           width: 36,
           height: 36,
-          decoration: BoxDecoration(color: const Color(0xFF0A1628), borderRadius: BorderRadius.circular(8)),
-          child: const Icon(Icons.auto_awesome, color: Color(0xFF4CAF7D), size: 20),
+          decoration: BoxDecoration(
+              color: const Color(0xFF0A1628),
+              borderRadius: BorderRadius.circular(8)),
+          child: Icon(Icons.auto_awesome, color: etat.couleur, size: 20),
         ),
         const SizedBox(width: 12),
-        const Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('PMU — Données en temps réel', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
-            Text('Pronostics basés sur PMU + moteur IA', style: TextStyle(color: Colors.white54, fontSize: 14)),
-          ]),
+        Expanded(
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(etat.titre,
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold)),
+                Text(etat.detail,
+                    style: const TextStyle(
+                        color: Colors.white54, fontSize: 12, height: 1.3)),
+              ]),
         ),
-        const Icon(Icons.check_circle, color: Color(0xFF4CAF7D), size: 20),
+        Icon(etat.icone, color: etat.couleur, size: 20),
       ]),
     );
   }
