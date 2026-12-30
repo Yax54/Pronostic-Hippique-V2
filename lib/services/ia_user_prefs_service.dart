@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'coordination_restauration.dart'; // ★ ARB-30
+import 'ia_memory_service.dart'; // ★ BLOC 3 / LOT 3 — A16 : discipline du pronostic
 
 class IaUserPrefs {
   // ── Types de paris favoris (fréquence) ──────────────────────────────────
@@ -125,6 +126,34 @@ class IaUserPrefsService extends ChangeNotifier {
     }
   }
 
+  // ── ★ A16 — OBSERVABILITÉ DU DÉDOUBLONNAGE ────────────────────────────────
+  int _doublonsIgnores = 0;
+  int get doublonsIgnores => _doublonsIgnores;
+  int _disciplinesNonResolues = 0;
+  int get disciplinesNonResolues => _disciplinesNonResolues;
+
+  /// Discipline d'un ticket, lue dans le PRONOSTIC que la production lui a
+  /// associé. Rend `''` si elle n'est pas établie — jamais une valeur inventée.
+  ///
+  /// Source : `iaMemKey` (clé mémoire du ticket), à défaut `key` (identité de
+  /// la course). `IaMemoryService.getPronostic()` est la lecture publique.
+  String _disciplineDuTicket(dynamic tc) {
+    try {
+      final String? memKey = tc.iaMemKey as String?;
+      final String? keyTicket = tc.key as String?;
+      for (final String? cand in <String?>[memKey, keyTicket]) {
+        final String c = (cand ?? '').trim();
+        if (c.isEmpty) continue;
+        final p = IaMemoryService.instance.getPronostic(c);
+        final String d = (p?.discipline ?? '').trim();
+        if (d.isNotEmpty) return d;
+      }
+    } catch (_) {
+      // Aucune discipline établie : on ne fabrique rien.
+    }
+    return '';
+  }
+
   // ── Mise à jour depuis l'historique des paris ─────────────────────────────
   /// Appelé après chaque nouveau pari ou résultat pour mettre à jour les prefs
   Future<void> analyserDepuisParis(List<dynamic> trackedCourses) async {
@@ -156,9 +185,60 @@ class IaUserPrefsService extends ChangeNotifier {
       final freqHeure   = <int, int>{};
       final mises       = <double>[];
 
+      // ★ BLOC 3 / LOT 3 — A16 : PROTECTION CONTRE LES DOUBLES COMPTAGES + LA
+      //   DISCIPLINE FAVORITE RÉELLEMENT ALIMENTÉE.
+      //
+      //   ── DÉFAUT 1 MESURÉ : `freqDisc` ÉTAIT TOUJOURS VIDE ─────────────────
+      //   `final freqDisc = <String, int>{};` était déclaré, passé à
+      //   `IaUserPrefs(frequenceDiscipline: freqDisc)`… et JAMAIS alimenté.
+      //   `disciplineFavorite` rendait donc `''` en permanence, quels que
+      //   soient les paris. `TrackedCourse` ne porte pas de champ
+      //   `discipline` : la seule source légitime est le PRONOSTIC lié au
+      //   ticket (`iaMemKey`, à défaut la clé du ticket) — c'est la donnée que
+      //   la production écrit elle-même dans `IaMemoryService`.
+      //
+      //   ── DÉFAUT 2 MESURÉ : AUCUN DÉDOUBLONNAGE ───────────────────────────
+      //   La boucle comptait CHAQUE élément de la liste reçue. Deux entrées
+      //   désignant la MÊME course (une relecture, un doublon de
+      //   `trackedCourses`, un ticket présent deux fois) étaient donc comptées
+      //   DEUX fois : la fréquence — et donc la préférence — était gonflée par
+      //   un artefact de lecture, pas par un choix de l'utilisateur.
+      //
+      //   ── LE CORRECTIF ────────────────────────────────────────────────────
+      //   • un même ÉVÉNEMENT n'est compté qu'UNE fois : la clé est celle du
+      //     ticket (`storageKey` s'il est renseigné, sinon `key`, qui dérive
+      //     de l'identité officielle de la course). Un doublon est ignoré —
+      //     silencieusement, mais il est COMPTÉ pour l'observabilité ;
+      //   • une entrée SANS clé identifiable est comptée (on ne cache pas un
+      //     pari réel) ; elle n'est simplement pas dédoublonnable ;
+      //   • la discipline est lue dans le PRONOSTIC lié ; si le pronostic est
+      //     absent, la discipline reste absente — on n'invente NI « Plat »,
+      //     NI « Trot », et la fréquence n'est pas fabriquée.
+      //
+      //   AUCUN seuil, AUCUN poids, AUCUNE règle métier : la nuisance corrigée
+      //   est un comptage, pas une décision.
+      final Set<String> evenementsComptes = <String>{};
+      int doublonsIgnores = 0;
+      int disciplinesNonResolues = 0;
+
       for (final tc in trackedCourses) {
         // tc est un TrackedCourse — on accède via réflexion duck-typing
         try {
+          // ── Identité de l'ÉVÉNEMENT (dédoublonnage) ──────────────────────
+          // La clé du ticket : `storageKey` (clé de stockage unique avec
+          // horodatage) prioritairement, sinon `key` (R1C1_jjmmaaaa, dérivée
+          // de l'identité officielle). `null`/vide ⇒ pas d'identité, donc on
+          // compte sans dédoublonner.
+          final String? cleBrute =
+              (tc.storageKey as String?) ?? (tc.key as String?);
+          final String cle = (cleBrute ?? '').trim();
+          if (cle.isNotEmpty) {
+            if (!evenementsComptes.add(cle)) {
+              doublonsIgnores++;
+              continue; // ★ même événement déjà compté : ignoré
+            }
+          }
+
           final type    = tc.typePari as String? ?? '';
           final hippo   = tc.hippodrome as String? ?? '';
           final mise    = (tc.miseEngagee as double?) ?? 0.0;
@@ -168,8 +248,18 @@ class IaUserPrefsService extends ChangeNotifier {
           if (hippo.isNotEmpty) freqHippo[hippo]  = (freqHippo[hippo] ?? 0) + 1;
           if (mise > 0)         mises.add(mise);
           if (heure > 0)        freqHeure[heure]  = (freqHeure[heure] ?? 0) + 1;
+
+          // ── Discipline : lue dans le PRONOSTIC lié, jamais inventée ──────
+          final String disc = _disciplineDuTicket(tc);
+          if (disc.isNotEmpty) {
+            freqDisc[disc] = (freqDisc[disc] ?? 0) + 1;
+          } else {
+            disciplinesNonResolues++;
+          }
         } catch (_) {}
       }
+      _doublonsIgnores = doublonsIgnores;
+      _disciplinesNonResolues = disciplinesNonResolues;
 
       // Garder max 50 mises pour le calcul de moyenne
       final misesRecentes = mises.length > 50 ? mises.sublist(mises.length - 50) : mises;
