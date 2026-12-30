@@ -110,6 +110,7 @@ fun main() {
     processusNeuf(); g11_nePasConfondreMemoireEtPersiste()
     processusNeuf(); g12_devenirDeLEntreeFantome()
     processusNeuf(); g13_srcSurvieInterruptionEtDedup()
+    processusNeuf(); g14_a32PrefixeMigrationEtRelance()
 
     println("\n" + "═".repeat(72))
     if (echecs == 0) {
@@ -952,5 +953,150 @@ fun g13_srcSurvieInterruptionEtDedup() {
             decodees.all { it.src != null })
         verifier("aucune provenance inventee (toutes dans la table)",
             decodees.all { it.src in srcs })
+    }
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  G14 — A32 : PRÉFIXE DE STOCKAGE (ancienne clé, nouvelle, coexistence, relance)
+//
+//  LE DÉFAUT HISTORIQUE (BL3-A32) : `shared_preferences` préfixe toute clé
+//  logique par `flutter.`, donc une clé logique déjà préfixée produit la clé
+//  physique `flutter.flutter.<nom>`. Trois fonctionnalités étaient muettes.
+//
+//  CE QUI EST MESURÉ ICI, composant Kotlin RÉEL :
+//    • la migration lit l'ANCIENNE clé physique et écrit la NOUVELLE ;
+//    • la coexistence (les deux clés peuplées) est fusionnée sans doublon ;
+//    • la relance (nouveau processus) voit l'état migré, ancienne clé disparue ;
+//    • aucune clé `flutter.flutter.` n'est CRÉÉE par le code courant ;
+//    • la migration est IDEMPOTENTE (rejouée, elle ne change rien) ;
+//    • une ancienne valeur ILLISIBLE n'est jamais détruite.
+// ══════════════════════════════════════════════════════════════════════════
+fun g14_a32PrefixeMigrationEtRelance() {
+    FileNotifsNative.reinitialiserIncertitudePourTest()
+    groupe("G14 — A32 : prefixe, migration, coexistence, relance")
+
+    // ── 1. Ancienne clé seule ────────────────────────────────────────────
+    run {
+        val ctx = FauxContext()
+        val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
+        val ancienne = "[" + JSONObject.quote(entree(1, "depart10", 1001)) + "]"
+        p.ecrireDisquePourTest(FileNotifsNative.CLE_PHYSIQUE_FAUTIVE, ancienne)
+        p.rechargerMemoirePourTest()
+
+        val m = FileNotifsNative.migrer(ctx)
+        verifierEgal("ancienne clé seule : migration ok", true, m.ok)
+        verifierEgal("ancienne clé seule : 1 entrée sous la NOUVELLE clé",
+            1, entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE).size)
+        verifier("ancienne clé seule : l'ancienne clé est supprimée",
+            p.disqueDirect()[FileNotifsNative.CLE_PHYSIQUE_FAUTIVE] == null)
+    }
+
+    // ── 2. Nouvelle clé seule : rien à migrer, et rien n'est créé ────────
+    run {
+        val ctx = FauxContext()
+        FileNotifsNative.ajouter(ctx, entree(2, "depart10", 2002))
+        val avant = entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE).size
+        val m = FileNotifsNative.migrer(ctx)
+        verifier("nouvelle clé seule : rien à migrer (motif)",
+            m.motif == "rien a migrer", "motif=${m.motif}")
+        verifierEgal("nouvelle clé seule : file intacte", avant,
+            entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE).size)
+    }
+
+    // ── 3. Coexistence : fusion sans doublon ─────────────────────────────
+    run {
+        val ctx = FauxContext()
+        val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
+        // Même identité `id@ts` des deux côtés + une entrée propre à chacun.
+        FileNotifsNative.ajouter(ctx, entree(10, "depart10", 3001))
+        FileNotifsNative.ajouter(ctx, entree(11, "depart10", 3002))
+        val ancienne = "[" + JSONObject.quote(entree(10, "depart10", 3001)) +
+            "," + JSONObject.quote(entree(12, "favori", 3003)) + "]"
+        p.ecrireDisquePourTest(FileNotifsNative.CLE_PHYSIQUE_FAUTIVE, ancienne)
+        p.rechargerMemoirePourTest()
+
+        val m = FileNotifsNative.migrer(ctx)
+        verifierEgal("coexistence : migration ok", true, m.ok)
+        val apres = entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE)
+        verifierEgal("coexistence : 3 entrées (10 dédoublonnée, 11 et 12 gardées)",
+            3, apres.size)
+        val ids = apres.mapNotNull { NotifCodec.decoder(it)?.id }.sorted()
+        verifierEgal("coexistence : identifiants {10,11,12}", listOf(10, 11, 12), ids)
+    }
+
+    // ── 4. Relance : l'état migré survit, l'ancienne clé reste absente ───
+    run {
+        val ctx = FauxContext()
+        val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
+        val ancienne = "[" + JSONObject.quote(entree(20, "depart10", 4001)) + "]"
+        p.ecrireDisquePourTest(FileNotifsNative.CLE_PHYSIQUE_FAUTIVE, ancienne)
+        p.rechargerMemoirePourTest()
+        FileNotifsNative.migrer(ctx)
+
+        val ctx2 = ctx.apresRedemarrage()
+        val relu = FileNotifsNative.lire(ctx2)
+        verifierEgal("relance : 1 entrée relue", 1, relu.entrees.size)
+        verifier("relance : l'ancienne clé n'a PAS réapparu",
+            ctx2.prefs(FileNotifsNative.PREFS_FLUTTER)
+                .disqueDirect()[FileNotifsNative.CLE_PHYSIQUE_FAUTIVE] == null)
+        verifierEgal("relance : identifiant conservé", 20,
+            NotifCodec.decoder(relu.entrees.single())?.id)
+        // Rejouer la migration après relance : idempotent.
+        val m2 = FileNotifsNative.migrer(ctx2)
+        verifier("relance : migration rejouée sans effet",
+            m2.motif == "rien a migrer", "motif=${m2.motif}")
+        verifierEgal("relance : file toujours à 1", 1,
+            entreesDeLaCle(ctx2, FileNotifsNative.CLE_PHYSIQUE_FILE).size)
+    }
+
+    // ── 5. Aucune clé `flutter.flutter.` n'est créée par le code courant ──
+    run {
+        val ctx = FauxContext()
+        FileNotifsNative.ajouter(ctx, entree(30, "depart10", 5001))
+        val disque = ctx.prefs(FileNotifsNative.PREFS_FLUTTER).disqueDirect()
+        val doublees = disque.keys.filter { it.startsWith("flutter.flutter.") }
+        verifier("aucune clé flutter.flutter. créée par un ajout courant",
+            doublees.isEmpty(), "clés=${doublees.joinToString(",")}")
+        // TÉMOIN : la clé courante, elle, porte bien un seul préfixe.
+        verifier("la clé courante porte EXACTEMENT un préfixe flutter.",
+            FileNotifsNative.CLE_PHYSIQUE_FILE.startsWith("flutter.") &&
+                !FileNotifsNative.CLE_PHYSIQUE_FILE.startsWith("flutter.flutter."))
+        // Et l'ancienne clé est bien la double, distincte.
+        verifier("l'ancienne clé est la forme doublée",
+            FileNotifsNative.CLE_PHYSIQUE_FAUTIVE ==
+                "flutter." + FileNotifsNative.CLE_PHYSIQUE_FILE,
+            "fautive=${FileNotifsNative.CLE_PHYSIQUE_FAUTIVE}")
+    }
+
+    // ── 6. Ancienne valeur ILLISIBLE : jamais détruite ───────────────────
+    run {
+        val ctx = FauxContext()
+        val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
+        p.ecrireDisquePourTest(FileNotifsNative.CLE_PHYSIQUE_FAUTIVE, "pas du json")
+        p.rechargerMemoirePourTest()
+        val m = FileNotifsNative.migrer(ctx)
+        verifierEgal("ancienne illisible : migration reportée", false, m.ok)
+        verifier("ancienne illisible : la valeur reste sur le disque",
+            p.disqueDirect()[FileNotifsNative.CLE_PHYSIQUE_FAUTIVE] == "pas du json")
+    }
+
+    // ── 7. Une valeur plus récente n'est jamais écrasée ──────────────────
+    run {
+        val ctx = FauxContext()
+        val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
+        // La clé courante porte une entrée plus RÉCENTE que l'ancienne.
+        FileNotifsNative.ajouter(ctx, entree(40, "depart10", 6002))
+        val ancienne = "[" + JSONObject.quote(entree(41, "depart10", 6001)) + "]"
+        p.ecrireDisquePourTest(FileNotifsNative.CLE_PHYSIQUE_FAUTIVE, ancienne)
+        p.rechargerMemoirePourTest()
+
+        FileNotifsNative.migrer(ctx)
+        val apres = entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE)
+            .mapNotNull { NotifCodec.decoder(it) }
+        verifier("coexistence : la plus RÉCENTE (40, ts=6002) est présente",
+            apres.any { it.id == 40 && it.timestampMs == 6002L })
+        verifier("coexistence : l'ancienne (41) est AJOUTÉE, pas substituée",
+            apres.any { it.id == 41 })
+        verifierEgal("coexistence : 2 entrées", 2, apres.size)
     }
 }
