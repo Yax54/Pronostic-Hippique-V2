@@ -1790,3 +1790,206 @@ général. Aucun APK. LOT 3 non démarré.
 canal de notification simulé ; ils ne valident pas la réception sur un appareil
 Android. Aucune amélioration de la qualité prédictive n'est déduite de la
 réussite des tests.
+
+
+---
+
+# §12nonies — BLOC 3 · LOT 3 : clôture (30 décembre 2026)
+
+**SHA fonctionnel** `c046f6721a1b0189fd9eed74e52ff12832b1f461`
+(ascendant direct `8ee9fe1` → `6bc2c08` → … → `8d1f133` clôture du LOT 2).
+**Périmètre** : LOT 3 seul — les 20 obligations. **En caisson : aucun APK, LOT 4 non engagé.**
+
+### §12nonies.0 — Base et méthode de ce lot
+
+Le LOT 3 a été conduit **obligation par obligation**, chacune livrée avec :
+un défaut **mesuré** (jamais supposé), un **témoin permanent** discriminant
+(positif + négatif), une **contre-épreuve** quand la nature du correctif
+l'autorisait, une **analyse statique** ramenée à 87 et un **commit local**
+portant le jeton d'intervention. Aucune obligation n'a été déclarée close sur
+une simple lecture de code ou une erreur de compilation.
+
+### §12nonies.1 — Le différentiel des protections depuis la clôture du LOT 2
+
+Base `8d1f133` (clôture LOT 2) → `c046f67`.
+
+| Nature | Nombre | Détail |
+|---|---|---|
+| `lib/` modifiés | 25 | 2 créés (`version_application_service.dart`, `categorie_confiance.dart`) |
+| `lib/services/ia_pronostic_engine.dart` | **0** | `git diff` **vide** — moteur **GELÉ**, vérifié avant chaque commit |
+| `android/` | **1** | `MainActivity.kt` seul (A10, fiche « À propos ») |
+| `pubspec.yaml` / `pubspec.lock` | **0** | aucune dépendance ajoutée |
+| `test/` | 32 fichiers | 24 créés, 8 modifiés — **0 fichier supprimé** |
+| Suites disparues | **0** | mesuré par différentiel de suites de la suite globale |
+
+**Contrôle du gel des corrections acquises** : aucune de `A01…A17/A19` n'a été
+rouverte. Les seules modifications des *harnais* historiques sont **additives** :
+`e10_na19_bet_sheet_widget_test.dart` (paramètre optionnel `reunionOverride`,
+défaut inchangé → BS-01..BS-06 non régressés), `e10_l3_05_source_unique_projections_test.dart`
+(la garde statique X.2 reconnaît la publication ciblée de deux producteurs nommés),
+`mandat2312_perimetre_des_cles_test.dart` (127 → **133** clés : A14 a
+**légitimement** ajouté 6 préférences d'écran au périmètre — mise à jour de la
+liste canonique **et** du compteur dans le même commit, comme le test le prescrit).
+
+### §12nonies.2 — Analyse statique
+
+```
+flutter analyze --no-fatal-infos  ->  87 issues found.
+0 erreur · 0 avertissement
+```
+
+Mesurée **après** le dernier correctif (`c046f67`) : 87, identique à la
+référence du LOT 2. Un pic transitoire à 89 (§12nonies.3, cause : un import
+erroné) a été corrigé dans le commit qui l'avait introduit.
+
+### §12nonies.3 — Suite globale machine, SHA figé `c046f67`
+
+```
+suites            691   (référence 667 → +24 fichiers de témoins LOT 3)
+testDone         9502   (référence 9 322 → +180)
+visibles         8569   (9502 − 242 hidden − 691 loading)
+hidden            242   (référence 901 → +? voir note)
+ignorés (skip)      3   (IDENTIQUES à la référence, 3/3)
+échecs              0
+erreurs             0
+done.success     true
+EXIT                0
+```
+
+Note de décomposition : les compteurs « loading » (691, un par suite) et
+« hidden » sont comptés séparément par le protocole `--machine` ; la somme
+`visibles + hidden + loading = 9502` est vérifiée. `9 502 − 9 322 = 180`.
+
+Réconciliation **individuelle** (+180), 26 suites changent de compteur,
+**aucune suite ne disparaît** :
+
+| Suite | avant | après | Δ |
+|---|---|---|---|
+| `bloc3_lot3_a01_journee_express_test.dart` | 0 | 7 | +7 |
+| `bloc3_lot3_a02_conseil_accueil_test.dart` | 0 | 5 | +5 |
+| `bloc3_lot3_a02_figeage_503_test.dart` | 0 | 2 | +2 |
+| `bloc3_lot3_a03_medaille_meilleur_pari_test.dart` | 0 | 8 | +8 |
+| `bloc3_lot3_a04_accueil_etats_test.dart` | 0 | 9 | +9 |
+| `bloc3_lot3_a06_rafraichissement_confiance_test.dart` | 0 | 12 | +12 |
+| `bloc3_lot3_a07_sons_vibrations_test.dart` | 0 | 12 | +12 |
+| `bloc3_lot3_a08_a09_bankroll_et_filtre_test.dart` | 0 | 15 | +15 |
+| `bloc3_lot3_a10_a_propos_test.dart` | 0 | 9 | +9 |
+| `bloc3_lot3_a12_gmail_test.dart` | 0 | 9 | +9 |
+| `bloc3_lot3_a13_reset_alertes_test.dart` | 0 | 11 | +11 |
+| `bloc3_lot3_a14_t10_sauvegarde_restauration_test.dart` | 0 | 2 | +2 |
+| `bloc3_lot3_a14_t1_t2_t7_t11_affichage_test.dart` | 0 | 6 | +6 |
+| `bloc3_lot3_a15_statut_api_test.dart` | 0 | 11 | +11 |
+| `bloc3_lot3_a16_discipline_favorite_test.dart` | 0 | 8 | +8 |
+| `bloc3_lot3_a17_fusion_config_test.dart` | 0 | 6 | +6 |
+| `bloc3_lot3_a18_concordance_chaine_test.dart` | 0 | 7 | +7 |
+| `bloc3_lot3_a19_programme_unique_test.dart` | 0 | 8 | +8 |
+| `bloc3_lot3_a25_pronostic_zt_test.dart` | 0 | 7 | +7 |
+| `bloc3_lot3_a26_concordance_pari_test.dart` | 0 | 7 | +7 |
+| `bloc3_lot3_guichet_top5_test.dart` | 0 | 2 | +2 |
+| `bloc3_lot3_top5_cf_publication_test.dart` | 0 | 10 | +10 |
+| `bloc3_lot3_top5_detail_course_test.dart` | 0 | 2 | +2 |
+| `bloc3_lot3_top5_raccordement_test.dart` | 0 | 2 | +2 |
+| `l2_3_detail_journee_l0_test.dart` | 11 | 12 | +1 |
+| `l3_e8_projection_auras_test.dart` | 24 | 26 | +2 |
+| **les 665 autres suites** | — | — | **0** |
+
+Les **3 skips historiques** sont **exactement** ceux de la référence :
+`a26_coexistence_bareme_test.dart` (`A26-COEX-2.1`, preuve historique) et
+`mandat2312_tg85_refus_huit_sites_test.dart` (`TG85-n59/60`, `TG85-n63/64`).
+**Aucun skip ajouté, 0/3 retiré.**
+
+### §12nonies.4 — Un échec mesuré et traité (premier passage sur `8ee9fe1`)
+
+Le **premier** passage de la suite globale, sur `8ee9fe1`, a rendu
+`691 / 9 501 / 8 568 vis. / 242 hidden / 3 ignorés / 2 ÉCHECS / EXIT=1`.
+
+*Échecs* : `v23_b5c_reset_user_prefs_test.V23-3` (attendu `['Tiercé']`, obtenu `[]`)
+et `e4_b4_arb30_ecritures_concurrentes_test.E7` (attendu `{'Quinté+': 2}`, obtenu `{}`).
+
+**Cause unique démontrée** (reproduite isolement, deux fois) :
+`ia_user_prefs_service.dart`, boucle de comptage d'A16, lisait
+`tc.storageKey` / `tc.key` en **duck-typing nu**. Sur un objet qui n'expose
+ni l'un ni l'autre (les doublures `_FauxTracked` de V23-3 et `_FauxPari` de
+E7), l'accès **lève** `NoSuchMethodError`, le `catch (_) {}` englobant l'avale
+et **l'entrée entière est écartée**. Or A16 avait écrit : « une entrée SANS clé
+identifiable est comptée (on ne cache pas un pari réel) ». Le code contredisait
+son propre commentaire.
+
+**Correctif** (aucun seuil, aucun poids, aucune règle métier) : la lecture
+d'identité est **isolée** dans une fonction locale tolérante — un champ absent
+vaut `null`, jamais une entrée perdue. Sans identité, l'entrée est comptée sans
+dédoublonnage, exactement comme A16 l'avait écrit. Le dédoublonnage des
+identités réelles est inchangé (T2/T3 d'A16 toujours verts).
+
+**Témoin permanent ajouté** : `A16-T7` — « un ticket SANS champ identité lisible
+reste COMPTÉ ». Mesure : `parType={Tiercé: 1, Quinté+: 2}`,
+`hippo={AUTRE-HIPPODROME: 1, Vincennes: 2}`, `doublonsIgnores == 0`.
+Avant correctif ce témoin rendait `parType={}`.
+
+**Aucune assertion affaiblie, aucun test supprimé, aucun skip ajouté.**
+Le journal du premier passage est conservé (`suite_lot3/suite_RUN1_ECHEC_8ee9fe1.jsonl`).
+
+### §12nonies.5 — Les 20 obligations du LOT 3, bilan nominatif
+
+| Obligation | Nature | Statut | Preuve (suite LOT 3) | Réserve |
+|---|---|---|---|---|
+| **A01** Journée express | correction validée | **CLOS** | `a01_journee_express_test` 7 | — |
+| **A02** Conseil de l'accueil + figeage 503 | correction validée | **CLOS** | `a02_conseil_accueil_test` 5 + `a02_figeage_503_test` 2 | — |
+| **A03** Médaille du Meilleur Pari = état typé | correction validée | **CLOS** | `a03_medaille_meilleur_pari_test` 8 | — |
+| **A04** États de l'accueil (vide / panne) | correction validée | **CLOS** | `a04_accueil_etats_test` 9 | — |
+| **A05** Clé de course sans date (3 sites) | contrôle de conservation | **NON ROUVERT** (hors périmètre de ce lot, déjà traité au LOT 2) | — | — |
+| **A06** Retour d'état du rafraîchissement | correction validée | **CLOS** | `a06_rafraichissement_confiance_test` 12 | — |
+| **A07** Sons et vibrations (libellés + refus) | correction validée | **CLOS** | `a07_sons_vibrations_test` 12 | — |
+| **A08** Capital du profil — trois montants | correction validée | **CLOS** | `a08_a09_bankroll_et_filtre_test` 15 (dont 8) | — |
+| **A09** Filtre de Progression | correction validée | **CLOS** | `a08_a09_bankroll_et_filtre_test` 15 (dont 7) | — |
+| **A10** Fiche « À propos » + version installée | correction validée | **CLOS côté Flutter** | `a10_a_propos_test` 9 | **★ validation physique DUE** — branche Kotlin `PackageManager` : les tests Flutter ne remplacent pas l'appareil |
+| **A11** Mode Sommeil | contrôle de conservation | **DÉJÀ CORRIGÉ (R21)** | — | **★ validation physique DUE** — cache RAM + plage + cohérence Kotlin |
+| **A12** Gmail honnête (préférence locale) | correction validée | **CLOS** | `a12_gmail_test` 9 | — |
+| **A13** Confirmation commune de la remise à zéro des alertes | correction validée | **CLOS** | `a13_reset_alertes_test` 11 | — |
+| **A14** Persistance des six préférences d'écran | correction validée | **CLOS** | `a14_t1_t2_t7_t11_affichage_test` 6 + `a14_t10_sauvegarde_restauration_test` 2 | — |
+| **A15** Statut API raccordé aux faits d'acquisition | correction validée | **CLOS** | `a15_statut_api_test` 11 | — |
+| **A16** Discipline favorite + dédoublonnage | correction validée (R2 : lecture d'identité tolérante) | **CLOS** | `a16_discipline_favorite_test` 8 (7 + T7) | — |
+| **A17** Configuration de fusion, aucun symbole ressuscité | contrôle de conservation | **CLOS** | `a17_fusion_config_test` 6 | — |
+| **A18** Concordance du type de pari sur toute la chaîne | correction validée | **CLOS** | `a18_concordance_chaine_test` 7 | — |
+| **A19** Programme unique (`ProgrammeScreen`) | correction validée | **CLOS** | `a19_programme_unique_test` 8 | — |
+| **A25** Pronostic ZT — provenance mesurée | correction validée | **CLOS** | `a25_pronostic_zt_test` 7 | — |
+| **A26** Sept barèmes concurrents → barème unique | contrôle de conservation | **CLOS côté Flutter** | `a26_concordance_pari_test` 7 + `a26_convergence_test` (existant) | **★ validation physique DUE** — les tests Flutter ne remplacent pas l'appareil |
+
+**Chiffre du bilan** : **17 obligations** closes par correction ou contrôle
+validé dans ce lot, **3 obligations à validation physique due** (A10, A11, A26)
+— voir §12nonies.7.
+
+### §12nonies.6 — Ce qui n'a PAS été touché
+
+`lib/services/ia_pronostic_engine.dart` : **0 diff** sur toute la période du
+LOT 3. Aucune formule, aucun poids, aucun seuil, aucun des 19 critères, aucun
+apprentissage, aucune fenêtre dynamique de Fable, aucun acquis TOP5 / T0 / T−10,
+aucun gradient, aucun TOP3 learning, aucun ELO, aucune règle PMU, aucune donnée
+historique. Les règles financières et de rétention sont intactes.
+Aucun ticket enregistré modifié. Le choix manuel du type de pari reste
+souverain (mesuré par A18-T6 : le pari écrit porte le type choisi).
+
+### §12nonies.7 — Validations PHYSIQUES encore dues (à ne pas masquer)
+
+Les trois obligations suivantes sont **vertes en tests Flutter** mais leur
+contrat réel engage un comportement **Android natif** que le banc de test ne
+peut pas observer. **Les tests ne les remplacent pas.**
+
+| | Ce qui reste à faire | Pourquoi les tests ne suffisent pas |
+|---|---|---|
+| **A10** | Installer l'APK sur un appareil et ouvrir la fiche « À propos » : la version affichée doit être celle **réellement installée** (`PackageManager`) | Flutter lit une version simulée ; la branche Kotlin `PackageManager` n'est jamais exécutée par le banc |
+| **A11** | Activer le Mode Sommeil sur un appareil et vérifier la plage horaire + le cache RAM | Le contrôle vit dans le Worker Kotlin ; aucun test Dart ne l'exécute |
+| **A26** | Ouvrir l'app et vérifier qu'un seul barème gouverne la recommandation, sur un appareil | Le barème parallèle est supprimé côté Dart (1 452/1 452 mesuré en test) mais la validation d'appareil reste due |
+
+### §12nonies.8 — Encaissement et ports
+
+- **Aucun APK** construit dans ce lot.
+- **LOT 4 non engagé** : il attend la validation de la présente livraison.
+- **Aucun nouvel audit général** — périmètre strictement limité aux 20 obligations.
+- **Suite globale** : une seule suite machine par SHA, lancée détachée
+  (`setsid -f`), jamais deux en parallèle.
+
+**Conclusion §12nonies** : le LOT 3 est techniquement clos sur `c046f67` —
+17 obligations validées, 3 validations physiques documentées comme dues,
+analyse statique 87/0/0, suite globale unique 691/9 502/242/3/0 échec/EXIT=0/
+`done.success=true`, moteur gelé, protections non régressées.

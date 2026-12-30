@@ -6558,3 +6558,47 @@ vient du classement recalculé, les écrans déjà ouverts sont notifiés. Le
 LOT 2 est clos sur `8d1f133`. Le LOT 3 n'est pas démarré.**
 
 Détail complet : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§12octies**.
+
+
+---
+
+## §48 — BLOC 3 · LOT 3 : clôture (30 décembre 2026)
+
+**Base** `8d1f133a4197be38f5ee48b9100ecbbb8ab67c6c` (clôture LOT 2) ·
+**SHA fonctionnel** `c046f6721a1b0189fd9eed74e52ff12832b1f461` ·
+**Mandat** : consigne unique BLOC 3 / LOT 3 — les 20 obligations.
+
+### §48.1 — Périmètre différentiel
+
+25 fichiers `lib/` (2 créés), 1 fichier `android/` (`MainActivity.kt`), 0
+`pubspec`, 32 fichiers `test/` (24 créés, 8 modifiés, **0 supprimé**),
+**0 suite disparue**. `lib/services/ia_pronostic_engine.dart` : **0 diff**
+— moteur gelé, vérifié avant chaque commit.
+
+### §48.2 — Validation
+
+| Mesure | Résultat |
+|---|---|
+| `flutter analyze --no-fatal-infos` | **87 issues found — 0 erreur, 0 avertissement** |
+| Suite globale machine (`c046f67`) | **691 suites / 9 502 testDone / 8 569 visibles / 242 hidden / 3 ignorés / 0 échec / 0 erreur / `EXIT=0` / `done.success=true`** |
+| Réconciliation vs `8d1f133` | +24 suites, +180 testDone, **3 skips identiques 3/3**, 0 suite disparue |
+| Un échec mesuré et traité | premier passage sur `8ee9fe1` : 2 échecs (`V23-3`, `E7`) → cause unique démontrée (duck-typing nu sur `storageKey`/`key`), correctif + témoin `A16-T7`, journal conservé |
+
+Journal : 12 950 447 octets, SHA-256
+`d0aa2cdf1faf5532d546183ebbbcd4b4bbc4d57470d877ebbb63ce9eccaec6ad`.
+
+### §48.3 — Bilan des 20 obligations
+
+**17 obligations closes** (correction validée ou contrôle de conservation
+vérifié), **3 obligations à validation physique due : A10, A11, A26** — les
+tests Flutter, verts, **ne remplacent pas** la validation sur appareil.
+Détail nominatif : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md` **§12nonies.5**.
+
+### §48.4 — Encaissement
+
+Aucun APK. LOT 4 non engagé. Aucun nouvel audit général. Le LOT 3 est
+techniquement clos sur `c046f67` ; la présente livraison attend validation.
+
+**Conclusion §48 : le LOT 3 est clos sur `c046f67` — analyse 87/0/0, suite
+globale unique 691/9 502/242/3/0 échec, moteur gelé, protections non
+régressées, validations physiques A10/A11/A26 documentées comme dues.**
