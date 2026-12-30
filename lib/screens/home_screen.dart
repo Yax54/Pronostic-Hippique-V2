@@ -703,6 +703,12 @@ class _HomeScreenState extends State<HomeScreen> {
         // ★ v10.54 : typePari + numeros calculés depuis la course réelle
         final (tp: typePariConseil, nums: numerosConseil) =
             typePariEtNumerosPourCourse(conseil.course!); // ★ v10.55 → premium_utils
+        // ★ BLOC 3 / LOT 3 — A18 : UNE ABSTENTION N'EST PAS UN PRONOSTIC.
+        //   `typePariEtNumerosPourCourse` rend « À surveiller » et ZÉRO numéro
+        //   quand la décision commune est une abstention. Un
+        //   `PremiumPronosticDuJour` est un pronostic ENREGISTRÉ : l'y inscrire
+        //   ferait entrer une abstention dans l'historique et la statistique.
+        if (numerosConseil.isNotEmpty) {
         premiums.add(PremiumPronosticDuJour(
           courseKey:    keyConseil,
           typePari:     typePariConseil,
@@ -713,6 +719,7 @@ class _HomeScreenState extends State<HomeScreen> {
         debugPrint('[Premium][conseilJour] courseKey=$keyConseil'
             ' | typePari=$typePariConseil'
             ' | numeros=$numerosConseil (${numerosConseil.length} cheval(aux))');
+        }
       }
     }
 
@@ -731,6 +738,9 @@ class _HomeScreenState extends State<HomeScreen> {
         // après → tous les chevaux du pari conseillé (ex: 4 pour Quarté+)
         final (tp: typePariMeilleur, nums: numerosMeilleur) =
             typePariEtNumerosPourCourse(meilleur.course!); // ★ v10.55 → premium_utils
+        // ★ BLOC 3 / LOT 3 — A18 : même règle que pour `conseilJour` — une
+        //   abstention (zéro numéro) n'entre pas dans l'historique premium.
+        if (numerosMeilleur.isNotEmpty) {
         premiums.add(PremiumPronosticDuJour(
           courseKey:    keyMeilleur,
           typePari:     typePariMeilleur,
@@ -741,6 +751,7 @@ class _HomeScreenState extends State<HomeScreen> {
         debugPrint('[Premium][meilleurPari] courseKey=$keyMeilleur'
             ' | typePari=$typePariMeilleur'
             ' | numeros=$numerosMeilleur (${numerosMeilleur.length} cheval(aux))');
+        }
       }
     }
 
@@ -764,7 +775,13 @@ class _HomeScreenState extends State<HomeScreen> {
       if (keyConseil.isNotEmpty) {
         final (tp: tpConseil, nums: numsConseil) =
             typePariEtNumerosPourCourse(conseil.course!);
-        if (tpConseil.isNotEmpty && numsConseil.isNotEmpty) {
+        //  ★ BLOC 3 / LOT 3 — A18 : le libellé d'abstention (« À surveiller »)
+        //  n'est PAS un type de pari jouable. `isNotEmpty` seul ne suffit donc
+        //  plus à qualifier une recommandation positive : l'abstention est
+        //  nommée et exclue explicitement.
+        if (tpConseil.isNotEmpty &&
+            tpConseil != 'À surveiller' &&
+            numsConseil.isNotEmpty) {
           await IaMemoryService.instance.obtenirOuCreerSelectionWidgetPremiumDuJour(
             date:        aujourd,
             sourceWidget: 'conseilJour',
@@ -796,7 +813,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (keyMeilleur.isNotEmpty) {
         final (tp: tpMeilleur, nums: numsMeilleur) =
             typePariEtNumerosPourCourse(meilleur.course!);
-        if (tpMeilleur.isNotEmpty && numsMeilleur.isNotEmpty) {
+        //  ★ BLOC 3 / LOT 3 — A18 : idem `conseilJour` — l'abstention est
+        //  exclue explicitement, jamais prise pour une recommandation positive.
+        if (tpMeilleur.isNotEmpty &&
+            tpMeilleur != 'À surveiller' &&
+            numsMeilleur.isNotEmpty) {
           await IaMemoryService.instance.obtenirOuCreerSelectionWidgetPremiumDuJour(
             date:        aujourd,
             sourceWidget: 'meilleurPari',
@@ -2033,9 +2054,22 @@ class _HomeScreenState extends State<HomeScreen> {
 
     // ★ v10.55 : typePari réel + numéros complets via helper centralisé
     final (:tp, :nums) = typePariEtNumerosPourCourse(course);
-    final typePari     = tp.isEmpty ? 'Simple Gagnant' : tp;
-    final numeros      = nums.isNotEmpty ? nums : [cheval.numero];
-    final emoji        = emojiPourTypePari(typePari);
+
+    // ★ BLOC 3 / LOT 3 — A18 : PLUS DE REPLI ARTIFICIEL VERS « Simple Gagnant ».
+    //
+    //   DÉFAUT MESURÉ AVANT CORRECTIF : `tp.isEmpty ? 'Simple Gagnant' : tp`
+    //   fabriquait un type de pari quand la décision commune était une
+    //   ABSTENTION (`''` avant l'alignement de `premium_utils`, aujourd'hui
+    //   « À surveiller »). Un widget d'accueil annonçait alors un pari jouable
+    //   que la cascade n'avait JAMAIS recommandé.
+    //
+    //   La décision est désormais EMPLOYÉE TELLE QUELLE : le libellé d'abstention
+    //   est affiché comme tel, et AUCUN numéro n'est proposé (`nums` est vide
+    //   par construction dans ce cas — cf. `typePariEtNumerosPourCourse`).
+    final bool estAbstention = tp.isEmpty || tp == 'À surveiller';
+    final String typePari    = estAbstention ? 'À surveiller' : tp;
+    final List<String> numeros = estAbstention ? const <String>[] : nums;
+    final emoji              = estAbstention ? '👁️' : emojiPourTypePari(typePari);
 
     // ★ v10.61 — Streak meilleurPari à la date du widget
     final PremiumStreak streakMeilleurPari = streakPourSource(

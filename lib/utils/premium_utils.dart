@@ -25,6 +25,11 @@ import '../services/decision_persistee_course.dart' show deciderOuLire;
 import '../services/recommandation_pari_service.dart'
     as source
     show regleNbNumerosPourTypePari;
+// ★ BLOC 3 / LOT 3 — A18 : le libellé d'ABSTENTION est défini par le module
+//   d'éligibilité et employé par la cascade. On lit CETTE constante — aucun
+//   littéral recopié ici — pour que l'abstention ne puisse pas diverger.
+import '../services/eligibilite_pari_offre.dart'
+    show kLibelleAucunPariEligible;
 
 // ─── 1. Calcul typePari + numéros depuis une course réelle ───────────────────
 
@@ -52,7 +57,31 @@ import '../services/recommandation_pari_service.dart'
 /// Retourne (tp: 'Quarté+', nums: ['6','4','8','12']) par exemple.
 ({String tp, List<String> nums}) typePariEtNumerosPourCourse(ZtCourse course) {
   final sorted = course.partantsParRangIA;
-  if (sorted.isEmpty) return (tp: '', nums: []);
+
+  // ★ BLOC 3 / LOT 3 — A18 : ALIGNEMENT SUR LA DÉCISION COMMUNE.
+  //
+  //   DÉFAUT MESURÉ AVANT CORRECTIF : un classement IA VIDE (tous les chevaux
+  //   hors course, ou aucun partant classable) rendait `('', [])` ici, alors
+  //   que la cascade, `deciderOuLire`, le filtre de Conseils et l'alerte
+  //   rendent tous « À surveiller » pour la MÊME course. Deux libellés pour un
+  //   même état = deux réponses à la question « quel pari conseiller ? ».
+  //
+  //   `deciderOuLire` publie déjà l'abstention explicite de la cascade
+  //   (`_cascadeBrut` → « À surveiller », 0 numéro). On ne fabrique donc RIEN :
+  //   on emploie le libellé que la source unique a déjà retenu. Aucun numéro
+  //   n'est proposé, et « À surveiller » n'est pas un type de pari jouable —
+  //   c'est une abstention, que tous les consommateurs doivent reconnaître
+  //   comme telle.
+  if (sorted.isEmpty) {
+    //  On ne fabrique rien : on emploie le libellé d'abstention déjà exporté
+    //  par la source unique (`kLibelleAucunPariEligible` vaut « À surveiller »,
+    //  exactement comme l'abstention de `_cascadeBrut` et celle de
+    //  `deciderOuLire` sur un classement vide). Zéro numéro.
+    return (
+      tp: kLibelleAucunPariEligible,
+      nums: const <String>[],
+    );
+  }
 
   final reco = deciderOuLire(course: course).recommandation;
 
