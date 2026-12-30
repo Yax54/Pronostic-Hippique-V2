@@ -44,7 +44,8 @@ void main() {
         value: provider,
         child: MaterialApp(
           home: Scaffold(
-            body: ProfileProgressionTab(provider: provider),
+            body: ProfileProgressionTab(provider: provider,
+                predictionsFiltrees: provider.predictions),
           ),
         ),
       ),

@@ -137,7 +137,13 @@ class _ProfileScreenState extends State<ProfileScreen>
           ),
 
           // ── Onglet Progression ★ Lot 3 ────────────────────────────────────
-          ProfileProgressionTab(provider: provider),
+          // ★ BLOC 3 / LOT 3 — A09 : le même sous-ensemble filtré que les
+          //   onglets Stats et Historique. Une période vide donne une liste
+          //   vide — jamais tout l'historique.
+          ProfileProgressionTab(
+            provider: provider,
+            predictionsFiltrees: allFiltered,
+          ),
 
           // ── Onglet Profil / Paramètres ────────────────────────────────────
           ProfileProfilTab(provider: provider),

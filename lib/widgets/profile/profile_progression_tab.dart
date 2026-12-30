@@ -20,7 +20,26 @@ import '../ia/panneau_matrice_trois_modes.dart';
 
 class ProfileProgressionTab extends StatefulWidget {
   final PmuProvider provider;
-  const ProfileProgressionTab({super.key, required this.provider});
+
+  /// ★ BLOC 3 / LOT 3 — A09 : LE MÊME SOUS-ENSEMBLE QUE LES ONGLETS VOISINS.
+  ///
+  ///   `ProfileScreen` calcule `allFiltered` (filtre de dates) et le passe à
+  ///   `ProfileStatsTab` et `ProfileHistoriqueTab`. Cet onglet, lui, lisait
+  ///   `provider.predictions` — TOUT l'historique — si bien qu'une période
+  ///   choisie dans le tableau de bord laissait Progression sur un autre
+  ///   ensemble de tickets. Il consomme désormais la même liste.
+  ///
+  ///   ⚠️ Liste VIDE = aucun ticket dans la période. Elle n'est JAMAIS
+  ///      remplacée par tout l'historique : une sélection vide affiche un
+  ///      état vide, pas un capital calculé sur une autre période.
+  final List<UserPrediction> predictionsFiltrees;
+
+  const ProfileProgressionTab({
+    super.key,
+    required this.provider,
+    required this.predictionsFiltrees,
+  });
+
   @override
   State<ProfileProgressionTab> createState() => ProfileProgressionTabState();
 }
@@ -112,8 +131,10 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = widget.provider;
-    final preds = provider.predictions;
+    // ★ A09 : les sections historiques lisent le sous-ensemble filtré, comme
+    //   les onglets voisins. `widget.provider` reste utilisé par les actions
+    //   qui en ont besoin (édition du capital, backtesting).
+    final preds = widget.predictionsFiltrees;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -141,6 +162,46 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
   }
 
   // ── ★ v9.85 : Bankroll ────────────────────────────────────────────────────
+  //
+  //  ★ BLOC 3 / LOT 3 — A08 : TROIS MONTANTS SÉPARÉS, JAMAIS CONFONDUS.
+  //
+  //  ── LE DÉFAUT MESURÉ ──────────────────────────────────────────────────
+  //  Cette section ne montrait qu'un seul chiffre, « Capital actuel », et son
+  //  détail ne comptait que les paris dont `isCorrect != null`. Un ticket en
+  //  attente (`isCorrect == null`) dont la mise est DÉJÀ engagée n'apparaissait
+  //  donc NULLE PART : le capital affiché ignorait des mises réellement sorties
+  //  de la poche, et rien à l'écran ne permettait de voir qu'elles étaient
+  //  encore en jeu. Par ailleurs, un Gagnant + Placé gagné dont le rapport
+  //  officiel n'a pas encore été ventilé portait un `gainNet` qui vaut
+  //  (cote × une composante) − une composante : le cumul l'écartait bien
+  //  (`gainGagnantPlaceEtabli`), mais l'écran ne disait pas POURQUOI ce
+  //  ticket ne produisait pas de gain — un gain écarté ressemblait à un
+  //  gain de 0 €, c'est-à-dire à un résultat établi.
+  //
+  //  ── CE QUE CE LOT CHANGE (affichage seulement) ──────────────────────
+  //  Les trois montants sont désormais lus et affichés SÉPARÉMENT :
+  //    ① Mises engagées  — la mise réellement sortie, tous tickets à
+  //       `montantMise > 0`, y compris ceux dont le résultat est en attente.
+  //    ② Gains établis   — la somme des gains NETS établis, sous la garde
+  //       `gainGagnantPlaceEtabli` existante (inchangée).
+  //    ③ En attente      — les mises des tickets dont AUCUN résultat n'est
+  //       établi : `isCorrect == null`, OU un Gagnant + Placé gagné dont le
+  //       rapport officiel n'est pas ventilé (la garde du modèle citée plus
+  //       haut). Ce montant n'est NI un gain, NI une perte, NI un remboursement.
+  //
+  //  Un remboursement officiellement établi est affiché comme tel : il n'est
+  //  jamais compté dans les gains établis (ce n'est pas un gain) ni dans les
+  //  montants en attente (ce n'est pas une issue inconnue).
+  //
+  //  ⚠️ AUCUNE FORMULE FINANCIÈRE N'EST MODIFIÉE : `gainNet`, `retourTotal`,
+  //     `gainGagnantPlaceEtabli`, `miseTotaleEngagee`, `remboursementRetenu`
+  //     sont LUS, jamais recalculés. Le capital affiché reste exactement
+  //     `capital de départ + somme des gains nets établis`, comme avant :
+  //     le vérifier est précisément l'une des contre-épreuves de ce lot.
+  //
+  //  ⚠️ La mise d'un ticket est lue par `miseTotaleEngagee ?? montantMise`,
+  //     la convention déjà appliquée par `PmuProvider._miseEngageeDe` : un
+  //     Gagnant + Placé engage la SOMME de ses deux composantes.
   Widget _buildSectionBankroll(List<UserPrediction> preds) {
     // ★ LOT G+P / AFFICHAGE : un gain G+P non établi ne déplace pas le
     //   capital. La mise du ticket reste comptée par ailleurs (elle est
@@ -155,7 +216,42 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
       capital += p.gainGagnantPlaceEtabli ? p.gainNet : 0.0;
     }
 
-    final gain = capital - _capitalDepart;
+    // ── ① Mises réellement engagées (tous tickets ayant une mise) ──────────
+    double misesEngagees = 0.0;
+    for (final p in preds) {
+      if (p.montantMise <= 0) continue;
+      misesEngagees += p.miseTotaleEngagee ?? p.montantMise;
+    }
+
+    // ── ③ Montants dont le résultat est EN ATTENTE ─────────────────────────
+    //   Deux cas, et deux cas seulement :
+    //     • `isCorrect == null` — aucun verdict rendu ;
+    //     • gagné, mais gain non établi (`gainGagnantPlaceEtabli == false`) —
+    //       le verdict est connu, le MONTANT ne l'est pas.
+    //   Ces mises sont engagées (comptées en ①) mais leur issue est inconnue :
+    //   elles ne sont ni un gain, ni une perte.
+    double enAttente = 0.0;
+    for (final p in preds) {
+      if (p.montantMise <= 0) continue;
+      final bool resultatEnAttente =
+          p.isCorrect == null ||
+          (p.isCorrect == true && !p.gainGagnantPlaceEtabli);
+      if (!resultatEnAttente) continue;
+      enAttente += p.miseTotaleEngagee ?? p.montantMise;
+    }
+
+    // ── Remboursements officiellement établis (ni gain, ni perte) ───────────
+    double rembourses = 0.0;
+    for (final p in preds) {
+      final r = p.remboursementRetenu;
+      if (r == null || r <= 0) continue;
+      rembourses += r;
+    }
+
+    // ── ② Gains établis : la somme qui déplace réellement le capital ────────
+    final double gainsEtablis = capital - _capitalDepart;
+
+    final gain = gainsEtablis;
     final gainColor = gain >= 0 ? _green : const Color(0xFFEF5350);
     final roi = _capitalDepart > 0 ? (gain / _capitalDepart * 100) : 0.0;
 
@@ -221,6 +317,35 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
                   gainColor),
             ],
           ),
+          const SizedBox(height: 10),
+          // ★ A08 : les TROIS montants, séparés. Aucun n'est une déduction de
+          //   l'autre, et « en attente » n'est jamais présenté comme un gain
+          //   nul établi ni comme une perte décidée.
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _bankrollStat('Mises engagées',
+                  '${fmtEuros(misesEngagees)} €', Colors.white70),
+              const SizedBox(width: 10),
+              _bankrollStat('Gains établis',
+                  '${gainsEtablis >= 0 ? "+" : ""}${fmtEuros(gainsEtablis)} €',
+                  gainColor),
+              const SizedBox(width: 10),
+              _bankrollStat('En attente',
+                  '${fmtEuros(enAttente)} €', const Color(0xFFFFB74D)),
+            ],
+          ),
+          if (rembourses > 0) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Remboursements établis : +${fmtEuros(rembourses)} € '
+              '(ni gain, ni perte)',
+              style: const TextStyle(
+                  color: Color(0xFF64B5F6),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600),
+            ),
+          ],
           const SizedBox(height: 10),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
