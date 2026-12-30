@@ -64,10 +64,12 @@ class _ProfileScreenState extends State<ProfileScreen>
   Future<void> _chargerFiltre() async {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
+    final Object? debutBrut = prefs.get(_keyFiltreDebut);
+    final Object? finBrute = prefs.get(_keyFiltreFin);
     final DateTime? debut =
-        DateTime.tryParse(prefs.getString(_keyFiltreDebut) ?? '');
+        debutBrut is String ? DateTime.tryParse(debutBrut) : null;
     final DateTime? fin =
-        DateTime.tryParse(prefs.getString(_keyFiltreFin) ?? '');
+        finBrute is String ? DateTime.tryParse(finBrute) : null;
     if (debut == null || fin == null || fin.isBefore(debut)) return;
     setState(() {
       _dateDebut = debut;

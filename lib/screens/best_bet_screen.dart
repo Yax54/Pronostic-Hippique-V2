@@ -123,7 +123,8 @@ class _BestBetScreenState extends State<BestBetScreen>
   Future<void> _chargerCapitalSimulation() async {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
-    final double lu = prefs.getDouble(_keyCapitalSimulation) ?? _bankroll;
+    final Object? brut = prefs.get(_keyCapitalSimulation);
+    final double lu = brut is double && brut.isFinite ? brut : _bankroll;
     setState(() {
       _bankroll =
           lu.clamp(_capitalSimulationMin, _capitalSimulationMax).toDouble();

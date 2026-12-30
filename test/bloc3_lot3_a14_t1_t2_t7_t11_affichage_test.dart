@@ -53,6 +53,9 @@ import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 import 'package:pronostic_hippique/widgets/profile/profile_progression_tab.dart';
 
+import 'package:pronostic_hippique/screens/profile_screen.dart';
+import 'package:pronostic_hippique/screens/best_bet_screen.dart';
+import 'package:pronostic_hippique/widgets/profile/profile_stats_tab.dart';
 import 'support/double_canal_file_notifs.dart';
 import 'support/store_refuseur.dart';
 
@@ -408,4 +411,59 @@ void main() {
         reason: '★ la mise relue est ramenée dans les bornes de l\'écran '
             '(mesuré : ${slider.value})');
   });
+
+  for (final entry in <String, Object>{
+    kMiseBt: 'corrompu',
+    kTypePari: 42,
+    kNbJours: 'corrompu',
+  }.entries) {
+    testWidgets('A14 CE — mauvais type ${entry.key}', (tester) async {
+      final store = StoreRefuseur();
+      await _preparerRefuseur(store, initial: {entry.key: entry.value});
+      await _monterProgression(tester);
+      expect(tester.takeException(), isNull);
+      expect(tester.widget<Slider>(find.byType(Slider).first).value, 10.0);
+      expect(find.text('Conseil IA'), findsWidgets);
+      expect(find.text('30j'), findsWidgets);
+      expect(store.valeurs['flutter.${entry.key}'], entry.value);
+    });
+  }
+
+  for (final cle in ['profil_filtre_date_debut_v1', 'profil_filtre_date_fin_v1',
+                    'best_bet_capital_simulation_v1']) {
+    testWidgets('A14 ECRAN — mauvais type $cle', (tester) async {
+      final store = StoreRefuseur();
+      await _preparerRefuseur(store, initial: {
+        'profil_filtre_date_debut_v1': '2026-11-01',
+        'profil_filtre_date_fin_v1': '2026-11-30',
+        cle: true,
+      });
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(900, 2000);
+      addTearDown(tester.view.reset);
+      final isBestBet = cle == 'best_bet_capital_simulation_v1';
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<PmuProvider>(create: (_) => PmuProvider()),
+          ChangeNotifierProvider<DataRefreshService>.value(
+              value: DataRefreshService.instance),
+        ],
+        child: MaterialApp(home: isBestBet
+            ? const BestBetScreen() : const ProfileScreen()),
+      ));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+      expect(tester.takeException(), isNull);
+      if (isBestBet) {
+        expect(find.text('Meilleur Pari du Jour'), findsOneWidget);
+      } else {
+        final tab = tester.widget<ProfileStatsTab>(find.byType(ProfileStatsTab));
+        expect(tab.dateDebut, isNull);
+        expect(tab.dateFin, isNull);
+      }
+      expect(store.valeurs['flutter.$cle'], true);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 }

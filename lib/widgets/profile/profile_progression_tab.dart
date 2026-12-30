@@ -179,17 +179,20 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
 
-    final double miseLue = prefs.getDouble(_keyMiseBt) ?? _miseBt;
+    final Object? miseBrute = prefs.get(_keyMiseBt);
+    final double miseLue =
+        miseBrute is double && miseBrute.isFinite ? miseBrute : _miseBt;
     final double mise = miseLue.clamp(_miseBtMin, _miseBtMax).toDouble();
 
-    final String? typeLu = prefs.getString(_keyTypePari);
+    final Object? typeLu = prefs.get(_keyTypePari);
     // Un type inconnu (retiré de `_typesPari` par une version future) ne doit
     // pas laisser la puce « sélectionnée » sur une stratégie inexistante.
-    final String type = (typeLu != null && _typesPari.contains(typeLu))
+    final String type = (typeLu is String && _typesPari.contains(typeLu))
         ? typeLu
         : _typePari;
 
-    final int joursLus = prefs.getInt(_keyNbJours) ?? _nbJours;
+    final Object? joursBruts = prefs.get(_keyNbJours);
+    final int joursLus = joursBruts is int ? joursBruts : _nbJours;
     final int jours = joursLus.clamp(_nbJoursMin, _nbJoursMax);
 
     setState(() {
