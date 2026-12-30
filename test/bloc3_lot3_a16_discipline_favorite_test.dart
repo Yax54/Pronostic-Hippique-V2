@@ -382,5 +382,74 @@ void main() {
       expect(p.frequenceDiscipline['Trot Attelé'], 2);
       expect(p.frequenceDiscipline['Plat'], 1);
     });
+
+    // ═════════════════════════════════════════════════════════════════════
+    //  T7 — RÉGRESSION MESURÉE PAR LA SUITE GLOBALE (correctif du dédoublonnage)
+    //
+    //  DÉFAUT MESURÉ (suite globale sur 8ee9fe1) : deux témoins historiques,
+    //  `v23_b5c_reset_user_prefs_test.V23-3` (attendu `['Tiercé']`, obtenu
+    //  `[]`) et `e4_b4_arb30_ecritures_concurrentes_test.E7` (attendu
+    //  `{'Quinté+': 2}`, obtenu `{}`), sont tombés parce que le dédoublonnage
+    //  d'A16 lisait `tc.storageKey` / `tc.key` en duck-typing NU : sur un objet
+    //  qui n'expose pas ces champs, l'accès LÈVE, le `catch (_)` englobant
+    //  avale l'exception et l'ENTRÉE ENTIÈRE EST ÉCARTÉE — alors qu'A16 avait
+    //  écrit « une entrée SANS clé identifiable est comptée ».
+    //
+    //  CE TÉMOIN FIXE L'INVARIANT : un objet sans identité lisible est COMPTÉ
+    //  (type, hippodrome, mise, heure), et n'est simplement pas dédoublonné ;
+    //  seuls les doublons d'identité RÉELLEMENT identique sont ignorés.
+    // ═════════════════════════════════════════════════════════════════════
+    test(
+        'T7 — un ticket SANS champ identité lisible reste COMPTÉ (aucune '
+        'entrée perdue : la lecture d\'identité est tolérante)', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        kPrefsKey: kPrefsVides,
+      });
+      await IaUserPrefsService.init();
+
+      //  Objet de forme réduite : NI `storageKey` NI `key`. C'est exactement
+      //  la forme des doublures `_FauxTracked` (V23-3) et `_FauxPari` (E7).
+      await IaUserPrefsService.instance.analyserDepuisParis(<dynamic>[
+        _TicketSansIdentite('Tiercé', 'AUTRE-HIPPODROME', 7.0,
+            DateTime(2026, 6, 1, 16)),
+        _TicketSansIdentite('Quinté+', 'Vincennes', 5.0,
+            DateTime(2026, 6, 1, 13)),
+        _TicketSansIdentite('Quinté+', 'Vincennes', 5.0,
+            DateTime(2026, 6, 1, 13)),
+      ]);
+
+      final IaUserPrefs p = IaUserPrefsService.instance.prefs;
+      // ignore: avoid_print
+      print('[A16-T7] parType=${p.frequenceParType} '
+          'hippo=${p.frequenceHippodrome} mises=${p.miseHabituelle}');
+
+      // ★ AVANT correctif : `frequenceParType` restait VIDE (toutes les
+      //   entrées étaient perdues par l'exception). Après : chaque entrée
+      //   sans identité est comptée, sans dédoublonnage.
+      expect(p.frequenceParType['Tiercé'], 1,
+          reason: '★ une entrée sans identité n\'est jamais perdue');
+      expect(p.frequenceParType['Quinté+'], 2,
+          reason: '★ sans identité, AUCUN dédoublonnage : les deux entrées '
+              'comptent — c\'est le sens écrit par A16');
+      expect(p.frequenceHippodrome['Vincennes'], 2);
+      expect(p.frequenceHippodrome['AUTRE-HIPPODROME'], 1);
+      expect(p.frequenceHeure[13], 2);
+      expect(p.frequenceHeure[16], 1);
+      //  Le dédoublonnage d'identités RÉELLES reste actif (contrôle positif).
+      expect(IaUserPrefsService.instance.doublonsIgnores, 0,
+          reason: 'aucune identité lisible ⇒ aucun doublon à ignorer');
+    });
   });
+}
+
+/// Ticket de forme RÉDUITE : aucun champ `storageKey`, aucun champ `key`.
+/// C'est la forme qu'exposent les doublures historiques des témoins V23-3
+/// et E7 ; elle sert à prouver que l'absence d'identité ne perd pas l'entrée.
+class _TicketSansIdentite {
+  _TicketSansIdentite(
+      this.typePari, this.hippodrome, this.miseEngagee, this.heureDepart);
+  final String typePari;
+  final String hippodrome;
+  final double miseEngagee;
+  final DateTime heureDepart;
 }

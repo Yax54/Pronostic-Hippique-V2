@@ -229,8 +229,33 @@ class IaUserPrefsService extends ChangeNotifier {
           // horodatage) prioritairement, sinon `key` (R1C1_jjmmaaaa, dérivée
           // de l'identité officielle). `null`/vide ⇒ pas d'identité, donc on
           // compte sans dédoublonner.
+          //  ⚠️ LECTURE TOLÉRANTE DE L'IDENTITÉ — CORRECTIF DE RÉGRESSION MESURÉE.
+          //  A16 avait écrit « une entrée SANS clé identifiable est comptée ».
+          //  Or `tc.storageKey` / `tc.key` étaient lus en duck-typing NUS : sur
+          //  un objet qui n'expose pas ces champs, l'accès LÈVE, le `catch (_)`
+          //  englobant avale l'exception et l'ENTRÉE ENTIÈRE EST ÉCARTÉE —
+          //  donc `frequenceParType` restait vide pour tout appelant passant un
+          //  objet sans ces champs. Deux témoins de la suite globale le
+          //  mesuraient (`V23-3`, `E7`) : attendu `['Tiercé']` / `{'Quinté+': 2}`,
+          //  obtenu `[]` / `{}`. La lecture d'identité est donc isolée : un
+          //  champ absent vaut `null`, jamais une entrée perdue. AUCUNE règle
+          //  n'est changée : sans identité, l'entrée est comptée sans
+          //  dédoublonnage, exactement comme A16 l'avait écrit.
+          String? champTexte(Object? objet, String nom) {
+            try {
+              switch (nom) {
+                case 'storageKey':
+                  return (objet as dynamic).storageKey as String?;
+                default:
+                  return (objet as dynamic).key as String?;
+              }
+            } catch (_) {
+              return null; // champ absent : pas d'identité, pas une perte
+            }
+          }
+
           final String? cleBrute =
-              (tc.storageKey as String?) ?? (tc.key as String?);
+              champTexte(tc, 'storageKey') ?? champTexte(tc, 'key');
           final String cle = (cleBrute ?? '').trim();
           if (cle.isNotEmpty) {
             if (!evenementsComptes.add(cle)) {
