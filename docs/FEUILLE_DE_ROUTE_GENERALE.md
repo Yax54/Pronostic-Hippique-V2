@@ -6602,3 +6602,28 @@ techniquement clos sur `c046f67` ; la présente livraison attend validation.
 **Conclusion §48 : le LOT 3 est clos sur `c046f67` — analyse 87/0/0, suite
 globale unique 691/9 502/242/3/0 échec, moteur gelé, protections non
 régressées, validations physiques A10/A11/A26 documentées comme dues.**
+
+
+---
+
+## §49 — LOT 3 · A14 R2 : lecteurs tolérants (30 décembre 2026)
+
+**Base** `206fb80` · **SHA fonctionnel** `2860643`.
+
+3 lecteurs de préférences (`best_bet_screen.dart`, `profile_screen.dart`,
+`profile_progression_tab.dart`) levaient `_TypeError` sur une valeur de type
+incompatible. Correctif de **lecture seule** : `prefs.get(...)` + test de type,
+défaut d'écran existant, **disque intact**, **0 écriture ajoutée**, **0 clé
+modifiée**, moteur **0 diff**.
+
+Contre-épreuve : témoins seuls sur la base → **+5 −6** (six `_TypeError`).
+Après : **12 testDone / 11 visibles / 0 échec**. Gardes : **25 tests verts**.
+Analyse : **87 / 0 / 0**. Suite globale unique
+`2860643` : **691 / 9 508 / 8 575 vis. / 242 hidden / 3 ignorés / 0 échec /
+`EXIT=0` / `done.success=true`** — delta **+6**, une seule suite.
+
+Journal : 12 964 336 o, SHA-256 `d9132aa9…5624789a`.
+
+**A10, A11, A26 restent dues en validation physique. Aucun APK. LOT 4 non
+engagé.** Détail : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md`
+**§12nonies.bis**.

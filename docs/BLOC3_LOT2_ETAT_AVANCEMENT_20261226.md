@@ -1993,3 +1993,61 @@ peut pas observer. **Les tests ne les remplacent pas.**
 17 obligations validées, 3 validations physiques documentées comme dues,
 analyse statique 87/0/0, suite globale unique 691/9 502/242/3/0 échec/EXIT=0/
 `done.success=true`, moteur gelé, protections non régressées.
+
+
+---
+
+# §12nonies.bis — LOT 3 · A14 R2 : lecteurs tolérants (30 décembre 2026)
+
+**Base** `206fb805abf9919b47dad2395043c39a5147de49` ·
+**SHA fonctionnel** `2860643` (ascendant direct de `206fb80`).
+
+### §12nonies.bis.1 — Défaut mesuré
+
+Les six préférences d'écran ajoutées au périmètre par A14 étaient relues avec
+`prefs.getDouble` / `getString` / `getInt`. Si une clé **déjà présente** porte
+une valeur de **type incompatible** (écriture d'une version antérieure,
+restauration, écriture tierce), la lecture **lève `_TypeError`** à l'ouverture
+de l'écran : `BestBetScreen`, `ProfileScreen` (filtre de dates),
+`ProfileProgressionTab` (mise, type de pari, nombre de jours).
+
+### §12nonies.bis.2 — Contre-épreuve (témoins seuls, base NON corrigée)
+
+`git apply --include='test/*'` puis `flutter test` du fichier A14 :
+**+5 −6**, six `_TypeError`, un par nouveau témoin.
+Journal : `$P/lot3/A14_R2_AVANT_ROUGE_6_TypeError.log`.
+
+### §12nonies.bis.3 — Correctif (lecture seule, 3 lecteurs)
+
+| Fichier | Méthode |
+|---|---|
+| `lib/screens/best_bet_screen.dart` | `_chargerCapitalSimulation` |
+| `lib/screens/profile_screen.dart` | `_chargerFiltre` |
+| `lib/widgets/profile/profile_progression_tab.dart` | `_chargerPreferences` |
+
+Lecture via `prefs.get(...)` + **test de type** (`is double && isFinite`,
+`is String`, `is int`). La valeur invalide n'est **ni effacée ni remplacée**
+sur le disque : le lecteur retombe sur le **défaut déjà existant dans
+l'écran**. **Aucune écriture ajoutée** (0 `setDouble`/`setInt`/`setString`/
+`remove`), **aucune clé modifiée**, aucun seuil, aucun poids, aucune règle.
+
+### §12nonies.bis.4 — Validation
+
+| Mesure | Résultat |
+|---|---|
+| Fichier A14, protocole machine | **testDone 12, visibles 11, hidden 0, skip 0, fail 0** (5 anciens intacts + 6 nouveaux) |
+| Gardes (5 fichiers) | **25 tests, « All tests passed! »** — périmètre des clés, restauration/reset, capital refusé, A14-T10, A16 |
+| `flutter analyze --no-fatal-infos` | **87 issues found** (0 erreur, 0 avertissement) |
+| `git diff --check` | propre |
+| Suite globale machine (`2860643`) | **691 suites / 9 508 testDone / 8 575 visibles / 242 hidden / 3 ignorés / 0 échec / 0 erreur / `EXIT=0` / `done.success=true`** |
+| Réconciliation vs `c046f67` | **+6 testDone, une seule suite** (`bloc3_lot3_a14_t1_t2_t7_t11_affichage_test` 6 → 12), 0 suite disparue, 3 skips identiques |
+
+Journal : 12 964 336 o, SHA-256
+`d9132aa902c1d98de3ce60d6d5994f576eec410d8a5c4d5b162f53495624789a`.
+
+### §12nonies.bis.5 — Réserves inchangées
+
+**A10, A11, A26** : validations **physiques** toujours dues. Le correctif ne
+traite **aucune** nouvelle règle de persistance atomique ; il ne constitue ni
+une validation appareil, ni une relance de la suite globale au-delà de celle
+consignée ci-dessus. **Aucun APK. LOT 4 non engagé.**
