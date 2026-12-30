@@ -1438,6 +1438,27 @@ class AlertService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// ★ BLOC 3 / LOT 3 — A07 : RELECTURE DEPUIS LE STOCKAGE RÉEL.
+  ///
+  ///   `recharger()` passe par `SharedPreferences.getInstance()`, qui sert son
+  ///   CACHE EN MÉMOIRE. Or le greffon met ce cache à jour AVANT d'écrire :
+  ///   quand le magasin refuse (`setString` rend `false`, sans lever), le cache
+  ///   porte DÉJÀ la valeur refusée alors que le disque ne l'a jamais prise.
+  ///   `recharger()` seul relisait donc la valeur refusée — le réalignement
+  ///   était faux.
+  ///
+  ///   `SharedPreferences.reload()` est l'API prévue pour cela : elle relit la
+  ///   photographie du stockage et remplace le cache. On l'appelle donc AVANT
+  ///   de recharger l'état du service.
+  ///
+  ///   Aucune clé, aucune valeur, aucun ordre d'écriture n'est modifié : on ne
+  ///   fait que rendre la relecture fidèle au disque.
+  Future<void> rechargerDepuisLeDisque() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    await recharger();
+  }
+
   Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -1983,25 +2004,31 @@ class AlertService extends ChangeNotifier {
 
   // ── Configuration ─────────────────────────────────────────────────────────
 
-  Future<void> updateConfig(AlertConfig newConfig) async {
+  Future<bool> updateConfig(AlertConfig newConfig) async {
     // ★ B5c : pendant le reset, la config RAM doit rester `AlertConfig.defaut`.
     //   Sans ce garde, `_config` serait écrasée par l'ancienne config (RAM)
     //   alors que sa clé est effacée : `_save()` bloqué, mais l'état RAM
     //   redeviendrait incohérent avec le disque et pourrait être persisté
     //   plus tard, restaurant l'ancienne configuration.
-    if (_resetEnCours) return;
+    if (_resetEnCours) return false;
     final ancienRappel = _config.activerRappelQuotidien;
     final ancienHeure  = _config.rappelHeure;
     final ancienMinute = _config.rappelMinute;
     _config = newConfig;
     notifyListeners();
-    await _save();
+    // ★ BLOC 3 / LOT 3 — A07 : le booléen de `_save()` (tout-ou-rien) n'est
+    //   plus jeté. Il est RENDU à l'appelant, qui peut ainsi distinguer une
+    //   préférence réellement enregistrée d'une préférence refusée par le
+    //   stockage. Aucune clé, aucune valeur, aucun ordre d'écriture ne change :
+    //   seul le résultat, auparavant perdu, remonte.
+    final bool ok = await _save();
     // ★ v10.24 : redémarrer le timer rappel si la config change
     if (newConfig.activerRappelQuotidien != ancienRappel ||
         newConfig.rappelHeure  != ancienHeure  ||
         newConfig.rappelMinute != ancienMinute) {
       _demarrerRappelQuotidien();
     }
+    return ok;
   }
 
   // ── Suivi des courses ─────────────────────────────────────────────────────

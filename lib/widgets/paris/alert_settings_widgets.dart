@@ -37,8 +37,36 @@ class _AlertSettingsTabState extends State<AlertSettingsTab> {
     if (mounted) setState(() { _config = widget.alertSvc.config; });
   }
 
+  /// ★ BLOC 3 / LOT 3 — A07 : le résultat d'écriture n'est plus jeté.
+  ///
+  ///   `updateConfig` pose la nouvelle configuration en RAM AVANT d'écrire.
+  ///   En cas de refus du stockage, la RAM et le disque divergent : on
+  ///   RÉALIGNE la RAM sur le disque par `recharger()` (le disque n'a rien
+  ///   pris), puis l'interrupteur est remis dans son état réellement
+  ///   enregistré. Le refus est annoncé en rouge. Aucune confirmation de
+  ///   succès n'est affichée en cas de réussite : l'interrupteur, réaligné
+  ///   sur la configuration réellement relue, en est la seule preuve.
   Future<void> _save() async {
-    await widget.alertSvc.updateConfig(_config);
+    final bool ok = await widget.alertSvc.updateConfig(_config);
+    if (!ok) {
+      // ★ `recharger()` seul relirait le CACHE du greffon, que
+      //   `SharedPreferences` met à jour AVANT d'écrire — donc il porterait
+      //   déjà la valeur refusée. `rechargerDepuisLeDisque()` relit d'abord
+      //   la photographie réelle du stockage.
+      await widget.alertSvc.rechargerDepuisLeDisque();
+      if (mounted) {
+        setState(() => _config = widget.alertSvc.config);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+                '⚠️ Préférence NON enregistrée (stockage indisponible) : '
+                'le réglage précédent est conservé.'),
+            backgroundColor: Color(0xFFB71C1C),
+            duration: Duration(seconds: 4),
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -228,11 +256,27 @@ class _AlertSettingsTabState extends State<AlertSettingsTab> {
         ),
         if (_config.activerRappelQuotidien)
           _buildRappelTimePicker(),
+        // ★ BLOC 3 / LOT 3 — A07 : les deux interrupteurs ci-dessous
+        //   enregistrent une PRÉFÉRENCE. Ils ne commandent AUCUN canal
+        //   Android : `grep -rn "vibrationsActivees\|sonsActives"
+        //   android/app/src/main/kotlin/` rend 0 occurrence, et les canaux
+        //   sont créés une seule fois dans `HippiqueWorker.createNotificationChannels()`
+        //   avec `enableVibration` codé en dur (true pour CHANNEL_DEPART,
+        //   false pour les quatre autres). Les libellés le disent donc
+        //   explicitement : ni promesse, ni mensonge.
+        _buildSectionTitle(
+          '⚙️ Préférences enregistrées',
+          'Mémorisées dans l\'application. Elles ne modifient pas les réglages '
+          'de notification définis par Android.',
+        ),
+        const SizedBox(height: 8),
         _buildSwitchTile(
           icon: Icons.vibration,
           color: const Color(0xFF9C27B0),
-          title: 'Vibrations',
-          subtitle: 'Faire vibrer le téléphone lors des alertes importantes',
+          title: 'Vibrations (préférence enregistrée)',
+          subtitle: 'Enregistrée dans l\'application. Les canaux Android '
+              'actuels ne lisent pas cette préférence : aucune vibration '
+              'n\'est commandée par cet interrupteur.',
           value: _config.vibrationsActivees,
           onChanged: (v) => setState(() {
             _config = _config.copyWith(vibrationsActivees: v);
@@ -242,8 +286,10 @@ class _AlertSettingsTabState extends State<AlertSettingsTab> {
         _buildSwitchTile(
           icon: Icons.volume_up,
           color: const Color(0xFF2196F3),
-          title: 'Sons',
-          subtitle: 'Son de notification pour les alertes critiques',
+          title: 'Sons (préférence enregistrée)',
+          subtitle: 'Enregistrée dans l\'application. Les canaux Android '
+              'actuels ne lisent pas cette préférence : aucun son n\'est '
+              'commandé par cet interrupteur.',
           value: _config.sonsActives,
           onChanged: (v) => setState(() {
             _config = _config.copyWith(sonsActives: v);
@@ -258,16 +304,28 @@ class _AlertSettingsTabState extends State<AlertSettingsTab> {
                 style: TextStyle(color: Colors.white38, fontSize: 15)),
             onPressed: () async {
               setState(() => _config = AlertConfig.defaut);
-              await widget.alertSvc.updateConfig(AlertConfig.defaut);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Paramètres réinitialisés'),
-                    backgroundColor: Color(0xFF1B5E20),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              }
+              // ★ BLOC 3 / LOT 3 — A07 : la confirmation verte n'est plus
+              //   affichée à l'aveugle. Elle n'apparaît que si l'écriture a
+              //   réellement été acceptée ; un refus réaligne la RAM sur le
+              //   disque et s'annonce en rouge.
+              final bool ok =
+                  await widget.alertSvc.updateConfig(AlertConfig.defaut);
+              if (!ok) await widget.alertSvc.rechargerDepuisLeDisque();
+              if (!context.mounted) return;
+              setState(() => _config = widget.alertSvc.config);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(ok
+                      ? 'Paramètres réinitialisés'
+                      : '⚠️ Réinitialisation NON enregistrée (stockage '
+                          'indisponible) : les paramètres précédents sont '
+                          'conservés.'),
+                  backgroundColor:
+                      ok ? const Color(0xFF1B5E20) : const Color(0xFFB71C1C),
+                  behavior: SnackBarBehavior.floating,
+                  duration: Duration(seconds: ok ? 4 : 5),
+                ),
+              );
             },
           ),
         ),
@@ -815,8 +873,26 @@ class _AlertSettingsSheetState extends State<AlertSettingsSheet> {
     _config = AlertService.instance.config;
   }
 
+  /// ★ BLOC 3 / LOT 3 — A07 : même contrat qu'en pleine page. Le refus
+  ///   d'écriture est RÉALIGNÉ sur le disque et annoncé ; un succès n'affiche
+  ///   aucune confirmation.
   Future<void> _save() async {
-    await AlertService.instance.updateConfig(_config);
+    final bool ok = await AlertService.instance.updateConfig(_config);
+    if (!ok) {
+      await AlertService.instance.rechargerDepuisLeDisque();
+      if (mounted) {
+        setState(() => _config = AlertService.instance.config);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+                '⚠️ Préférence NON enregistrée (stockage indisponible) : '
+                'le réglage précédent est conservé.'),
+            backgroundColor: Color(0xFFB71C1C),
+            duration: Duration(seconds: 4),
+          ),
+        );
+      }
+    }
   }
 
   // ★ v10.16 : multi-sélection — même logique que _AlertSettingsTabState
@@ -967,10 +1043,12 @@ class _AlertSettingsSheetState extends State<AlertSettingsSheet> {
                         _config = _config.copyWith(activerRappelMise: v);
                         _save();
                       })),
+              // ★ BLOC 3 / LOT 3 — A07 : même distinction qu'en pleine page.
+              //   « préférence enregistrée » n'est pas « effet appliqué ».
               _buildItem(
                   Icons.vibration,
                   const Color(0xFF9C27B0),
-                  'Vibrations',
+                  'Vibrations (préférence enregistrée)',
                   _config.vibrationsActivees,
                   (v) => setState(() {
                         _config = _config.copyWith(vibrationsActivees: v);
