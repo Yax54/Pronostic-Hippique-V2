@@ -11,6 +11,11 @@ import '../widgets/favori_button.dart';
 import 'package:provider/provider.dart';
 import '../models/zt_models.dart';
 import '../services/data_refresh_service.dart';
+// ★ BLOC 3 / LOT 3 — A04 : l'issue du chargement est un ÉTAT TYPÉ
+//   (`aucuneCourse` = la source a confirmé une journée vide ; `null` /
+//   `inconnue` = AUCUNE tentative n'a encore eu lieu). L'accueil s'en sert
+//   pour ne jamais annoncer une absence de course sans information.
+import '../services/zone_turf_service.dart' show IssueChargement;
 import '../services/ia_personality_service.dart';  // ★ v9.85
 import '../services/ia_memory_service.dart';       // ★ v9.89
 import '../services/ia_memory_models.dart' show PremiumPronosticDuJour, SelectionWidgetPremiumDuJour; // ★ v10.37/v10.62
@@ -854,6 +859,25 @@ class _HomeScreenState extends State<HomeScreen> {
     final loading = svc.loading;
     final error = svc.lastError;
 
+    // ★ BLOC 3 / LOT 3 — A04 : L'ISSUE TYPÉE DÉCIDE DES DEUX ÉTATS TERMINAUX.
+    //
+    //   DÉFAUT MESURÉ (A04-1, avant correction) : au montage, avant toute
+    //   tentative, `loading == false`, `lastError == null` et `_reunions` vide
+    //   ⇒ l'accueil rendait `_buildVide()`, c'est-à-dire « Aucune course
+    //   disponible » — une ABSENCE DE COURSE annoncée alors qu'AUCUNE
+    //   information n'avait encore été obtenue. Mesure :
+    //   `loader=false absenceAnnoncee=true titreErreur=false`.
+    //
+    //   APRÈS : le seul cas qui autorise la phrase « Aucune course
+    //   disponible » est `aucuneCourse` — la source a RÉPONDU et a confirmé
+    //   une journée vide. Tant qu'aucune tentative n'a eu lieu (`null` ou
+    //   `inconnue`), l'écran montre l'ATTENTE existante (`_buildLoader()`,
+    //   inchangé), sans jamais déclencher d'acquisition supplémentaire :
+    //   cette lecture est purement dérivée de l'état publié par le service.
+    final issue = svc.derniereIssue;
+    final bool attenteSansIssue = issue == null || issue == IssueChargement.inconnue;
+    final bool journeeConfirmeeVide = issue == IssueChargement.aucuneCourse;
+
     return Scaffold(
       backgroundColor: const Color(0xFF0D1B2A),
       body: SafeArea(
@@ -873,12 +897,38 @@ class _HomeScreenState extends State<HomeScreen> {
                 // Si le cache local est chargé, on montre les données
                 // immédiatement et l'indicateur spinning du header suffit.
                 if (loading && _reunions.isEmpty) _buildLoader(),
+                // ★ BLOC 3 / LOT 3 — A04-1 : ATTENTE SANS ISSUE.
+                //   Aucune tentative n'a encore abouti (ou aucune n'a eu lieu)
+                //   ⇒ on montre l'attente existante, JAMAIS « Aucune course ».
+                //   Aucun nouvel appel n'est déclenché ici.
+                if (!loading &&
+                    attenteSansIssue &&
+                    error == null &&
+                    _reunions.isEmpty)
+                  _buildLoader(),
                 // ── Erreur réseau (seulement si pas de données en cache) ─
                 if (!loading && error != null && _reunions.isEmpty) _buildError(),
                 // ── Données disponibles (cache local ou réseau) ──────────
                 if (_reunions.isNotEmpty) ...[
                   // Bandeau discret "Mise à jour en cours..." si rafraîchissement réseau actif
                   if (loading) _buildRefreshBanner(),
+                  // ★ BLOC 3 / LOT 3 — A04-7 : PANNE D'ACTUALISATION AVEC
+                  //   PROGRAMME CONSERVÉ.
+                  //
+                  //   DÉFAUT MESURÉ (A04-7, avant correction) : `_buildError()`
+                  //   est gardé par `_reunions.isEmpty`. Dès que des données
+                  //   restent à l'écran, `lastError` est renseigné côté service
+                  //   mais RIEN n'en parle : ni la provenance (cache), ni la
+                  //   cause, ni un moyen de réessayer. Mesure :
+                  //   `cause=false reessayer=false`.
+                  //
+                  //   APRÈS : un BANDEAU informatif, sous les cartes conservées
+                  //   (aucune course n'est retirée), nomme la provenance, la
+                  //   cause réelle de l'échec, et offre « Réessayer » branché
+                  //   sur `_charger(refresh: true)` — le mécanisme EXISTANT.
+                  //   Quand l'actualisation réussit, le service remet
+                  //   `lastError` à `null` et le bandeau disparaît de lui-même.
+                  if (!loading && error != null) _buildBandeauErreurDonneesConservees(),
                   _buildStatsBanner(),
                   const SizedBox(height: 16),
                   _buildJournalIACard(),            // ★ v9.89
@@ -910,7 +960,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 //   APRÈS : l'état « vide » est réservé au cas où AUCUNE erreur
                 //   n'est connue. Si `error != null`, seul `_buildError()`
                 //   s'affiche.
-                if (!loading && _reunions.isEmpty && error == null)
+                //
+                // ★ BLOC 3 / LOT 3 — A04-1 : ET SEULEMENT SI LA SOURCE A
+                //   CONFIRMÉ LA JOURNÉE VIDE (`issue == aucuneCourse`).
+                //   Sans cette garde, le montage — où aucune tentative n'a
+                //   encore eu lieu (`issue == null`) — annonçait « Aucune
+                //   course disponible ». Une absence ne se déclare que sur un
+                //   fait : la réponse 200 avec zéro réunion. Aucun appel
+                //   supplémentaire n'est déclenché.
+                if (!loading &&
+                    _reunions.isEmpty &&
+                    error == null &&
+                    journeeConfirmeeVide)
                   _buildVide(),
               ],
             ),
@@ -2673,6 +2734,74 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     ),
   );
+
+  /// ★ BLOC 3 / LOT 3 — A04-7 : bandeau d'erreur D'ACTUALISATION lorsque le
+  /// programme reste disponible à l'écran.
+  ///
+  /// Trois informations, et rien d'autre : la PROVENANCE des données encore
+  /// affichées, la CAUSE réelle de l'échec (lue sur `derniereIssue`, jamais
+  /// déduite d'une longueur de liste), et un moyen de RÉESSAYER.
+  ///
+  /// ⚠️ Ce bandeau NE SUPPRIME AUCUNE course et ne touche ni au cache, ni à
+  ///    la persistance, ni à un calcul : il ne fait que rendre lisible un
+  ///    état que le service publiait déjà (`lastError`).
+  Widget _buildBandeauErreurDonneesConservees() {
+    final svc = context.read<DataRefreshService>();
+    final String cause = svc.lastError ?? 'Actualisation impossible.';
+    final String provenance =
+        'Dernières données connues conservées (issues du cache local) '
+        '• ${svc.lastRefreshLabel}.';
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEF5350).withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFEF5350).withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.cloud_off, color: Color(0xFFEF5350), size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  provenance,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.75),
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  cause,
+                  style: const TextStyle(
+                    color: Color(0xFFFF8A80),
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton.icon(
+            onPressed: () => _charger(refresh: true),
+            icon: const Icon(Icons.refresh, size: 16),
+            label: const Text('Réessayer'),
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFF4CAF7D),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              visualDensity: VisualDensity.compact,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildVide() => const Padding(
     padding: EdgeInsets.all(60),
