@@ -24,7 +24,6 @@
 //    T10 — la reconstruction ne déclenche AUCUNE requête (compteur http)
 //    T11 — l'ancien texte « en temps réel » n'est plus dans le widget
 
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
