@@ -269,11 +269,11 @@ const List<String> _clesELO = <String>[
 ///  La garde A4-T7-0 ci-dessous rend cette dérive IMPOSSIBLE : la copie est
 ///  comparée ENSEMBLE PAR ENSEMBLE au périmètre réel, dans les DEUX SENS.
 ///
-/// Les 127 clés de `_toutesLesCles`, recopiées groupe par groupe à l'identique.
-/// Taille MESURÉE de chaque groupe le 23/12 :
-///   IA 25 + ELO 7 + configIA 39 + paris 1 + alertes 13 + profil 5
+/// Les clés de `_toutesLesCles`, recopiées groupe par groupe à l'identique.
+/// Taille MESURÉE de chaque groupe :
+///   IA 25 + ELO 7 + configIA 39 + paris 1 + alertes 13 + profil 11
 ///   + widget 23 + laboIA 2 + auditCache 1 + grosParis 9 + notifications 2
-///   = 127, sans doublon.
+///   = 133, sans doublon (profil 5 → 11 par ★ A14).
 ///
 /// ★ MANDAT 23/12 : cette copie est désormais CONTRÔLÉE par la garde
 ///   `A4-T7-0` (égalité ensembliste dans les deux sens avec
@@ -379,12 +379,21 @@ const List<String> _clesToutes = <String>[
   // ★ 23/12 — gains tardifs.
   'gains_tardifs_notifies_v1',
   'gains_tardifs_backoff_v1',
-  // _keysProfil (5)
+  // _keysProfil (11)
   'profil_nom',
   'profil_gmail',
   'chevaux_suivis_v1',
   'bankroll_capital_v1',
   'ia_derniere_analyse_heure_v1',
+  // ★ BLOC 3 / LOT 3 — A14 : six préférences d'écran entrées au périmètre.
+  //   Aucune décision métier ; `best_bet_capital_simulation_v1` est le
+  //   capital de SIMULATION, distinct de `bankroll_capital_v1` (jeu).
+  'progression_mise_bt_v1',
+  'progression_type_pari_v1',
+  'progression_nb_jours_v1',
+  'profil_filtre_date_debut_v1',
+  'profil_filtre_date_fin_v1',
+  'best_bet_capital_simulation_v1',
   // _keysWidget (23)
   'widget_course_name',
   'widget_horse_name',
@@ -1682,7 +1691,7 @@ void main() {
         '0 écart');
   });
 
-  //  T7-B — `reinitialiserComplet()` : LE PÉRIMÈTRE RÉEL DES 127 CLÉS
+  //  T7-B — `reinitialiserComplet()` : LE PÉRIMÈTRE RÉEL DES 133 CLÉS
   //
   //  Lu dans le code (backup_service.dart:1496) : quatre barrières imbriquées
   //  (AlertService 1549 → IaMemoryService 1550 → EloService 1575 →
@@ -1691,13 +1700,13 @@ void main() {
   //  dynamique `cache_reunions_*` (1617-1624) et une `StateError` listant les
   //  survivantes (1627-1633).
   //
-  //  Les 127 clés sont recopiées à l'identique dans `_clesToutes` ci-dessous.
+  //  Les 133 clés sont recopiées à l'identique dans `_clesToutes` ci-dessous.
   //  Chacune reçoit une valeur NON TRIVIALE de son type réel, et sa présence
   //  est VÉRIFIÉE AVANT le reset : « absente avant » ne peut jamais passer
   //  pour « correctement supprimée après ».
   // ═════════════════════════════════════════════════════════════════════════
   test(
-      'A4-T7-B — reinitialiserComplet() : 127 clés, RAM d\'usine, archive '
+      'A4-T7-B — reinitialiserComplet() : 133 clés, RAM d\'usine, archive '
       'et arrivées préservées', () async {
     final jour = _jourRef;
     _installerStore();
@@ -1897,7 +1906,7 @@ void main() {
     // ── ACTION : la vraie API publique ───────────────────────────────────
     await BackupService.instance.reinitialiserComplet();
 
-    // ── ① Les 127 clés fixes ont TOUTES disparu du disque ────────────────
+    // ── ① Les 133 clés fixes ont TOUTES disparu du disque ────────────────
     final survivantes = _clesToutes.where(store.contient).toList();
     expect(survivantes, isEmpty,
         reason: 'T7-B : les ${_clesToutes.length} clés de `_toutesLesCles` '

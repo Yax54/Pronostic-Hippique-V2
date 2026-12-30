@@ -227,6 +227,16 @@ const List<String> kCanonProfil = <String>[
   'chevaux_suivis_v1',
   'bankroll_capital_v1',
   'ia_derniere_analyse_heure_v1',
+  // ★ BLOC 3 / LOT 3 — A14 : six préférences entrées au périmètre.
+  //   Aucune décision métier : ce sont des réglages d'écran qui étaient
+  //   perdus à la restauration. `best_bet_capital_simulation_v1` est le
+  //   capital de SIMULATION — distinct de `bankroll_capital_v1` (jeu).
+  'progression_mise_bt_v1',
+  'progression_type_pari_v1',
+  'progression_nb_jours_v1',
+  'profil_filtre_date_debut_v1',
+  'profil_filtre_date_fin_v1',
+  'best_bet_capital_simulation_v1',
 ];
 
 /// Groupe « widget Android » (`_keysWidget`).
@@ -436,7 +446,7 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  GP1 — LA LISTE CANONIQUE ELLE-MÊME EST SAINE
   // ═══════════════════════════════════════════════════════════════════════
-  test('GP1 — la liste canonique est exhaustive, sans doublon, et compte 127 '
+  test('GP1 — la liste canonique est exhaustive, sans doublon, et compte 133 '
       'clés', () {
     final List<String> canon = canonComplet();
     final Set<String> uniques = canon.toSet();
@@ -445,8 +455,8 @@ void main() {
         reason: '★ la liste canonique ne doit contenir aucun doublon — '
             'elle est la référence de comptage');
 
-    expect(uniques.length, 127,
-        reason: '★ état MESURÉ du périmètre au 23/12 : 127 clés. '
+    expect(uniques.length, 133,
+        reason: '★ 127 clés au 23/12 + 6 préférences (A14). '
             'Un changement ici est une DÉCISION, pas un accident : mettre à '
             'jour la liste canonique ET le périmètre réel dans le même commit.');
 
@@ -456,7 +466,7 @@ void main() {
     expect(kCanonConfigIA.length, 39);
     expect(kCanonParis.length, 1);
     expect(kCanonAlertes.length, 13);
-    expect(kCanonProfil.length, 5);
+    expect(kCanonProfil.length, 11);
     expect(kCanonWidget.length, 23);
     expect(kCanonLaboIA.length, 2);
     expect(kCanonAuditCache.length, 1);
@@ -638,9 +648,9 @@ void main() {
             '  non collectées : $nonCollectees\n'
             '  déclarées      : ${declarees.toList()..sort()}');
 
-    // Les 111 restantes sont bien collectées, et la clé du 23/12 en fait partie.
+    // Les restantes sont bien collectées, et la clé du 23/12 en fait partie.
     expect(presentesDansExport.length, canonComplet().length - declarees.length,
-        reason: '★ 111 clés doivent être collectées par la boucle générique');
+        reason: '★ toutes les clés hors exemptions doivent être collectées');
     expect(presentesDansExport, contains('ia_stats_types_sources_v1'),
         reason: '★ la ventilation par producteur doit être sauvegardée par '
             'la boucle générique (elle est dans `_keysIA`)');
@@ -707,7 +717,7 @@ void main() {
   });
 
   // ═══════════════════════════════════════════════════════════════════════
-  //  GP6 — COUVERTURE EFFECTIVE : LE RESET EFFACE LES 127 CLÉS
+  //  GP6 — COUVERTURE EFFECTIVE : LE RESET EFFACE LES CLÉS DU GROUPE IA
   // ═══════════════════════════════════════════════════════════════════════
   test('GP6 — reinitialiserIA() efface effectivement les clés du groupe IA, '
       'en particulier ia_stats_types_sources_v1', () async {
@@ -745,9 +755,9 @@ void main() {
   });
 
   // ═══════════════════════════════════════════════════════════════════════
-  //  GP7 — COUVERTURE EFFECTIVE : LE RESET COMPLET EFFACE LES 127 CLÉS
+  //  GP7 — COUVERTURE EFFECTIVE : LE RESET COMPLET EFFACE LES 133 CLÉS
   // ═══════════════════════════════════════════════════════════════════════
-  test('GP7 — reinitialiserComplet() efface effectivement les 127 clés du '
+  test('GP7 — reinitialiserComplet() efface effectivement les 133 clés du '
       'périmètre', () async {
     // Le reset complet exige un environnement réel : un espion de stockage
     // (il relit l\'état ET compte les écritures), et un double du canal natif

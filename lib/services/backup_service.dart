@@ -733,6 +733,35 @@ class BackupService {
     'bankroll_capital_v1',
     // ★ v9.94 : Heure dernière analyse (manquante dans v7.1)
     'ia_derniere_analyse_heure_v1', // Heure précise de la dernière analyse journée
+
+    // ★ BLOC 3 / LOT 3 — A14 : PRÉFÉRENCES D'AFFICHAGE ET DE SIMULATION.
+    //
+    //   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+    //   Ces six valeurs étaient écrites dans SharedPreferences (ou pas
+    //   écrites du tout) mais ABSENTES du périmètre : une sauvegarde puis une
+    //   restauration sur un autre téléphone rendait l'utilisateur à des
+    //   réglages qui n'étaient pas les siens, sans aucun signal.
+    //
+    //   ── PÉRIMÈTRE : PRÉFÉRENCES, PAS DÉCISION MÉTIER ────────────────────
+    //   Aucun poids, aucun seuil, aucun coefficient, aucune règle
+    //   d'apprentissage n'est concerné. Ce sont des réglages d'écran :
+    //   la mise / la stratégie / la période du backtesting de l'onglet
+    //   Progression, les deux bornes du filtre de dates du Profil, et le
+    //   capital de SIMULATION du Best Bet.
+    //
+    //   ── DISTINCTION STRICTE DES DEUX CAPITAUX ───────────────────────────
+    //   `bankroll_capital_v1` (ci-dessus) est le CAPITAL DE JEU : il est
+    //   comparé aux mises réellement enregistrées et sert au calcul du ROI.
+    //   `best_bet_capital_simulation_v1` (ci-dessous) est le CAPITAL DE
+    //   SIMULATION : il n'alimente QUE le critère de Kelly du Best Bet, ne
+    //   touche à aucun pari enregistré et n'entre dans aucun ROI. Les deux
+    //   clés restent séparées, jamais dérivées l'une de l'autre.
+    'progression_mise_bt_v1', // Mise par course du backtesting (onglet Progression)
+    'progression_type_pari_v1', // Stratégie du backtesting (onglet Progression)
+    'progression_nb_jours_v1', // Période du backtesting (onglet Progression)
+    'profil_filtre_date_debut_v1', // Borne basse du filtre de dates du Profil
+    'profil_filtre_date_fin_v1', // Borne haute du filtre de dates du Profil
+    'best_bet_capital_simulation_v1', // Capital de SIMULATION du Best Bet — ≠ capital de jeu
   ];
 
   // 📱 Widget Android — etat du widget affiche sur l'ecran d'accueil

@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited; // ★ A14 : écriture non bloquante
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
@@ -60,6 +61,43 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
   double _capitalDepart = 100.0;
   static const _keyCapital = 'bankroll_capital_v1';
 
+  // ★ BLOC 3 / LOT 3 — A14 : LES TROIS RÉGLAGES DU BACKTESTING SONT PERSISTÉS.
+  //
+  //   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────
+  //   `_miseBt`, `_typePari` et `_nbJours` vivaient EN MÉMOIRE SEULE. Tout
+  //   `setState` les changeait à l'écran, mais aucun `prefs.setXxx` n'existait :
+  //   au redémarrage l'onglet repartait de 10 € / « Conseil IA » / 30 jours,
+  //   quels que soient les réglages choisis. L'utilisateur ne pouvait pas le
+  //   voir : l'écran affichait sa valeur RAM, cohérente avec elle-même.
+  //
+  //   ── CE QUI EST FAIT, ET CE QUI NE L'EST PAS ──────────────────────────
+  //   Trois clés DISTINCTES de `bt_mise` / `bt_type` / `bt_jours` (groupe
+  //   configIA, onglet IA) : ce sont deux backtests différents, avec deux
+  //   écrans différents. Les fusionner ferait qu'un réglage de l'un
+  //   modifierait silencieusement l'autre. Aucun calcul de `IAEngine`,
+  //   aucun poids, aucun seuil n'est concerné.
+  //
+  //   ⚠️ LE BOOLÉEN EST CONSULTÉ (même exigence que n°1-6 de l'onglet IA) :
+  //   un refus du magasin n'est ni avalé, ni transformé en succès. Le refus
+  //   est compté, mémorisé et signalé ; l'onglet continue de fonctionner avec
+  //   ses valeurs en RAM — aucune suspension d'une fonction non critique.
+  static const _keyMiseBt = 'progression_mise_bt_v1';
+  static const _keyTypePari = 'progression_type_pari_v1';
+  static const _keyNbJours = 'progression_nb_jours_v1';
+
+  /// Bornes de saisie, réutilisées par la lecture (défense contre une valeur
+  /// hors barème écrite par une version antérieure ou un autre appareil).
+  static const double _miseBtMin = 2.0;
+  static const double _miseBtMax = 100.0;
+  static const int _nbJoursMin = 7;
+  static const int _nbJoursMax = 90;
+
+  int _nbRefusPrefsProgression = 0;
+  int get nbRefusPrefsProgression => _nbRefusPrefsProgression;
+  String? _derniereErreurPrefsProgression;
+  String? get derniereErreurPrefsProgression =>
+      _derniereErreurPrefsProgression;
+
   static const _typesPari = [
     'Conseil IA',
     'Simple Gagnant',
@@ -79,6 +117,7 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
   void initState() {
     super.initState();
     _chargerCapital();
+    _chargerPrefsBacktesting(); // ★ A14
     IaMemoryService.instance.addListener(_onIaChange);
   }
 
@@ -127,6 +166,63 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
     }
     _derniereErreurCapital = null;
     return true;
+  }
+
+  // ── ★ BLOC 3 / LOT 3 — A14 : LECTURE ET ÉCRITURE DES TROIS RÉGLAGES ─────
+  //
+  //  ── LECTURE ───────────────────────────────────────────────────────────
+  //  Chaque valeur relue passe par les bornes de l'écran (mêmes bornes que
+  //  le `Slider` et les deux rangées de choix). Une valeur absente, d'un
+  //  autre type, ou hors barème laisse le RÉGLAGE PAR DÉFAUT de l'écran :
+  //  on ne fabrique jamais un réglage que l'utilisateur n'a pas choisi.
+  Future<void> _chargerPrefsBacktesting() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+
+    final double miseLue = prefs.getDouble(_keyMiseBt) ?? _miseBt;
+    final double mise = miseLue.clamp(_miseBtMin, _miseBtMax).toDouble();
+
+    final String? typeLu = prefs.getString(_keyTypePari);
+    // Un type inconnu (retiré de `_typesPari` par une version future) ne doit
+    // pas laisser la puce « sélectionnée » sur une stratégie inexistante.
+    final String type = (typeLu != null && _typesPari.contains(typeLu))
+        ? typeLu
+        : _typePari;
+
+    final int joursLus = prefs.getInt(_keyNbJours) ?? _nbJours;
+    final int jours = joursLus.clamp(_nbJoursMin, _nbJoursMax);
+
+    setState(() {
+      _miseBt = mise;
+      _typePari = type;
+      _nbJours = jours;
+    });
+  }
+
+  /// Écrit les trois réglages. Rend `true` seulement si le magasin a confirmé
+  /// les TROIS écritures ; sinon le refus est compté, mémorisé (une seule
+  /// fois par appel) et `false` est rendu à l'appelant.
+  Future<bool> _sauvegarderPrefsBacktesting() async {
+    final prefs = await SharedPreferences.getInstance();
+    final bool okMise = await prefs.setDouble(_keyMiseBt, _miseBt);
+    final bool okType = await prefs.setString(_keyTypePari, _typePari);
+    final bool okJours = await prefs.setInt(_keyNbJours, _nbJours);
+
+    final List<String> refusees = <String>[
+      if (!okMise) _keyMiseBt,
+      if (!okType) _keyTypePari,
+      if (!okJours) _keyNbJours,
+    ];
+    if (refusees.isEmpty) {
+      _derniereErreurPrefsProgression = null;
+      return true;
+    }
+    _nbRefusPrefsProgression++;
+    _derniereErreurPrefsProgression =
+        'réglage(s) de backtesting NON mémorisé(s) : ${refusees.join(', ')} '
+        '— au redémarrage l\'onglet repartira des valeurs précédentes';
+    if (kDebugMode) debugPrint('[Progression] ⚠️ $_derniereErreurPrefsProgression');
+    return false;
   }
 
   @override
@@ -784,7 +880,14 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
               divisions: 49,
               activeColor: _gold,
               inactiveColor: Colors.white.withValues(alpha: 0.1),
-              onChanged: (v) => setState(() => _miseBt = v.roundToDouble()),
+              // ★ A14 : le réglage est écrit, et le refus est consulté.
+              onChanged: (v) {
+                setState(() => _miseBt = v.roundToDouble());
+                // Pas d'`await` dans `onChanged` : l'écriture part, l'écran
+                // n'attend pas le disque pour bouger (un Slider doit rester
+                // fluide). Le booléen est tout de même collecté et signalé.
+                unawaited(_sauvegarderPrefsBacktesting());
+              },
             ),
 
             const SizedBox(height: 8),
@@ -802,7 +905,10 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
               children: _typesPari.map((t) {
                 final sel = _typePari == t;
                 return GestureDetector(
-                  onTap: () => setState(() => _typePari = t),
+                  onTap: () {
+                    setState(() => _typePari = t);
+                    unawaited(_sauvegarderPrefsBacktesting()); // ★ A14
+                  },
                   child: Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -841,7 +947,10 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
                 final sel = _nbJours == d;
                 return Expanded(
                   child: GestureDetector(
-                    onTap: () => setState(() => _nbJours = d),
+                    onTap: () {
+                      setState(() => _nbJours = d);
+                      unawaited(_sauvegarderPrefsBacktesting()); // ★ A14
+                    },
                     child: Container(
                       margin: const EdgeInsets.symmetric(horizontal: 3),
                       padding: const EdgeInsets.symmetric(vertical: 7),

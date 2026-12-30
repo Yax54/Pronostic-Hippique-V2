@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════
 import '../widgets/type_pari_badge.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import '../widgets/favori_button.dart'; // ★ v9.3
 import 'package:provider/provider.dart';
@@ -87,6 +88,68 @@ class _BestBetScreenState extends State<BestBetScreen>
   double _mise = 10.0;
   double _bankroll = 200.0; // ★ v9.93 : bankroll pour Kelly Criterion
 
+  // ★ BLOC 3 / LOT 3 — A14 : LE CAPITAL DE SIMULATION EST PERSISTÉ.
+  //
+  //   ── DISTINCTION STRICTE AVEC LE CAPITAL DE JEU ──────────────────────
+  //   `bankroll_capital_v1` (onglet Progression du Profil) est le CAPITAL DE
+  //   JEU : il est confronté aux mises RÉELLEMENT enregistrées et sert au
+  //   calcul du ROI visible par l'utilisateur.
+  //
+  //   `_bankroll` ici est un CAPITAL DE SIMULATION : il n'alimente QUE le
+  //   critère de Kelly (`bankroll:` passé au calcul de mise conseillée). Il
+  //   ne sort d'aucune poche, n'apparaît dans aucun ROI, et le modifier ne
+  //   change AUCUN pari enregistré.
+  //
+  //   Les deux valeurs ont donc DEUX CLÉS SÉPARÉES. Les faire dériver l'une
+  //   de l'autre — ou les fusionner — reviendrait à faire croire à
+  //   l'utilisateur que son capital de jeu a changé alors qu'il n'a touché
+  //   qu'un paramètre de simulation. Interdit.
+  //
+  //   ── DÉFAUT MESURÉ ──────────────────────────────────────────────────
+  //   `_bankroll` vivait en mémoire seule : 200 € au redémarrage, quoi que
+  //   l'utilisateur ait saisi. Le booléen de l'écriture est consulté.
+  static const String _keyCapitalSimulation = 'best_bet_capital_simulation_v1';
+  static const double _capitalSimulationMin = 10.0;
+  static const double _capitalSimulationMax = 100000.0;
+
+  int _nbRefusCapitalSimulation = 0;
+  int get nbRefusCapitalSimulation => _nbRefusCapitalSimulation;
+  String? _derniereErreurCapitalSimulation;
+  String? get derniereErreurCapitalSimulation =>
+      _derniereErreurCapitalSimulation;
+
+  /// Relit le capital de simulation. Absent, d'un autre type ou hors bornes →
+  /// la valeur par défaut de l'écran, jamais une valeur inventée.
+  Future<void> _chargerCapitalSimulation() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final double lu = prefs.getDouble(_keyCapitalSimulation) ?? _bankroll;
+    setState(() {
+      _bankroll =
+          lu.clamp(_capitalSimulationMin, _capitalSimulationMax).toDouble();
+    });
+  }
+
+  /// Écrit le capital de simulation. Rend `true` seulement si le magasin a
+  /// confirmé ; sinon le refus est compté, mémorisé et signalé.
+  Future<bool> _sauvegarderCapitalSimulation(double val) async {
+    final prefs = await SharedPreferences.getInstance();
+    final bool ok = await prefs.setDouble(_keyCapitalSimulation, val);
+    if (ok) {
+      _derniereErreurCapitalSimulation = null;
+      return true;
+    }
+    _nbRefusCapitalSimulation++;
+    _derniereErreurCapitalSimulation =
+        'capital de SIMULATION NON mémorisé ($_keyCapitalSimulation) — au '
+        'redémarrage Kelly repartira du capital précédent (le capital de jeu '
+        'n\'est pas concerné)';
+    if (kDebugMode) {
+      debugPrint('[BestBet] ⚠️ $_derniereErreurCapitalSimulation');
+    }
+    return false;
+  }
+
   // ★ v10.72 : Signaux "Gros paris à surveiller"
   List<GrosPariSurveiller> _signauxGrosParis = [];
 
@@ -134,6 +197,7 @@ class _BestBetScreenState extends State<BestBetScreen>
   void initState() {
     super.initState();
     _tabCtrl = TabController(length: 4, vsync: this);
+    _chargerCapitalSimulation(); // ★ A14
     _charger();
     _chargerSelectionsFigees();
     _chargerSignauxPersistants(); // ★ v10.73 : charge les signaux sauvegardés au démarrage
@@ -1362,8 +1426,16 @@ class _BestBetScreenState extends State<BestBetScreen>
           ElevatedButton(
             style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF4CAF7D)),
-            onPressed: () {
-              setState(() => _bankroll = temp.clamp(10.0, 100000.0));
+            onPressed: () async {
+              // ★ A14 : la valeur retenue est écrite ET relue ; le dialogue ne
+              //   se ferme que sur confirmation du magasin, sinon l'écran
+              //   afficherait un capital que le redémarrage ne retrouverait pas.
+              final double retenue = temp.clamp(
+                  _capitalSimulationMin, _capitalSimulationMax);
+              final bool ok = await _sauvegarderCapitalSimulation(retenue);
+              if (!ok) return; // dialogue laissé ouvert, refus signalé
+              if (!mounted) return;
+              setState(() => _bankroll = retenue);
               Navigator.pop(context);
             },
             child: const Text('Valider'),
