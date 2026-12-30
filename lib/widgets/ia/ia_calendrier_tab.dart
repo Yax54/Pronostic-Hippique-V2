@@ -3051,7 +3051,8 @@ class _DetailJourSheet extends StatelessWidget {
     final conf   = p.confiancePredite;
     final hip    = p.hippodrome;
     final disc   = p.discipline;
-    final topIA  = p.topNIA.take(3).map((e) => 'N°$e').join(' · ');
+    // Comparaison historique : cinq rangs conservés au maximum, sans reconstruire de donnée.
+    final topIA  = p.topNIA.take(5).map((e) => 'N°$e').join(' · ');
     // ★ v10.75 : arrivée COMPLÈTE (jamais .take(2) ou .take(3) pour l'affichage)
     final arriv  = p.arriveeReelle != null && p.arriveeReelle!.isNotEmpty
         ? p.arriveeReelle!.map((e) => 'N°$e').join(' - ')

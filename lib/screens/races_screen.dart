@@ -993,8 +993,8 @@ class _CourseCard extends StatelessWidget {
                 child: LigneDoubleCompacte(
                   course: course,
                   reunion: reunion,
-                  // Règle de CET écran : la carte de course présente un TOP3.
-                  nombreAffiche: 3,
+                  // Aperçu TOP3 distinct de la comparaison des cinq rangs.
+                  nombreAffiche: 5,
                   taillePastille: 24,
                   afficherNoms: false,
                 ),

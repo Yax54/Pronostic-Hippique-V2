@@ -42,6 +42,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -59,6 +60,8 @@ import 'package:pronostic_hippique/services/persistance_actualisation_t0.dart'
     show IssueActualisation, PersistanceActualisationT0, ResultatActualisation;
 import 'package:pronostic_hippique/services/projection_pronostics_pmu.dart';
 import 'package:pronostic_hippique/services/raccordement_cycle_t0.dart';
+import 'package:pronostic_hippique/widgets/ia/aura_cheval.dart';
+import 'package:pronostic_hippique/widgets/ia/ligne_double_compacte.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  JEU DE DONNÉES — une seule source temporelle, ancrée sur la minute
@@ -347,6 +350,73 @@ void main() {
         reason: 'harnais : les rangs imposés doivent être une permutation de '
             '1..$kNbPartants');
   }
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  ANNEXE D (BLOC 3 / LOT 3 — arbitrage TOP5) : le comparatif affiche
+  //  CINQ rangs par ligne ; un mouvement 4ᵉ→3ᵉ (jaune) et 3ᵉ→4ᵉ (rouge)
+  //  est DÉDUIT PAR LA PRODUCTION (`LigneDoubleCompacte`), les cinq rangs
+  //  étant rendus sur CHACUNE des deux lignes.
+  // ══════════════════════════════════════════════════════════════════════
+  testWidgets(
+      'TOP5 mouvement visible 4 vers 3 et 3 vers 4, couleurs déduites par production',
+      (WidgetTester tester) async {
+    final List<String> initial =
+        List<String>.generate(5, (int i) => numAuRang(classementA, i + 1));
+    final String num4 = initial[3];
+    final String num3 = initial[2];
+    await tester.runAsync(() async {
+      final Map<String, _Impose> impose = <String, _Impose>{
+        num4: const _Impose(3, 1.0),
+        num3: const _Impose(4, -1.0),
+      };
+      verifierPermutation(impose);
+      await ecrireEtatB(instant: kInstantDeReference, impose: impose);
+    });
+    final ZtReunion reunion = ZtReunion(
+      code: 'R$kReunion',
+      lieu: 'VINCENNES',
+      discipline: 'Trot',
+      dateStr: course.dateStr,
+      courses: <ZtCourse>[course],
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: LigneDoubleCompacte(
+            course: course,
+            reunion: reunion,
+            nombreAffiche: 5,
+            service: service,
+          ),
+        ),
+      ),
+    ));
+    for (var i = 0;
+        i < 80 && find.byType(PastilleNumeroAura).evaluate().length != 10;
+        i++) {
+      await tester
+          .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    final List<PastilleNumeroAura> pastilles =
+        tester.widgetList<PastilleNumeroAura>(find.byType(PastilleNumeroAura)).toList();
+    expect(pastilles, hasLength(10));
+    final List<PastilleNumeroAura> ia = pastilles.take(5).toList();
+    final List<PastilleNumeroAura> pmu = pastilles.skip(5).toList();
+    // ignore: avoid_print
+    print('MESURE TOP5 AURAS IA=${ia.map((p) => p.numero).toList()} '
+        'PMU=${pmu.map((p) => p.numero).toList()} '
+        'AURAS=${pmu.map((p) => p.aura.name).toList()}');
+    expect(ia.map((p) => p.numero), initial);
+    expect(pmu.map((p) => p.numero),
+        <String>[initial[0], initial[1], num4, num3, initial[4]]);
+    expect(ia.every((p) => p.aura == Aura.aucune), isTrue);
+    expect(pmu[2].aura, Aura.jaune);
+    expect(pmu[3].aura, Aura.rouge);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 
   // ══════════════════════════════════════════════════════════════════════
   //  §11 · AURA JAUNE

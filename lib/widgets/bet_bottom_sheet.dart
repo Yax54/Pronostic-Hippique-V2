@@ -960,8 +960,8 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
         //      Raccorder ce panneau ne change donc AUCUNE règle métier : il
         //      ajoute un affichage informatif, il ne remplace pas la sélection.
         //
-        //   ⚠️ La règle de sélection est celle de CETTE course : un Quinté+
-        //      demande cinq chevaux, et les cinq sont affichés — sans plafond.
+        //   La profondeur comparative de cinq rangs est indépendante
+        //   du nombre de chevaux du pari réellement sélectionné.
         Container(
           margin: const EdgeInsets.only(bottom: 14),
           padding: const EdgeInsets.all(8),
@@ -975,9 +975,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
           child: LigneDoubleCompacte(
             course: widget.course,
             reunion: widget.reunion,
-            nombreAffiche: widget.course.isQuinte
-                ? 5
-                : (widget.course.isQuarte ? 4 : 3),
+            nombreAffiche: 5,
             taillePastille: 24,
             afficherNoms: false,
           ),

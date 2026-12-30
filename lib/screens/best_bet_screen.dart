@@ -2708,7 +2708,7 @@ class _TopBetCard extends StatelessWidget {
                 child: LigneDoubleCompacte(
                   course: opp.course,
                   reunion: opp.reunion,
-                  nombreAffiche: nbNumerosPourTypePari(opp.typePari),
+                  nombreAffiche: 5,
                   taillePastille: 26,
                   afficherNoms: false,
                 ),
@@ -3075,7 +3075,7 @@ class _BetRow extends StatelessWidget {
               child: LigneDoubleCompacte(
                 course: opp.course,
                 reunion: opp.reunion,
-                nombreAffiche: nbNumerosPourTypePari(opp.typePari),
+                nombreAffiche: 5,
                 taillePastille: 22,
                 afficherNoms: false,
               ),

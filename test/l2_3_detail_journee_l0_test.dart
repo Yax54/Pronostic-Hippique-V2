@@ -365,6 +365,32 @@ void main() {
   });
 
   // ─────────────────────────────────────────────────────────────────────
+  //  ANNEXE C (BLOC 3 / LOT 3 — arbitrage TOP5) : le calendrier affiche
+  //  jusqu'à CINQ rangs du classement HISTORIQUE enregistré (`p.topNIA`),
+  //  et non trois. Aucune reconstruction de donnée : on lit `p`.
+  // ─────────────────────────────────────────────────────────────────────
+  testWidgets('TOP5 calendrier historique : 5 numéros visibles sur un Tiercé',
+      (tester) async {
+    final cle = _cleNeuve();
+    final nums = <int>[7, 4, 12, 9, 6];
+    final p = _pronostic(courseKey: cle, jour: DateTime.now(), arrivee: nums);
+    _semerPronostics(<IaPronostic>[p]);
+    _semerShard(<String, List<List<int>>>{
+      cle: nums.map((e) => <int>[e]).toList(),
+    });
+    await _sousReseauSimule(() async {
+      await _ouvrirDetail(tester);
+      final textes = _textes(tester);
+      // ignore: avoid_print
+      print('MESURE TOP5 CALENDRIER numéros='
+          '${textes.where((x) => x.contains("N°7 · N°4")).toList()}');
+      expect(find.text('N°7 · N°4 · N°12 · N°9 · N°6'), findsOneWidget);
+      expect(find.text('N°7 · N°4 · N°12'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────────────
   //  L2-3.1 — PARCOURS RÉEL : les 5 maillons, mesurés sur source NUE
   // ─────────────────────────────────────────────────────────────────────
   test('L2-3.1 [structurel] chaîne calendrier → case → ouvrir → sheet → carte',

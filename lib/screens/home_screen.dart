@@ -1524,7 +1524,29 @@ class _HomeScreenState extends State<HomeScreen> {
     if (courseFigee == null && conseil.course == null) return const SizedBox();
     final course = courseFigee ?? conseil.course!;
     final reunion = reunionFigee ?? conseil.reunion;
-    final top3 = conseil.top3;
+    // ★ CORRECTION BLOC 3 / LOT 3 — A02 (divergence en-tête / classement).
+    //
+    //   DÉFAUT MESURÉ (témoin A02-3, avant correction) : l'en-tête de la carte
+    //   (« titre » + « réunion ») venait de la course FIGÉE `course`
+    //   (`courseFigee ?? conseil.course!`), tandis que le classement venait du
+    //   calcul DYNAMIQUE `conseil.top3` — c'est-à-dire du top 3 de la course
+    //   `conseil.course`, qui peut être une AUTRE course que `course`.
+    //   Mesure : sélection figée R1C1 « PRIX A02 FIGEE » (chevaux 1,2) vs
+    //   calcul dynamique R2C1 « PRIX A02 DYNAMIQUE » (chevaux 8,9) ⇒ la carte
+    //   affichait le titre et la réunion de A avec le classement de B :
+    //     titreFige=true titreDyn=false lieuFige=true lieuDyn=false
+    //     classeAvecChevauxFiges=false classeAvecChevauxDyn=true
+    //
+    //   CORRECTIF : le classement est dérivé de la course EFFECTIVEMENT
+    //   AFFICHÉE, par le même accesseur que le calcul dynamique
+    //   (`partantsParRangIA`, qui exclut les hors-course). Ainsi titre,
+    //   réunion, classement et navigation désignent une seule et même course.
+    //
+    //   La sélection HISTORIQUE figée n'est pas réécrite : `_selectionsFigees`
+    //   conserve ses numéros et son type de pari tels qu'enregistrés ; seule
+    //   la source du classement affiché change. Aucune formule, aucun seuil,
+    //   aucune capture historique n'est modifié.
+    final top3 = course.partantsParRangIA.take(3).toList();
     final lieu = reunion?.lieu ?? '';
     // ── Statut course : terminée si l'heure de départ est passée ──
     final courseTerminee = course.heureDateTime.isBefore(DateTime.now());
@@ -1853,9 +1875,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: LigneDoubleCompacte(
                             course: course,
                             reunion: reunion,
-                            // Règle de CET écran : le Conseil IA présente un
-                            // TOP3. La comparaison suit la même règle.
-                            nombreAffiche: 3,
+                            // Comparaison indépendante du TOP3 de l'aperçu :
+                            // cinq rangs pour observer les mouvements.
+                            nombreAffiche: 5,
                           ),
                         ),
                       ),
@@ -2730,14 +2752,96 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // ★ v10.24 — Carte "Journée Express" : top 3 courses selon critères Conseils IA
   // (déplacée ici depuis _ReunionCard — nécessite _reunions et context de _HomeScreenState)
+  //
+  // ★ BLOC 3 / LOT 3 — A01. AVANT : la provenance de la sélection était décidée
+  //   par le seul test `conseilCourses.isNotEmpty`. Or `coursesConseilIA` est
+  //   VIDE dans deux situations de sens OPPOSÉ :
+  //     (a) le bouton `conseils_filtres_actifs` est OFF (l'utilisateur a
+  //         désactivé les filtres) ;
+  //     (b) le bouton est ON avec des critères et ZÉRO correspondance.
+  //   Dans les deux cas, le repli remplissait silencieusement la carte avec
+  //   TOUTES les courses de la journée, et le cas (b) présentait cette
+  //   sélection générale comme… rien du tout (provenance « scores »).
+  //   APRÈS : l'état des filtres est lu sur `conseilsFiltresActifs` ET sur les
+  //   critères réellement renseignés. Trois cas distincts :
+  //     • filtrage effectif + correspondances → critères nommés + admissibles ;
+  //     • filtrage effectif + zéro correspondance → « aucune correspondance »,
+  //       JAMAIS de sélection générale de remplacement ;
+  //     • pas de filtrage effectif → tri réel des scores, décrit comme tel.
+  String _criteresConseilsLabel(AlertService svc) {
+    final parts = <String>[];
+    final types = svc.conseilsFiltresTypesParis;
+    final hippos = svc.conseilsFiltresHippodromes;
+    final discs = svc.conseilsFiltresDisciplines;
+    final confMin = svc.conseilsFiltresConfianceMin;
+    if (types.isNotEmpty) parts.add(types.take(2).join(' / '));
+    if (confMin > 0) parts.add('≥$confMin%');
+    if (hippos.isNotEmpty) parts.add(hippos.take(2).join(' / '));
+    if (discs.isNotEmpty) parts.add(discs.take(2).join(' / '));
+    return parts.join(' · ');
+  }
+
+  /// État « filtres actifs, zéro correspondance » : la carte reste visible et
+  /// nomme les critères, mais n'affiche AUCUNE course — surtout pas une
+  /// sélection générale de remplacement (consigne §3.1 A01).
+  Widget _buildJourneeExpressSansCorrespondance(bool isMatin, String criteres) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF0F2027), Color(0xFF1A1A3A)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFFFD700).withValues(alpha: 0.2)),
+      ),
+      child: Row(children: [
+        Text(isMatin ? '☀️' : '🌙', style: const TextStyle(fontSize: 20)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Journée Express',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+            const SizedBox(height: 4),
+            Text(
+              'Aucune course ne correspond à tes critères',
+              style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 13),
+            ),
+            if (criteres.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                criteres,
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.4), fontSize: 13),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ]),
+        ),
+        GestureDetector(
+          onTap: () => context.read<NavigationNotifier>().goTo(1),
+          child: const Text('Critères →',
+              style: TextStyle(color: Color(0xFF7C4DFF), fontSize: 13, fontWeight: FontWeight.bold)),
+        ),
+      ]),
+    );
+  }
+
   Widget _buildJourneeExpress() {
     final now = DateTime.now();
     final isMatin = now.hour < 13;
     final alertSvc = AlertService.instance;
     final conseilCourses = alertSvc.coursesConseilIA;
 
+    // ★ A01 : le filtrage n'est « effectif » que si le bouton est ON **et**
+    //   qu'au moins un critère est renseigné.
+    final criteresLabel = _criteresConseilsLabel(alertSvc);
+    final filtrageEffectif = alertSvc.conseilsFiltresActifs && criteresLabel.isNotEmpty;
+
     final List<({ZtCourse course, ZtReunion reunion})> top3;
-    if (conseilCourses.isNotEmpty) {
+    if (filtrageEffectif) {
       top3 = conseilCourses
           .where((e) => e.course.heureDateTime.isAfter(now.subtract(const Duration(minutes: 30))))
           .toList()
@@ -2762,6 +2866,12 @@ class _HomeScreenState extends State<HomeScreen> {
         return sB.compareTo(sA);
       });
       top3 = all;
+    }
+
+    // ★ A01 : filtrage effectif + zéro correspondance → état dédié. Ne JAMAIS
+    //   retomber sur une sélection générale.
+    if (filtrageEffectif && top3.isEmpty) {
+      return _buildJourneeExpressSansCorrespondance(isMatin, criteresLabel);
     }
 
     // ★ v10.55 : état vide visible au lieu de SizedBox.shrink().
@@ -2802,7 +2912,12 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     final items = top3.take(3).toList();
-    final source = conseilCourses.isNotEmpty ? '🎯 Selon tes critères' : '🏆 Meilleures scores IA';
+    // ★ A01 : la provenance suit l'état RÉEL du filtrage, jamais `isNotEmpty`.
+    final source = filtrageEffectif
+        ? (criteresLabel.isNotEmpty
+            ? '🎯 Selon tes critères ($criteresLabel)'
+            : '🎯 Selon tes critères')
+        : '🏆 Meilleures scores IA';
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),

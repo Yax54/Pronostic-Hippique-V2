@@ -1810,7 +1810,8 @@ class _ConseilCard extends StatelessWidget {
                     child: LigneDoubleCompacte(
                       course: course,
                       reunion: reunion,
-                      nombreAffiche: nbSelectionAffiche,
+                      // Comparaison sur cinq rangs, indépendante du conseil.
+                      nombreAffiche: 5,
                       taillePastille: 24,
                       afficherNoms: false,
                     ),
