@@ -5131,6 +5131,8 @@ class IaMemoryService extends ChangeNotifier {
           : (partantsClasses.isNotEmpty ? partantsClasses.length : null),
       // ★ ARB-A7 : ici les criteres sont REELLEMENT recalcules avec le code
       //   courant : la marque doit donc etre celle d'AUJOURD'HUI, pas l'ancienne.
+      // La mesure antérieure à la course est immuable, y compris si absente.
+      captureProbabilites: idx >= 0 ? _pronostics[idx].captureProbabilites : null,
       versionFormule: kVersionFormuleCriteres,
     );
 

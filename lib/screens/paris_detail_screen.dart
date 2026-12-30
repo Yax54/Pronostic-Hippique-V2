@@ -26,6 +26,7 @@ import '../services/referentiel_paris_pmu.dart'; // ★ ÉTAPE 3 — codes API c
 import '../services/branchement_verdict_course.dart'; // ★ B-4.5 — verdict officiel
 import '../services/affichage_gain_structure.dart'; // ★ B-4.5 — affichage structuré
 import '../services/ia_pronostic_engine.dart';
+import '../services/data_refresh_service.dart';
 //  ★ G.41 — LA FICHE T0 PERSISTÉE EST LUE D'ABORD. Une capture enregistrée au
 //    départ du pari reste affichable même quand la course a quitté le programme
 //    courant : c'est le même chemin que `mes_paris_screen` (G.16).
@@ -94,6 +95,7 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
         if (mounted) setState(() {});
       },
     );
+    DataRefreshService.instance.addListener(_suivrePublication);
     _charger();
     WidgetsBinding.instance.addPostFrameCallback((_) => _chargerRapportsPmu());
   }
@@ -189,8 +191,38 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
     return '${jours[dt.weekday - 1]} ${dt.day.toString().padLeft(2,'0')}/${dt.month.toString().padLeft(2,'0')}';
   }
 
+  // L'onglet IA décrit la course courante. L'identité et la mise du
+  // ticket restent celles de l'enregistrement ouvert.
+  void _suivrePublication() {
+    if (!mounted || _loading || _course == null) return;
+    final tc = widget.tracked;
+    for (final r in DataRefreshService.instance.reunions) {
+      for (final c in r.courses) {
+        if (!identiteCourseDemontree(
+          numReunionTicket: tc.numReunion,
+          numCourseTicket: tc.numCourse,
+          jourProgrammeTicket: tc.jourProgramme,
+          codeReunionCourse: r.code,
+          numCourseCourse: c.numCourse,
+          jourProgrammeCourse: c.jourProgrammeJjmmaaaa,
+        )) {
+          continue;
+        }
+        if (identical(c, _course)) return;
+        final actuel = IaPronosticEngine.genererPronostic(c.courseAnalyseIA, r.lieu);
+        setState(() {
+          _course = c;
+          _reunion = r;
+          _pronostic = actuel;
+        });
+        return;
+      }
+    }
+  }
+
   @override
   void dispose() {
+    DataRefreshService.instance.removeListener(_suivrePublication);
     _countdownTimer?.cancel();
     _tabController.dispose();
     super.dispose();
@@ -205,6 +237,8 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
       body: NestedScrollView(
         headerSliverBuilder: (_, __) => [
           _buildAppBar(),
+          // Le signalement dépend de la course, sa hauteur des numéros reçus.
+          SliverToBoxAdapter(child: _signalementHorsCourse()),
         ],
         body: _loading
             ? const Center(
@@ -226,6 +260,39 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
   }
 
   // ── AppBar ────────────────────────────────────────────────────────────────
+
+  // L'alerte établit le changement de statut, pas le succès du recalcul.
+  // Une zone indépendante de l'en-tête fixe garde tous les numéros lisibles.
+  Widget _signalementHorsCourse() {
+    final tc = widget.tracked;
+    final numeros = widget.alertSvc.disqPourCourseIdentite(
+      numReunion: tc.numReunion,
+      numCourse: tc.numCourse,
+      jourProgramme: tc.jourProgramme,
+    );
+    if (numeros.isEmpty) return const SizedBox.shrink();
+    const orange = Color(0xFFFF6F00);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: orange.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: orange.withValues(alpha: 0.5)),
+      ),
+      child: Row(children: [
+        const Icon(Icons.warning_amber_rounded, color: orange, size: 14),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            'DQ/Retrait détecté : ${numeros.map((n) => "N°$n").join(", ")}',
+            style: const TextStyle(
+                color: orange, fontSize: 11, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ]),
+    );
+  }
 
   SliverAppBar _buildAppBar() {
     final tc = widget.tracked;
@@ -336,52 +403,6 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
                       style: const TextStyle(color: Colors.white54, fontSize: 14),
                     ),
                   ]),
-                  // ── Badge DQ (si des chevaux ont été disqualifiés/retirés) ──
-                  Builder(builder: (ctx) {
-                    // ★ MANDAT IDENTITE (§6) — lecture par identité OFFICIELLE
-                    //   (jour du programme + R + C) : `tc.key` retombe sur
-                    //   `heureDepart` quand le jour est inconnu, ce qui pourrait
-                    //   lire les DQ d'une autre course de mêmes numéros.
-                    final disqNums = widget.alertSvc.disqPourCourseIdentite(
-                      numReunion: tc.numReunion,
-                      numCourse: tc.numCourse,
-                      jourProgramme: tc.jourProgramme,
-                    );
-                    if (disqNums.isEmpty) return const SizedBox.shrink();
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFF6F00).withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                              color: const Color(0xFFFF6F00).withValues(alpha: 0.5)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.warning_amber_rounded,
-                                color: Color(0xFFFF6F00), size: 14),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                '⚠️ DQ/Retrait détecté : '
-                                '${disqNums.map((n) => "N°$n").join(", ")}\n'
-                                'Pronostic IA recalculé sans ces chevaux',
-                                style: const TextStyle(
-                                  color: Color(0xFFFF6F00),
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }),
                   const SizedBox(height: 10),
                   if (_course != null) _buildCourseInfoChips(),
                 ],
@@ -524,10 +545,14 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
 
   Widget _buildMyHorseCard(
       String nom, int? num, double? mise, ZtPartant? partant) {
-    final scoreColor = partant != null
+    final scoreColor = partant != null && !partant.estHorsCourse
         ? Color(IaPronosticEngine.scoreColor(partant.scoreIA))
         : Colors.white38;
-    final label = partant?.labelIA ?? (num != null ? 'N°$num' : 'Sélection');
+    final label = partant != null && partant.estHorsCourse
+        ? (const {'DISQUALIFIE', 'DISQUALIFIED'}.contains(partant.statutPmu.toUpperCase())
+            ? 'DQ — Disqualifié'
+            : 'Hors course — ${partant.statutPmu}')
+        : partant?.labelIA ?? (num != null ? 'N°$num' : 'Sélection');
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -588,7 +613,7 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
                     ],
                   ]),
             ),
-            if (partant != null)
+            if (partant != null && !partant.estHorsCourse)
               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Text(
                   '${partant.scoreIA.toStringAsFixed(0)}/100',
@@ -617,7 +642,7 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
                     fontWeight: FontWeight.bold),
                 textAlign: TextAlign.center),
           ),
-          if (partant != null && partant.explicationIA.isNotEmpty) ...[
+          if (partant != null && !partant.estHorsCourse && partant.explicationIA.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text(
               partant.explicationIA,
@@ -1709,7 +1734,7 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
   // ── Onglet 2 : Pronostic IA ───────────────────────────────────────────────
 
   Widget _buildTabPronosticIA() {
-    if (_pronostic == null) {
+    if (_pronostic == null || _course?.partantsActifsIA.isEmpty == true) {
       return const Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -1756,7 +1781,7 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
           // ── Pronostic PMU (favoris par cote) ──
           if (_course != null) ...[ 
             const SizedBox(height: 16),
-            _buildPMUPronostic(_course!),
+            _buildPMUPronostic(_course!.courseAnalyseIA),
           ],
         ],
       ),

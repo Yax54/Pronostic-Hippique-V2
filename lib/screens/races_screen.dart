@@ -201,14 +201,14 @@ class _RacesScreenState extends State<RacesScreen> {
   bool _synchronisationNecessaire({
     required bool aDesDonnees,
     required String? erreurService,
-    required int nbReunionsService,
+    required List<ZtReunion> reunionsService,
   }) {
     if (aDesDonnees) {
       // Données disponibles : on synchronise si l'écran porte encore un
       // message d'échec ou un loader, ou si le nombre de réunions a changé.
       if (_loading) return true;
       if (_error != null) return true;
-      return _reunions.length != nbReunionsService;
+      return !identical(_reunions, reunionsService);
     }
     // Aucune donnée : on ne pose le message de panne QUE s'il diffère.
     if (_loading) return true;
@@ -250,17 +250,16 @@ class _RacesScreenState extends State<RacesScreen> {
         //     • programme vide  → `_error == null` (l'issue est une réussite)
         //     • données déjà chargées → jamais effacées par une tentative ratée
         //     • récupération réussie  → `_error` repasse à `null`
-        final nbReunionsService = svc.reunions.length;
         if (_synchronisationNecessaire(
             aDesDonnees: aDesDonnees,
             erreurService: erreurService,
-            nbReunionsService: nbReunionsService)) {
+            reunionsService: svc.reunions)) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted || !_estAujourdhui) return;
             final bool changeEncore = _synchronisationNecessaire(
                 aDesDonnees: aDesDonnees,
                 erreurService: erreurService,
-                nbReunionsService: nbReunionsService);
+                reunionsService: svc.reunions);
             if (!changeEncore) return;
             setState(() {
               if (aDesDonnees) {

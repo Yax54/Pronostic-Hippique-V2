@@ -4707,6 +4707,7 @@ class AlertService extends ChangeNotifier {
       // On passe par la clé de la course pour trouver la ZtCourse correspondante.
       await _triggerReanalyseCourse(
         tc: tc,
+        statutsOfficiels: statuts,
         disqualifies: disqPendant,
         retraits: retraitsAvant,
       );
@@ -4743,6 +4744,7 @@ class AlertService extends ChangeNotifier {
   /// Rend `true` seulement si un recalcul a réellement été effectué et
   /// réinjecté. Aucun cours minimal n'est inventé.
   Future<bool> _triggerReanalyseCourse({
+    required Map<int, String> statutsOfficiels,
     required TrackedCourse tc,
     List<int> disqualifies = const [],
     List<int> retraits = const [],
@@ -4807,6 +4809,7 @@ class AlertService extends ChangeNotifier {
         courseKey: memKey,
         course: ztCourse,
         codeReunionSource: foundReunion.code,
+        statutsOfficiels: statutsOfficiels,
         disqualifies: disqualifies,
         retraits: retraits,
       );

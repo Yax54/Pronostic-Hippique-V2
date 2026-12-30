@@ -257,6 +257,20 @@ class _Compteurs {
   void _surMemoire() => memoire++;
 }
 
+// A53 — la publication conserve les six officiels et ne classe que les cinq actifs.
+List<int> _actifsPubliesR1C1() {
+  final course = DataRefreshService.instance.reunions
+      .singleWhere((r) => r.code == 'R1').courses
+      .singleWhere((c) => c.numCourse == 1);
+  expect(_numerosEnRam('R1', 1), [1, 2, 3, 4, 5, 6]);
+  final six = course.partants.singleWhere((p) => p.numInt == 6);
+  expect([six.statutPmu, six.rang, six.scoreIA], ['NON_PARTANT', 0, 0.0]);
+  final actifs = course.partantsParRangIA.map((p) => p.numInt).toList();
+  expect(actifs, unorderedEquals([1, 2, 3, 4, 5]));
+  expect(course.partantsParRangIA.map((p) => p.rang), [1, 2, 3, 4, 5]);
+  return actifs;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -301,8 +315,8 @@ void main() {
     expect(await _blobPronosticsPresent(), isTrue,
         reason: '★ l\'écriture disque a bien eu lieu');
 
-    // ── RAM `_reunions` : la course réinjectée n'a plus que 5 partants.
-    final List<int> apres = _numerosEnRam('R1', 1);
+    // ── RAM `_reunions` : la course réinjectée n'a plus que 5 partants actifs.
+    final List<int> apres = _actifsPubliesR1C1();
     expect(apres.length, 5, reason: '★ réinjection RAM (mesuré : $apres)');
     expect(apres.contains(6), isFalse);
 

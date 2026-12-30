@@ -1696,6 +1696,7 @@ class DataRefreshService extends ChangeNotifier {
     required String codeReunionSource,
     List<int> disqualifies = const [],
     List<int> retraits     = const [],
+    Map<int, String> statutsOfficiels = const {},
   }) async {
     // ★ B5c-RDR-01-c : capture AVANT tout `await` (il y en a un dans
     //   `invaliderEtRecalculer`). Voir la garde placée avant la mutation de
@@ -1729,77 +1730,26 @@ class DataRefreshService extends ChangeNotifier {
         return false;
       }
 
-      // ═══════════════════════════════════════════════════════════════════
-      //  ★ DÉFAUT CORRIGÉ — `disqualifies` / `retraits` ÉTAIENT UN MOTIF DE
-      //    JOURNALISATION, PAS UNE EXCLUSION.
-      //
-      //  ── MESURÉ AVANT CORRECTION (§2.3, sonde `zz_sonde_dq_dans_recalcul`) ──
-      //
-      //    Chevaux 1, 2, 3 au départ ; le n°2 officiellement DISQUALIFIÉ
-      //    (`disqualifies: [2]`) :
-      //      • `reAnalyserCourse` rendait `true` et réinjectait la course ;
-      //      • `scoresIA.keys` valait `[1, 2, 3]` — le DISQUALIFIÉ RESTAIT
-      //        dans le recalcul ;
-      //      • `partantsActifs` valait `[1, 2, 3]`, car le seul filtre était
-      //        `!p.estHorsCourse`, et `statutPmu` n'était jamais posé (le
-      //        parseur ne le transmettait pas : défaut jumeau corrigé dans
-      //        `zone_turf_service.dart`) ;
-      //      • les deux listes n'étaient lues qu'aux l. suivantes, pour
-      //        composer le libellé `'DQ: N°2'` / `'Retrait: N°…'`.
-      //
-      //  ── CE QUI CHANGE, ET RIEN DE PLUS ──────────────────────────────────
-      //
-      //    Les numéros explicitement EXCLUS par l'appelant — ceux dont la
-      //    source a dit qu'ils étaient disqualifiés ou retirés — sortent du
-      //    périmètre du calcul, au même titre qu'un `estHorsCourse`.
-      //
-      //    Aucune formule, aucun poids, aucun seuil, aucun critère : le
-      //    moteur reçoit simplement une liste de partants qui ne contient
-      //    plus le cheval disqualifié. Le contrat « aucun partant actif ⇒
-      //    refus » est inchangé et s'applique APRÈS exclusion.
-      //
-      //    ⚠️ NON-RÉINTRODUCTION : l'exclusion n'est pas mémorisée ici. Elle
-      //       est DURABLE parce que la source continue de publier le statut
-      //       et que le parseur le transporte désormais dans `statutPmu`
-      //       (`estHorsCourse` ⇒ exclu de toute réanalyse ultérieure, même
-      //       sans repasser les listes). Aucun état parallèle, aucune liste
-      //       persistée, aucun mécanisme nouveau.
-      // ═══════════════════════════════════════════════════════════════════
-      final Set<int> exclusExplicitement = <int>{
-        ...disqualifies,
-        ...retraits,
-      };
+      // Une alerte peut précéder la mise à jour des statuts du programme.
+      // Le motif exact publié par PMU prime sur la catégorie de l'alerte.
+      ZtPartant actualiser(ZtPartant p) {
+        final n = int.tryParse(p.numero);
+        if (n == null) return p;
+        final statut = statutsOfficiels[n];
+        if (statut != null) {
+          final misAJour = p.copyWith(statutPmu: statut);
+          if (misAJour.estHorsCourse) return misAJour;
+        }
+        if (p.estHorsCourse) return p;
+        if (disqualifies.contains(n)) return p.copyWith(statutPmu: 'DISQUALIFIE');
+        if (retraits.contains(n)) return p.copyWith(statutPmu: 'RETRAIT');
+        return p;
+      }
 
-      final partantsActifs = course.partants
-          .where((p) => !p.estHorsCourse)
-          .where((p) =>
-              !exclusExplicitement.contains(int.tryParse(p.numero) ?? -1))
-          .toList();
-      if (partantsActifs.isEmpty) return false;
-
-      // ★ CHANTIER 63 — RECONSTRUCTION REMPLACÉE PAR `copyWith`.
-      //
-      //   DÉFAUT MESURÉ AVANT CORRECTION : cette copie énumérait 11 champs sur
-      //   les 16 de `ZtCourse` et omettait `isQuarte`,
-      //   `isClassiqueSansMultiple` et `arriveeDefinitive`. Or `courseFiltre`
-      //   n'est pas jetable : il est RÉINJECTÉ dans `_reunions` plus bas
-      //   (l.1281), donc il devient l'objet que sert l'UI. La liste des
-      //   courses héritait ainsi d'une course dont les drapeaux PMU étaient
-      //   retombés à leurs valeurs par défaut, alors que seule la liste des
-      //   PARTANTS ACTIFS devait changer.
-      //
-      //   Deux modifications volontaires, et deux seulement :
-      //     • `partants`    : filtré aux partants actifs (contrat du filtrage) ;
-      //     • `dateStr`     : date effective, comme avant.
-      final courseFiltre =
-          course.copyWith(partants: partantsActifs, dateStr: course.dateStr);
-
-      final (partantsClasses, scoresCriteres) =
-          IaPronosticEngine.analyserCourseAvecCriteres(courseFiltre);
-      if (partantsClasses.isEmpty) return false;
-
-      final confiance = courseFiltre.confianceIA;
-
+      final officielle = course.copyWith(
+        partants: course.partants.map(actualiser).toList(),
+      );
+      final analyse = officielle.courseAnalyseIA;
       final mouvements = <String>[];
       if (disqualifies.isNotEmpty) {
         mouvements.add('DQ: ${disqualifies.map((n) => "N°$n").join(", ")}');
@@ -1809,13 +1759,36 @@ class DataRefreshService extends ChangeNotifier {
       }
       final infoMvt = mouvements.join(' | ');
 
-      await IaMemoryService.instance.invaliderEtRecalculer(
-        courseKey:           courseKey,
-        course:              courseFiltre,
-        partantsClasses:     partantsClasses,
-        scoresCriteres:      scoresCriteres,
-        confiance:           confiance,
-        raisonInvalidation:  infoMvt,
+      List<ZtPartant> classes = const [];
+      if (analyse.partants.isNotEmpty) {
+        final (partantsClasses, scoresCriteres) =
+            IaPronosticEngine.analyserCourseAvecCriteres(analyse);
+        if (partantsClasses.isEmpty) return false;
+        classes = partantsClasses;
+        final classee = analyse.copyWith(partants: classes);
+        await IaMemoryService.instance.invaliderEtRecalculer(
+          courseKey: courseKey,
+          course: classee,
+          partantsClasses: classes,
+          scoresCriteres: scoresCriteres,
+          confiance: classee.confianceIA,
+          raisonInvalidation: infoMvt,
+        );
+        final fiche = IaMemoryService.instance.getPronostic(courseKey);
+        if (fiche == null || fiche.resultatsReels ||
+            fiche.scoresIA.length != classes.length ||
+            classes.any((p) => fiche.scoresIA[p.numero] != p.scoreIA)) {
+          return false;
+        }
+      }
+
+      // Même à zéro actif, publier les statuts et neutraliser les anciens rangs.
+      // L'abstention ne doit ni fabriquer une fiche IA ni annoncer un succès.
+      final publiee = officielle.copyWith(
+        partants: ZtCourse.fusionnerOfficielsEtClassement(
+          officiels: officielle.partants,
+          actifsClasses: classes,
+        ),
       );
 
       // ═══════════════════════════════════════════════════════════════════
@@ -1854,6 +1827,7 @@ class DataRefreshService extends ChangeNotifier {
       //   PREMIÈRE course de ce numéro, y compris dans une AUTRE réunion et une
       //   AUTRE journée — une R2C1 recalculée écrasait une R1C1. Désormais la
       //   réunion parente ET le jour du programme sont exigés.
+      final avant = _reunions;
       bool reinjecte = false;
       for (int i = 0; i < _reunions.length; i++) {
         final r   = _reunions[i];
@@ -1869,12 +1843,9 @@ class DataRefreshService extends ChangeNotifier {
         );
         if (idx >= 0) {
           final newCourses = List<ZtCourse>.from(r.courses);
-          newCourses[idx] = courseFiltre;
-          _reunions[i] = ZtReunion(
-            code: r.code, lieu: r.lieu,
-            discipline: r.discipline, dateStr: r.dateStr,
-            courses: newCourses,
-          );
+          newCourses[idx] = publiee;
+          _reunions = List<ZtReunion>.of(_reunions)
+            ..[i] = r.copyWith(courses: newCourses);
           reinjecte = true;
           break;
         }
@@ -1888,6 +1859,45 @@ class DataRefreshService extends ChangeNotifier {
         return false;
       }
 
+      // Ne pas renouveler la durée de vie du programme à l'occasion d'une DQ.
+      final apres = _reunions;
+      final jour = id.jour!;
+      ZoneTurfService.remplacerProgrammeSiCourant(jour, avant, apres);
+      await _ecrireProtegeCache((prefs) async {
+        if (!identical(apres, _reunions)) return;
+        final cle = _cleCachePourDate(jour);
+        if (prefs.getInt('${cle}_ts') == null) return;
+        final brut = prefs.getString(cle);
+        if (brut == null || brut.isEmpty) return;
+        final liste = jsonDecode(brut) as List;
+        for (final bloc in liste.cast<Map<String, dynamic>>()) {
+          final courses = bloc['courses'] as List;
+          final pos = courses.indexWhere((json) {
+            final c = ZtCourse.fromJson(json);
+            return identiteCourseDemontree(
+              numReunionTicket: id.numReunion,
+              numCourseTicket: id.numCourse,
+              jourProgrammeTicket: jour,
+              codeReunionCourse: bloc['code'] as String,
+              numCourseCourse: c.numCourse,
+              jourProgrammeCourse: c.jourProgrammeJjmmaaaa,
+            );
+          });
+          if (pos < 0) continue;
+          courses[pos] = publiee.toJson();
+          if (!await prefs.setString(cle, jsonEncode(liste))) {
+            _derniereErreurCache = 'Recalcul : écriture refusée pour $cle';
+          }
+          break;
+        }
+      });
+      if (_estObsolete(generationAuDemarrage) || !identical(apres, _reunions)) {
+        return false;
+      }
+      if (classes.isEmpty) {
+        notifyListeners();
+        return false;
+      }
       debugPrint('[DataRefresh] ✅ Pronostic recalculé pour $courseKey'
           '${infoMvt.isNotEmpty ? " ($infoMvt)" : ""}');
       notifyListeners();

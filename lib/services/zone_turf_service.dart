@@ -194,6 +194,13 @@ class ZoneTurfService {
   static final Map<String, List<ZtReunion>> _cache = {};
   static final Map<String, DateTime> _cacheTime = {};
 
+  // Le cache réseau peut déjà contenir un programme plus récent.
+  // Une publication locale ne crée aucune entrée et ne change jamais le TTL.
+  static void remplacerProgrammeSiCourant(
+      String jour, List<ZtReunion> avant, List<ZtReunion> apres) {
+    if (identical(_cache[jour], avant)) _cache[jour] = apres;
+  }
+
   // ── Cache des HISTORIQUES DÉTAILLÉS (`performances-detaillees/pretty`) ──
   //
   //   MESURES QUI JUSTIFIENT CE CACHE (mesurées le 26/11/2026, pas supposées):

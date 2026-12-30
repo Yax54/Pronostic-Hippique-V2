@@ -9,6 +9,7 @@ import '../widgets/favori_button.dart'; // ★ v9.3
 import 'package:provider/provider.dart';
 import '../main.dart' show NavigationNotifier;
 import '../models/zt_models.dart';
+import '../utils/date_utils.dart' show identiteCourseDemontree;
 import '../services/ia_pronostic_engine.dart';
 import '../services/alert_service.dart';
 import '../services/data_refresh_service.dart';
@@ -56,6 +57,36 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   late PronosticIA _pronostic;
+  late ZtCourse _course;
+  late ZtReunion _reunion;
+
+  void _suivrePublication() {
+    if (!mounted || widget.lectureSeule) return;
+    final groupe = RegExp(r'^R([0-9]+)$').firstMatch(widget.reunion.code);
+    final numero = int.tryParse(groupe?.group(1) ?? '');
+    if (numero == null) return;
+    for (final r in DataRefreshService.instance.reunions) {
+      for (final c in r.courses) {
+        if (!identiteCourseDemontree(
+          numReunionTicket: numero,
+          numCourseTicket: widget.course.numCourse,
+          jourProgrammeTicket: widget.course.jourProgrammeJjmmaaaa,
+          codeReunionCourse: r.code,
+          numCourseCourse: c.numCourse,
+          jourProgrammeCourse: c.jourProgrammeJjmmaaaa,
+        )) {
+          continue;
+        }
+        if (identical(c, _course)) return;
+        setState(() {
+          _course = c;
+          _reunion = r;
+          _pronostic = IaPronosticEngine.genererPronostic(c.courseAnalyseIA, r.lieu);
+        });
+        return;
+      }
+    }
+  }
   // fix #5 : _viewMode supprimé (réservé futur, inutilisé)
 
   // Timer pour mettre à jour le statut "Paris fermés" en temps réel
@@ -64,16 +95,21 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
   @override
   void initState() {
     super.initState();
+    _course = widget.course;
+    _reunion = widget.reunion;
+    if (!widget.lectureSeule) {
+      DataRefreshService.instance.addListener(_suivrePublication);
+    }
     _tabController = TabController(length: 3, vsync: this);
     // fix #5 : _viewMode supprimé, listener conservé pour usage futur
     _tabController.addListener(() {});
     // ★ A53 (arbitrage) — LE PRONOSTIC EST GÉNÉRÉ SUR LES CHEVAUX ACTIFS.
     //   `genererPronostic` transmet la course au moteur : lui donner la course
     //   ENTIÈRE réintroduisait un cheval disqualifié dans les scores, le
-    //   classement et la recommandation. `widget.course` reste la liste
+    //   classement et la recommandation. `_course` reste la liste
     //   officielle (le cheval DQ demeure affiché avec son statut).
     _pronostic = IaPronosticEngine.genererPronostic(
-        widget.course.courseAnalyseIA, widget.reunion.lieu);
+        _course.courseAnalyseIA, _reunion.lieu);
     // Actualisation périodique du statut (Paris ouverts → fermés au départ)
     _statutTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
@@ -82,6 +118,9 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
 
   @override
   void dispose() {
+    if (!widget.lectureSeule) {
+      DataRefreshService.instance.removeListener(_suivrePublication);
+    }
     _statutTimer?.cancel();
     _tabController.dispose();
     super.dispose();
@@ -97,8 +136,8 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
       context.read<DataRefreshService>();
       showBetSheet(
         context,
-        reunion: widget.reunion,
-        course: widget.course,
+        reunion: _reunion,
+        course: _course,
         alertService: AlertService.instance,
         onBetPlaced: () {
           if (mounted) Navigator.pop(context);
@@ -130,10 +169,10 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
             _buildInfoBanner(),
             // Bouton Parier — masqué si terminée, grisé si sans cote PMU
             Builder(builder: (_) {
-              final courseTerminee = widget.course.heureDateTime
+              final courseTerminee = _course.heureDateTime
                   .isBefore(DateTime.now());
-              final sansCote = widget.course.partants.isNotEmpty &&
-                  widget.course.partants.every((p) => p.coteDecimale >= 99);
+              final sansCote = _course.partants.isNotEmpty &&
+                  _course.partants.every((p) => p.coteDecimale >= 99);
               if (!courseTerminee && !sansCote) {
                 return Padding(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
@@ -243,22 +282,22 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  widget.course.nom.isNotEmpty
-                      ? widget.course.nom
-                      : 'Course ${widget.course.numCourse}',
+                  _course.nom.isNotEmpty
+                      ? _course.nom
+                      : 'Course ${_course.numCourse}',
                   style: const TextStyle(color: Colors.white, fontSize: 14,
                       fontWeight: FontWeight.bold),
                   maxLines: 1, overflow: TextOverflow.ellipsis,
                 ),
                 Text(
-                  '${widget.reunion.lieu} • C${widget.course.numCourse} • ${widget.course.heure}',
+                  '${_reunion.lieu} • C${_course.numCourse} • ${_course.heure}',
                   style: TextStyle(color: Colors.white.withValues(alpha: 0.5),
                       fontSize: 14),
                 ),
               ],
             ),
           ),
-          if (widget.course.isQuinte)
+          if (_course.isQuinte)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
@@ -273,15 +312,15 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
             ),
           // ★ v9.3 : Bouton favori
           FavoriButton(
-            numR:       int.tryParse(widget.reunion.code.replaceAll('R', '')) ?? 1,
-            numC:       widget.course.numCourse,
-            nomCourse:  widget.course.nom.isNotEmpty ? widget.course.nom : 'Course \${widget.course.numCourse}',
-            hippodrome: widget.reunion.lieu,
-            scoreIA:    widget.course.partantsParRangIA.isNotEmpty
-                ? widget.course.partantsParRangIA.first.scoreIA : 0.0,
-            heure:      widget.course.heure,
-            distance:   widget.course.distance,
-            prix:       widget.course.prix,
+            numR:       int.tryParse(_reunion.code.replaceAll('R', '')) ?? 1,
+            numC:       _course.numCourse,
+            nomCourse:  _course.nom.isNotEmpty ? _course.nom : 'Course \${_course.numCourse}',
+            hippodrome: _reunion.lieu,
+            scoreIA:    _course.partantsParRangIA.isNotEmpty
+                ? _course.partantsParRangIA.first.scoreIA : 0.0,
+            heure:      _course.heure,
+            distance:   _course.distance,
+            prix:       _course.prix,
             size: 26,
           ),
         ],
@@ -309,20 +348,20 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _infoItem('⏰', widget.course.heure, 'Départ'),
+          _infoItem('⏰', _course.heure, 'Départ'),
           _divider(),
           // ★ BLOC 3 / LOT 2 — §2.4 : AFFICHAGE. Une seule unité garantie,
           //   que la source porte `'2100'` ou `'2100m'`. Le champ brut
-          //   `widget.course.distance` reste intact (calculs, favoris
+          //   `_course.distance` reste intact (calculs, favoris
           //   persistés, `toJson`) — cf. `_infoItem` ci-dessus et la ligne
           //   `distM` plus bas, qui continuent de lire la valeur brute.
-          _infoItem('📏', widget.course.distanceAffichee, 'Distance'),
+          _infoItem('📏', _course.distanceAffichee, 'Distance'),
           _divider(),
-          _infoItem('💰', '${widget.course.prix}€', 'Dotation'),
+          _infoItem('💰', '${_course.prix}€', 'Dotation'),
           _divider(),
-          _infoItem('🏇', '${widget.course.partants.length}', 'Partants'),
+          _infoItem('🏇', '${_course.partants.length}', 'Partants'),
           _divider(),
-          Flexible(child: _infoItem(widget.course.typeIcon, widget.course.type.isEmpty ? 'N/A' : widget.course.type, 'Type')),
+          Flexible(child: _infoItem(_course.typeIcon, _course.type.isEmpty ? 'N/A' : _course.type, 'Type')),
         ],
       ),
     );
@@ -428,7 +467,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
   }
 
   Widget _buildTabIA() {
-    final partantsIA = widget.course.partantsParRangIA;
+    final partantsIA = _course.partantsParRangIA;
 
     return ListView(
       padding: const EdgeInsets.all(12),
@@ -445,8 +484,8 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
         //   §31 : aucune fonctionnalité existante n'est remplacée ; cette
         //   carte s'AJOUTE à celles qui précèdent.
         BlocDoublePronostic(
-          course: widget.course,
-          reunion: widget.reunion,
+          course: _course,
+          reunion: _reunion,
           nombreAffiche: 5, // ★ §7 : la fiche course affiche un TOP5
         ),
         const SizedBox(height: 12),
@@ -462,7 +501,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
         //      D4 a vu, comparé et retenu, avec la provenance de la table qui
         //      a produit les probabilités.
         PanneauDiagnosticDecisionnelD4(
-          course: widget.course,
+          course: _course,
           scoresClasses: _pronostic.top5,
         ),
         const SizedBox(height: 12),
@@ -471,7 +510,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
         const SizedBox(height: 8),
         ...partantsIA.map((p) => _buildPartantCardIA(p)),
         // ★ v9.92 : Outsiders systématiques
-        _buildOutsidersSystematiques(widget.course),
+        _buildOutsidersSystematiques(_course),
         const SizedBox(height: 80),
       ],
     );
@@ -537,11 +576,11 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
                 //   recommandation « Tiercé » (cas mesuré A26-COEX-4.2).
                 TypePariBadge(
                   type:      _typePariDuPronostic(),
-                  numeros:   widget.course.partantsParRangIA
+                  numeros:   _course.partantsParRangIA
                       .take(_nbChevauxDuPronostic())
                       .map((p) => p.numero).toList(),
-                  nomFavori: widget.course.partantsParRangIA.isNotEmpty
-                      ? widget.course.partantsParRangIA.first.nom : null,
+                  nomFavori: _course.partantsParRangIA.isNotEmpty
+                      ? _course.partantsParRangIA.first.nom : null,
                 ),
                 const SizedBox(height: 8),
                 Container(
@@ -567,11 +606,11 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
             );
           }),
           // ★ v9.85 : Phrase IA contextuelle sous le conseil
-          if (widget.course.partantsParRangIA.isNotEmpty) ...[
+          if (_course.partantsParRangIA.isNotEmpty) ...[
             const SizedBox(height: 8),
             IaSpeechWidget(
-              score: widget.course.partantsParRangIA.first.scoreIA,
-              nomCheval: widget.course.partantsParRangIA.first.nom,
+              score: _course.partantsParRangIA.first.scoreIA,
+              nomCheval: _course.partantsParRangIA.first.nom,
               compact: true,
             ),
           ],
@@ -652,14 +691,14 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
           ),
           // ── Arrivée réelle PMU ──
           Builder(builder: (_) {
-            final isTerminee = widget.course.heureDateTime
+            final isTerminee = _course.heureDateTime
                 .isBefore(DateTime.now().subtract(const Duration(minutes: 90)));
             final courseKey = buildCourseKey(
-              reunionCode: widget.reunion.code,
-              numCourse: widget.course.numCourse,
-              dateStr: widget.course.dateStr,
+              reunionCode: _reunion.code,
+              numCourse: _course.numCourse,
+              dateStr: _course.dateStr,
             );
-            final selIA = widget.course.partantsParRangIA
+            final selIA = _course.partantsParRangIA
                 .take(5)
                 .map((p) => p.numero)
                 .toList();
@@ -668,10 +707,10 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
               child: ArriveReelleWidget(
                 courseKey: courseKey,
                 isTerminee: isTerminee,
-                heureDepart: widget.course.heureDateTime, // ★ v9.6
+                heureDepart: _course.heureDateTime, // ★ v9.6
                 selectionIA: selIA,
                 compact: false,
-                isClassiqueSansMultiple: widget.course.isClassiqueSansMultiple, // ★ v9.93
+                isClassiqueSansMultiple: _course.isClassiqueSansMultiple, // ★ v9.93
                 // ★ R1 : la consultation ne déclenche aucune récupération
                 autoriserRecuperation: !widget.lectureSeule,
                 // ★ L2-2 : la source officielle complète (L0, ex æquo
@@ -687,7 +726,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
             );
           }),
           // Pronostic ZT officiel
-          if (widget.course.pronosticZt.isNotEmpty) ...[
+          if (_course.pronosticZt.isNotEmpty) ...[
             const SizedBox(height: 12),
             const Divider(color: Colors.white12, height: 1),
             const SizedBox(height: 10),
@@ -696,7 +735,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
                 Text('📊 Pronostic PMU : ',
                     style: TextStyle(color: Colors.white.withValues(alpha: 0.6),
                         fontSize: 14)),
-                ...widget.course.pronosticZt.map((n) => Container(
+                ..._course.pronosticZt.map((n) => Container(
                   margin: const EdgeInsets.only(right: 4),
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
@@ -901,16 +940,16 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
           // ★ v9.93 — Mouvement de cote (critère R) — affichage complet
           Builder(builder: (_) {
             final courseKey = buildCourseKey(
-              reunionCode: widget.reunion.code,
-              numCourse:   widget.course.numCourse,
-              dateStr:     widget.course.dateStr,
+              reunionCode: _reunion.code,
+              numCourse:   _course.numCourse,
+              dateStr:     _course.dateStr,
             );
-            final dansFenetre = CoteTrackerService.instance.estDansFenetre(widget.course);
+            final dansFenetre = CoteTrackerService.instance.estDansFenetre(_course);
             final mouv = CoteTrackerService.instance.mouvementPourPartant(courseKey, p.numero);
 
             // Hors fenêtre — afficher le compte à rebours si < 90 min
             if (!dansFenetre) {
-              final diff = widget.course.heureDateTime.difference(DateTime.now()).inMinutes;
+              final diff = _course.heureDateTime.difference(DateTime.now()).inMinutes;
               if (diff > 30 && diff <= 90) {
                 return Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -1012,7 +1051,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
           //  aucun tri. La source est la même que celle de la notification et
           //  de la détection (voir `CoordinationSurveillanceElo`).
           //
-          //  ⚠️ `widget.course.type` est la discipline RÉELLE de la course :
+          //  ⚠️ `_course.type` est la discipline RÉELLE de la course :
           //     c'est exactement celle utilisée pour lire/écrire la clé ELO
           //     (`EloService.normaliserDiscipline`), donc aucune divergence.
           Padding(
@@ -1021,7 +1060,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
               alignment: Alignment.centerLeft,
               child: BadgeEloProgression(
                 nomCheval: p.nom,
-                discipline: widget.course.type,
+                discipline: _course.type,
               ),
             ),
           ),
@@ -1031,7 +1070,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
             Row(children: [
               const SizedBox(width: 42),
               Builder(builder: (ctx) {
-                final course = widget.course;
+                final course = _course;
                 // ⚠️ MÊME DÉFAUT D'ENCODAGE QUE `_scorePlaceDepart` : le
                 //    producteur émet « Attelé »/« Monté » avec accent, le test
                 //    portait sur « attele » sans accent. La neutralisation des
@@ -1153,7 +1192,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
   // ONGLET 2 : VUE CLASSIQUE (tous les partants)
   // ──────────────────────────────────────────────────────────────────
   Widget _buildTabClassique() {
-    final partants = [...widget.course.partants]
+    final partants = [..._course.partants]
       ..sort((a, b) => a.numInt.compareTo(b.numInt));
 
     return ListView(
@@ -1201,6 +1240,11 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
               children: [
                 Text(p.nom, style: const TextStyle(color: Colors.white,
                     fontSize: 14, fontWeight: FontWeight.w700)),
+                if (p.estHorsCourse)
+                  Text(const {'DISQUALIFIE', 'DISQUALIFIED'}.contains(p.statutPmu.toUpperCase())
+                      ? 'DQ — Disqualifié'
+                      : 'Hors course — ${p.statutPmu}',
+                      style: const TextStyle(color: Colors.orangeAccent)),
                 const SizedBox(height: 4),
                 Row(
                   children: [
@@ -1229,7 +1273,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
                 //   « tous les partants » (source identique).
                 BadgeEloProgression(
                   nomCheval: p.nom,
-                  discipline: widget.course.type,
+                  discipline: _course.type,
                 ),
                 // Musique colorée
                 if (p.musique.isNotEmpty)
@@ -1277,7 +1321,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
   // ONGLET 3 : STATS
   // ──────────────────────────────────────────────────────────────────
   Widget _buildTabStats() {
-    final partants = widget.course.partants;
+    final partants = _course.partants;
     if (partants.isEmpty) {
       return const Center(child: Text('Pas de données',
           style: TextStyle(color: Colors.white38)));
@@ -1337,7 +1381,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
   }
 
   Widget _buildIADistributionChart() {
-    final partants = widget.course.partantsParRangIA;
+    final partants = _course.partantsParRangIA;
     final maxScore = partants.isNotEmpty
         ? partants.map((p) => p.scoreIA).reduce((a, b) => a > b ? a : b)
         : 100.0;
@@ -1505,7 +1549,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
   }
 
   Widget _buildFormeGlobale() {
-    final partants = widget.course.partants;
+    final partants = _course.partants;
     int nbBonneForme = 0;
     int nbMoyenne = 0;
     int nbMauvaise = 0;

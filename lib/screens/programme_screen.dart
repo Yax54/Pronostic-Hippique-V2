@@ -108,11 +108,11 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
     // Mise à jour locale à chaque rebuild (rafraîchissement auto 15 min inclus)
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // Synchroniser si les données du service ont changé (longueur différente ou liste vide)
+      // Synchroniser si les données du service ont changé (nouvelle publication, même à effectif constant)
       final svcReunions = svc.reunions;
       final needsUpdate = svcReunions.isNotEmpty &&
           (_reunions.isEmpty ||
-           _reunions.length != svcReunions.length ||
+           !identical(_reunions, svcReunions) ||
            (!svc.loading && _loading));
       if (needsUpdate) {
         setState(() {
