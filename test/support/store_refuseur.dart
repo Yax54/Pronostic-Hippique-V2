@@ -43,6 +43,14 @@ class StoreRefuseur extends SharedPreferencesStorePlatform {
   final Map<String, Object> valeurs = <String, Object>{};
   final Set<String> refusees = <String>{};
 
+  /// ★ BLOC 3 / LOT 3 — A13 : COMPTEUR D'ÉCRITURES ACCEPTÉES.
+  ///
+  ///   Nécessaire pour prouver qu'un « Annuler » n'écrit RIEN : comparer le
+  ///   contenu ne suffirait pas (une écriture des mêmes valeurs laisserait le
+  ///   disque identique). Ce compteur rend le nombre d'écritures réellement
+  ///   ACCEPTÉES par le magasin ; une écriture refusée n'est pas comptée.
+  int ecrituresAcceptees = 0;
+
   /// Refuse l'écriture (et la suppression) des clés nommées, SANS suffixe
   /// `flutter.`. Rend le magasin pour un usage concis.
   StoreRefuseur refuser(List<String> cles) {
@@ -94,6 +102,7 @@ class StoreRefuseur extends SharedPreferencesStorePlatform {
   Future<bool> setValue(String valueType, String key, Object value) async {
     if (refusees.contains(key)) return false;
     valeurs[key] = value;
+    ecrituresAcceptees++;
     return true;
   }
 }

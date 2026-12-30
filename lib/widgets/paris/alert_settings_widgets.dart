@@ -8,6 +8,81 @@ import '../../services/alert_service.dart';
 //  Widget : Onglet Paramètres alertes (page complète)
 // ══════════════════════════════════════════════════════════════════════════════
 
+// ══════════════════════════════════════════════════════════════════════════
+//  ★ BLOC 3 / LOT 3 — A13 : CONFIRMATION COMMUNE DE LA REMISE À ZÉRO
+// ══════════════════════════════════════════════════════════════════════════
+//
+//  DÉFAUT MESURÉ AVANT CORRECTION : les DEUX entrées de remise à zéro
+//  (`Remettre par défaut` de l'onglet pleine page, `Réinitialiser` de la
+//  feuille) écrivaient IMMÉDIATEMENT, sans aucune confirmation. Un appui
+//  involontaire — la feuille est un panneau glissant, la cible est un petit
+//  TextButton gris — effaçait donc tous les réglages d'alertes sans retour
+//  possible.
+//
+//  CORRECTIF : une SEULE fonction de confirmation, partagée par les deux
+//  sites, qui ANNONCE LE PÉRIMÈTRE EXACT. Elle ne décide de rien : elle rend
+//  `true` seulement si l'utilisateur a validé. Les sites, eux, écrivent avec
+//  le mécanisme validé en A07 (`updateConfig` → booléen, tout-ou-rien, puis
+//  `rechargerDepuisLeDisque()` en cas de refus). Aucun mécanisme d'écriture
+//  n'est reconstruit ici.
+//
+//  ⚠️ CE QUE LA CONFIRMATION NE PROMET PAS : elle ne prétend pas « tout
+//  effacer ». Elle nomme ce qui est remis à zéro (réglages d'alertes) et dit
+//  explicitement ce qui n'est PAS touché (pronostics, paris, mémoire IA,
+//  sauvegardes).
+const String kTitreConfirmationResetAlertes =
+    'Remettre les paramètres d\'alerte par défaut ?';
+
+/// Périmètre EXACT annoncé à l'utilisateur avant toute écriture.
+const String kPerimetreResetAlertes =
+    'Ce qui est remis à zéro : les types d\'alertes (course imminente, '
+    'départ, course en cours, résultats, rappel de mise), le délai avant le '
+    'départ, la portée des courses, le conseil IA, la détection de cote en '
+    'chute, la dernière chance, le rappel quotidien (heure et minute), la '
+    'progression ELO et les préférences Sons / Vibrations.\n\n'
+    'Ce qui n\'est PAS modifié : vos pronostics, vos paris enregistrés, la '
+    'mémoire de l\'IA, les étoiles, le capital et les sauvegardes.';
+
+/// Demande la confirmation. Rend `true` UNIQUEMENT sur validation explicite.
+///
+/// `false` couvre : « Annuler », le retour Android (touche retour ou geste)
+/// et la fermeture du dialogue par appui à l'extérieur — toutes ces sorties
+/// rendent `null` à `showDialog`, donc jamais `true`.
+Future<bool> demanderConfirmationResetAlertes(BuildContext context) async {
+  final bool? confirme = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: const Color(0xFF0B1626),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: const Text(
+        kTitreConfirmationResetAlertes,
+        style: TextStyle(
+            color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold),
+      ),
+      content: const SingleChildScrollView(
+        child: Text(
+          kPerimetreResetAlertes,
+          style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.45),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text('Annuler',
+              style: TextStyle(color: Colors.white54, fontSize: 14)),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: const Text('Remettre par défaut',
+              style: TextStyle(
+                  color: Color(0xFFEF5350), fontWeight: FontWeight.bold)),
+        ),
+      ],
+    ),
+  );
+  return confirme == true;
+}
+
 class AlertSettingsTab extends StatefulWidget {
   final AlertService alertSvc;
   const AlertSettingsTab({super.key, required this.alertSvc});
@@ -303,6 +378,11 @@ class _AlertSettingsTabState extends State<AlertSettingsTab> {
             label: const Text('Remettre par défaut',
                 style: TextStyle(color: Colors.white38, fontSize: 15)),
             onPressed: () async {
+              // ★ BLOC 3 / LOT 3 — A13 : l'écriture IMMÉDIATE est supprimée.
+              //   Rien n'est modifié avant la validation explicite : ni la
+              //   RAM (`_config`), ni le disque.
+              if (!await demanderConfirmationResetAlertes(context)) return;
+              if (!mounted) return;
               setState(() => _config = AlertConfig.defaut);
               // ★ BLOC 3 / LOT 3 — A07 : la confirmation verte n'est plus
               //   affichée à l'aveugle. Elle n'apparaît que si l'écriture a
@@ -964,8 +1044,16 @@ class _AlertSettingsSheetState extends State<AlertSettingsSheet> {
                       fontWeight: FontWeight.bold)),
               const Spacer(),
               TextButton(
-                onPressed: () {
+                onPressed: () async {
+                  // ★ BLOC 3 / LOT 3 — A13 : MÊME confirmation qu'en pleine
+                  //   page. Un appui involontaire sur ce petit bouton gris,
+                  //   dans un panneau glissant, effaçait auparavant tous les
+                  //   réglages sans retour possible.
+                  if (!await demanderConfirmationResetAlertes(context)) return;
+                  if (!mounted) return;
                   setState(() => _config = AlertConfig.defaut);
+                  // ★ A07 : le refus d'écriture est réaligné et annoncé par
+                  //   `_save()`.
                   _save();
                 },
                 child: const Text('Réinitialiser',
