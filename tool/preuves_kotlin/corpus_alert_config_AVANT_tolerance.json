@@ -1,0 +1,373 @@
+{
+  "generePar": "test/bloc3_lot4_a31_parite_alert_config_test.dart",
+  "champs": [
+    "courseImminente",
+    "courseCommence",
+    "courseEnCours",
+    "resultats",
+    "rappelMise",
+    "minutesAvant",
+    "vibrations",
+    "sons",
+    "scopeToutes",
+    "scopeFavoris",
+    "scopeSuivies",
+    "activerConseilIA",
+    "activerCoteChute",
+    "activerDerniereChance",
+    "activerRappelQuotidien",
+    "rappelHeure",
+    "rappelMinute",
+    "activerProgressionElo"
+  ],
+  "defautsDart": [
+    true,
+    true,
+    false,
+    true,
+    true,
+    15,
+    true,
+    true,
+    true,
+    false,
+    false,
+    true,
+    true,
+    true,
+    false,
+    9,
+    0,
+    true
+  ],
+  "cas": {
+    "absent": {
+      "brut": null,
+      "champs": [
+        true,
+        true,
+        false,
+        true,
+        true,
+        15,
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        true,
+        false,
+        9,
+        0,
+        true
+      ],
+      "erreur": null
+    },
+    "vide": {
+      "brut": "{}",
+      "champs": [
+        true,
+        true,
+        false,
+        true,
+        true,
+        15,
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        true,
+        false,
+        9,
+        0,
+        true
+      ],
+      "erreur": null
+    },
+    "defautComplet": {
+      "brut": "{\"courseImminente\":true,\"courseCommence\":true,\"courseEnCours\":false,\"resultats\":true,\"rappelMise\":true,\"minutesAvant\":15,\"vibrations\":true,\"sons\":true,\"scopeToutes\":true,\"scopeFavoris\":false,\"scopeSuivies\":false,\"activerConseilIA\":true,\"activerCoteChute\":true,\"activerDerniereChance\":true,\"activerRappelQuotidien\":false,\"rappelHeure\":9,\"rappelMinute\":0,\"activerProgressionElo\":true}",
+      "champs": [
+        true,
+        true,
+        false,
+        true,
+        true,
+        15,
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        true,
+        false,
+        9,
+        0,
+        true
+      ],
+      "erreur": null
+    },
+    "fauxExplicites": {
+      "brut": "{\"courseImminente\":false,\"courseCommence\":false,\"courseEnCours\":false,\"resultats\":false,\"rappelMise\":false,\"vibrations\":false,\"sons\":false,\"scopeToutes\":false,\"scopeFavoris\":false,\"scopeSuivies\":false,\"activerConseilIA\":false,\"activerCoteChute\":false,\"activerDerniereChance\":false,\"activerRappelQuotidien\":false,\"rappelHeure\":0,\"rappelMinute\":0,\"activerProgressionElo\":false}",
+      "champs": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        15,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        0,
+        0,
+        false
+      ],
+      "erreur": null
+    },
+    "ancienScopeAlerte0": {
+      "brut": "{\"scopeAlerte\":0}",
+      "champs": [
+        true,
+        true,
+        false,
+        true,
+        true,
+        15,
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        true,
+        false,
+        9,
+        0,
+        true
+      ],
+      "erreur": null
+    },
+    "ancienScopeAlerte1": {
+      "brut": "{\"scopeAlerte\":1}",
+      "champs": [
+        true,
+        true,
+        false,
+        true,
+        true,
+        15,
+        true,
+        true,
+        false,
+        true,
+        false,
+        true,
+        true,
+        true,
+        false,
+        9,
+        0,
+        true
+      ],
+      "erreur": null
+    },
+    "ancienScopeAlerte2": {
+      "brut": "{\"scopeAlerte\":2}",
+      "champs": [
+        true,
+        true,
+        false,
+        true,
+        true,
+        15,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        true,
+        true,
+        false,
+        9,
+        0,
+        true
+      ],
+      "erreur": null
+    },
+    "ancienScopeAlerteHorsBornes": {
+      "brut": "{\"scopeAlerte\":9}",
+      "champs": [
+        true,
+        true,
+        false,
+        true,
+        true,
+        15,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        true,
+        true,
+        false,
+        9,
+        0,
+        true
+      ],
+      "erreur": null
+    },
+    "scopeSansToutes": {
+      "brut": "{\"scopeFavoris\":true}",
+      "champs": [
+        true,
+        true,
+        false,
+        true,
+        true,
+        15,
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        true,
+        false,
+        9,
+        0,
+        true
+      ],
+      "erreur": null
+    },
+    "scopePresentPrimeSurAncien": {
+      "brut": "{\"scopeFavoris\":true,\"scopeAlerte\":0}",
+      "champs": [
+        true,
+        true,
+        false,
+        true,
+        true,
+        15,
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        true,
+        false,
+        9,
+        0,
+        true
+      ],
+      "erreur": null
+    },
+    "scopeToutesFalsePrimeSurAncien": {
+      "brut": "{\"scopeToutes\":false,\"scopeAlerte\":0}",
+      "champs": [
+        true,
+        true,
+        false,
+        true,
+        true,
+        15,
+        true,
+        true,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+        false,
+        9,
+        0,
+        true
+      ],
+      "erreur": null
+    },
+    "bornes": {
+      "brut": "{\"minutesAvant\":30,\"rappelHeure\":23,\"rappelMinute\":59}",
+      "champs": [
+        true,
+        true,
+        false,
+        true,
+        true,
+        30,
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        true,
+        false,
+        23,
+        59,
+        true
+      ],
+      "erreur": null
+    },
+    "typeInadequeBool": {
+      "brut": "{\"courseImminente\":\"true\"}",
+      "champs": null,
+      "erreur": "_TypeError"
+    },
+    "typeInadequeDouble": {
+      "brut": "{\"minutesAvant\":3.7}",
+      "champs": null,
+      "erreur": "_TypeError"
+    },
+    "typeInadequeIntCommeBool": {
+      "brut": "{\"rappelMise\":1}",
+      "champs": null,
+      "erreur": "_TypeError"
+    },
+    "mixteInadequeEtChoixValide": {
+      "brut": "{\"rappelMise\":1,\"resultats\":false,\"rappelHeure\":7}",
+      "champs": null,
+      "erreur": "_TypeError"
+    },
+    "texteNonJson": {
+      "brut": "pas du json",
+      "champs": null,
+      "erreur": "FormatException"
+    },
+    "tableauJson": {
+      "brut": "[]",
+      "champs": null,
+      "erreur": "_TypeError"
+    },
+    "nombreJson": {
+      "brut": "42",
+      "champs": null,
+      "erreur": "_TypeError"
+    },
+    "nullJson": {
+      "brut": "null",
+      "champs": null,
+      "erreur": "_TypeError"
+    }
+  }
+}

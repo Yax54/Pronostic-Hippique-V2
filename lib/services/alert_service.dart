@@ -205,6 +205,25 @@ class AppAlert {
   /// ou historique sans liaison. Ne sert ni au calcul ni à la déduplication.
   final String? storageKeySuivi;
   final DateTime? heureDepart;  // heure réelle de la course (pour affichage)
+
+  /// ★ BLOC 3 / LOT 4 — A31 : PROVENANCE de l'alerte (événement d'origine),
+  /// ou `null` si elle n'est pas déclarée.
+  ///
+  /// PORTÉE EXACTE : ce champ ne sert QU'À la décision de l'ultime contrôle
+  /// avant émission (`AlertConfig` désactivé après mise en file) et à la
+  /// transport de la provenance dans la file V2 (champ `src`). Il ne modifie
+  /// AUCUNE règle métier : aucun seuil, aucun poids, aucun critère IA, aucun
+  /// identifiant, aucune déduplication.
+  ///
+  /// POURQUOI IL EST NÉCESSAIRE : `CatNotif.depart10` est un CANAL, pas un
+  /// ÉVÉNEMENT — elle reçoit `courseCommence` et les deux producteurs
+  /// `rappelMise` (confirmation de suivi, rappel quotidien). Sans provenance,
+  /// « raccorder le réglage correspondant » serait une devinette.
+  ///
+  /// RÉTROCOMPATIBILITÉ : `toJson` n'écrit la clé QUE si elle est non nulle
+  /// (même contrat que `jourProgramme` / `priseEnCharge`) — le cas historique
+  /// reste donc IDENTIQUE au caractère près, et `fromJson` d'une ancienne
+  /// sauvegarde rend `null`.
   // ★ R21 tour 19 (§2/§3) — ÉTAT DE PRISE EN CHARGE, DISTINCT DE L'ENREGISTREMENT.
   //
   //   SÉMANTIQUE, EXACTEMENT CE QUE LE SYSTÈME PEUT GARANTIR. Ce champ ne dit
@@ -249,6 +268,9 @@ class AppAlert {
   //       IDENTIQUE à l'ancien format. Rien à ignorer, rien à migrer.
   bool priseEnCharge;
 
+  /// ★ A31 — voir la déclaration sur `heureDepart` pour la portée exacte.
+  final String? provenance;
+
 
   AppAlert({
     required this.id,
@@ -264,6 +286,7 @@ class AppAlert {
     this.storageKeySuivi,
     this.heureDepart,
     this.priseEnCharge = true,
+    this.provenance,
   });
 
   Map<String, dynamic> toJson() => {
@@ -282,6 +305,9 @@ class AppAlert {
     if (jourProgramme != null) 'jourProgramme': jourProgramme,
     if (storageKeySuivi != null) 'storageKeySuivi': storageKeySuivi,
     'heureDepart': heureDepart?.toIso8601String(),
+    // ★ A31 — ÉCRIT SEULEMENT QUAND IL PORTE UNE INFORMATION (même contrat
+    //   que `jourProgramme` / `priseEnCharge`).
+    if (provenance != null) 'provenance': provenance,
     // ⚠️ ÉCRIT SEULEMENT QUAND IL PORTE UNE INFORMATION.
     //   Le cas normal (alerte prise en charge) est CELUI D'AVANT : le champ
     //   n'existe pas dans le JSON. Conséquence mesurée et voulue — un export
@@ -311,6 +337,7 @@ class AppAlert {
     //    n'est écrite que lorsqu'elle vaut `false` (échec avéré), donc son
     //    absence signifie « cas normal », c'est-à-dire prise en charge.
     priseEnCharge: j['priseEnCharge'] as bool? ?? true,
+    provenance: j['provenance'] is String ? j['provenance'] as String : null,
   );
 }
 
@@ -479,40 +506,83 @@ class AlertConfig {
     'activerProgressionElo':  activerProgressionElo,  // ★ R21 §ELO
   };
 
+  /// ★ BLOC 3 / LOT 4 — A31 : lecture TOLÉRANTE PAR CHAMP, alignée sur
+  /// `AlertConfigNative` (Kotlin).
+  ///
+  /// DÉFAUT MESURÉ AVANT CORRECTION (31/12/2026, corpus `corpus_alert_config`)
+  ///   `j['x'] as bool? ?? défaut` ne couvre QUE la clé ABSENTE. Un TYPE
+  ///   INADÉQUAT (`"true"`, `3.7`, `1`, `{}`, `[]`) LÈVE `_TypeError` ;
+  ///   l'exception remontait jusqu'au `catch` de `_load()`, et TOUTE la
+  ///   configuration retombait alors sur `AlertConfig.defaut` — y compris les
+  ///   réglages parfaitement valides que l'utilisateur avait choisis.
+  ///   Mesuré : 8 des 20 cas du corpus ; le cas
+  ///   `{"rappelMise":1,"resultats":false,"rappelHeure":7}` perdait
+  ///   `resultats=false` et `rappelHeure=7`.
+  ///
+  /// APRÈS : seul le champ fautif prend son défaut ; tous les autres sont
+  ///   restitués tels quels. C'est la règle déjà appliquée côté Kotlin.
+  ///
+  /// CE QUI N'EST PAS FAIT, VOLONTAIREMENT
+  ///   • AUCUNE écriture : une valeur corrompue n'est ni « réparée » ni
+  ///     effacée du disque par la lecture (le texte reste tel quel et sera
+  ///     relu à l'identique au démarrage suivant) ;
+  ///   • AUCUNE valeur n'est CONVERTIE : `"true"` n'est pas un booléen,
+  ///     `3.7` n'est pas un entier (`as bool?` / `as int?` le refusaient
+  ///     déjà) — donc aucune origine n'est inventée ;
+  ///   • les champs du PÉRIMÈTRE gardent leur migration d'origine
+  ///     (`scopeToutes` présent seul décide du branchement, sinon l'ancien
+  ///     index `scopeAlerte` 0/1/2 est migré et borné).
+  static bool _luBool(Object? v, bool defaut) => v is bool ? v : defaut;
+
+  static int _luInt(Object? v, int defaut) => v is int ? v : defaut;
+
+  /// Décode le TEXTE BRUT de la clé ; rend `null` s'il n'est pas un OBJET
+  /// JSON (texte non JSON, tableau, nombre, `null`). Dans ce cas il n'y a
+  /// aucun champ à préserver : l'appelant retombe sur `AlertConfig.defaut`.
+  static Map<String, dynamic>? decoderObjet(String? brut) {
+    if (brut == null) return null;
+    try {
+      final Object? d = json.decode(brut);
+      return d is Map<String, dynamic> ? d : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   factory AlertConfig.fromJson(Map<String, dynamic> j) {
     // ★ v10.16 : migration rétrocompatible depuis l'ancien scopeAlerte (index)
     bool defToutes = true, defFavoris = false, defSuivies = false;
     if (j.containsKey('scopeToutes')) {
       // Nouveau format v10.16
-      defToutes   = j['scopeToutes']  as bool? ?? true;
-      defFavoris  = j['scopeFavoris'] as bool? ?? false;
-      defSuivies  = j['scopeSuivies'] as bool? ?? false;
+      defToutes   = _luBool(j['scopeToutes'],  true);
+      defFavoris  = _luBool(j['scopeFavoris'], false);
+      defSuivies  = _luBool(j['scopeSuivies'], false);
     } else if (j.containsKey('scopeAlerte')) {
       // Ancien format : migrer l'index vers les flags
-      final idx = (j['scopeAlerte'] as int? ?? 0).clamp(0, 2);
+      final idx = _luInt(j['scopeAlerte'], 0).clamp(0, 2);
       defToutes  = idx == 0;
       defFavoris = idx == 1;
       defSuivies = idx == 2;
     }
     return AlertConfig(
-      activerCourseImminente: j['courseImminente'] as bool? ?? true,
-      activerCourseCommence:  j['courseCommence']  as bool? ?? true,
-      activerCourseEnCours:   j['courseEnCours']   as bool? ?? false,
-      activerResultats:       j['resultats']       as bool? ?? true,
-      activerRappelMise:      j['rappelMise']      as bool? ?? true,
-      minutesAvantDepart:     j['minutesAvant']    as int?  ?? 15,
-      vibrationsActivees:     j['vibrations']      as bool? ?? true,
-      sonsActives:            j['sons']            as bool? ?? true,
+      activerCourseImminente: _luBool(j['courseImminente'], true),
+      activerCourseCommence:  _luBool(j['courseCommence'],  true),
+      activerCourseEnCours:   _luBool(j['courseEnCours'],   false),
+      activerResultats:       _luBool(j['resultats'],       true),
+      activerRappelMise:      _luBool(j['rappelMise'],      true),
+      minutesAvantDepart:     _luInt(j['minutesAvant'],     15),
+      vibrationsActivees:     _luBool(j['vibrations'],      true),
+      sonsActives:            _luBool(j['sons'],            true),
       scopeToutes:            defToutes,
       scopeFavoris:           defFavoris,
       scopeSuivies:           defSuivies,
-      activerConseilIA:       j['activerConseilIA']       as bool? ?? true,
-      activerCoteChute:       j['activerCoteChute']       as bool? ?? true,
-      activerDerniereChance:  j['activerDerniereChance']  as bool? ?? true,
-      activerRappelQuotidien: j['activerRappelQuotidien'] as bool? ?? false,
-      rappelHeure:            j['rappelHeure']            as int?  ?? 9,
-      rappelMinute:           j['rappelMinute']           as int?  ?? 0,
-      activerProgressionElo:  j['activerProgressionElo']  as bool? ?? true,
+      activerConseilIA:       _luBool(j['activerConseilIA'],       true),
+      activerCoteChute:       _luBool(j['activerCoteChute'],       true),
+      activerDerniereChance:  _luBool(j['activerDerniereChance'],  true),
+      activerRappelQuotidien: _luBool(j['activerRappelQuotidien'], false),
+      rappelHeure:            _luInt(j['rappelHeure'],            9),
+      rappelMinute:           _luInt(j['rappelMinute'],           0),
+      activerProgressionElo:  _luBool(j['activerProgressionElo'],  true),
     );
   }
 
@@ -1479,7 +1549,22 @@ class AlertService extends ChangeNotifier {
       // Config
       final cfgStr = prefs.getString(_configKey);
       if (cfgStr != null) {
-        _config = AlertConfig.fromJson(json.decode(cfgStr) as Map<String, dynamic>);
+        // ★ A31 — LE DÉCODAGE NE LÈVE PLUS SUR UN CHAMP FAUTIF.
+        //
+        //   AVANT : `json.decode(cfgStr) as Map<String, dynamic>` puis
+        //   `AlertConfig.fromJson(...)`. Un type inadéquat dans UN champ
+        //   levait, l'exception fuyait jusqu'au `catch` de cette méthode, et
+        //   `_config` gardait alors la valeur d'initialisation
+        //   (`AlertConfig.defaut`) : TOUS les réglages valides étaient perdus.
+        //
+        //   APRÈS : `decoderObjet` rend `null` UNIQUEMENT si le texte n'est pas
+        //   un OBJET JSON. S'il l'est, `fromJson` est désormais tolérant par
+        //   champ et rend la configuration complète, seul le champ fautif
+        //   prenant son défaut.
+        //
+        //   ⚠️ AUCUNE ÉCRITURE : le texte corrompu reste sur le disque tel quel.
+        final Map<String, dynamic>? objet = AlertConfig.decoderObjet(cfgStr);
+        _config = objet != null ? AlertConfig.fromJson(objet) : AlertConfig.defaut;
       } else {
         // ★ ARB-42 §2 — LA CONFIG RAM NE SURVIT PAS À L'ABSENCE DE LA CLÉ.
         //
@@ -2152,6 +2237,11 @@ class AlertService extends ChangeNotifier {
     _addAlert(AppAlert(
       id: confirmedId,
       type: AlertType.rappelMise,
+      // ★ A31 — PROVENANCE : confirmation de suivi. Réglage applicable =
+      //   `activerRappelMise` (l'écran porte sur cette commande le libellé
+      //   « Rappel de mise » et le sous-titre « Confirmation quand vous
+      //   ajoutez un suivi »). Ce n'est PAS un rappel de mise avant départ.
+      provenance: ProvenanceNotif.confirmationSuivi,
       titre: '✅ Course suivie',
       message: '${course.nomCourse} — ${course.hippodrome}\n'
                'Mise enregistrée : ${course.miseEngagee != null ? fmtEuros(course.miseEngagee!) : '?'} €\n'
@@ -2805,6 +2895,10 @@ class AlertService extends ChangeNotifier {
       titre: alert.titre,
       message: alert.message,
       timestampMs: DateTime.now().millisecondsSinceEpoch,
+      // ★ A31 — PROVENANCE transmise à la file (champ optionnel `src`).
+      //   `null` quand l'alerte n'en porte pas ⇒ l'entrée reste, au caractère
+      //   près, l'ancien format (rétrocompatibilité totale).
+      src: alert.provenance,
     ).encoder();
 
     // ★ R21 §3/§5 — L'ENFILEMENT PASSE PAR LE PROPRIÉTAIRE NATIF UNIQUE.
@@ -3450,6 +3544,8 @@ class AlertService extends ChangeNotifier {
     _addAlert(AppAlert(
       id: id,
       type: AlertType.gainTardif,
+      // ★ A31 — gain officiel : même réglage que les résultats.
+      provenance: ProvenanceNotif.gainTardif,
       titre: titre,
       message: message,
       timestamp: DateTime.now(),
@@ -3633,6 +3729,9 @@ class AlertService extends ChangeNotifier {
     final bool ok = _addAlert(AppAlert(
       id: id,
       type: AlertType.conseilIA,
+      // ★ A31 — sonde de test du chemin de production ; provenance déclarée
+      //   pour que la porte ne soit pas laissée « inconnue ».
+      provenance: ProvenanceNotif.conseilIA,
       titre: titre,
       message: message,
       timestamp: DateTime.now(),
@@ -3701,6 +3800,9 @@ class AlertService extends ChangeNotifier {
     _addAlert(AppAlert(
       id:    alertId,
       type:  AlertType.courseImminente,
+      // ★ A31 — événement de course SANS réglage dédié dans AlertConfig :
+      //   aucun drapeau ne le commande, on n'en invente pas.
+      provenance: ProvenanceNotif.nonPartant,
       titre: '⚠️ Non-partant(s) — $nomCourse',
       message: '$numsStr retiré(s) de $nomCourse\n'
                '$hippodrome\n'
@@ -3832,6 +3934,8 @@ class AlertService extends ChangeNotifier {
     return _addAlert(AppAlert(
       id:          id,
       type:        AlertType.progressionElo,
+      // ★ A31 — progression ELO : réglage `activerProgressionElo`.
+      provenance: ProvenanceNotif.progressionElo,
       titre:       '📈 ${cheval.nom} — ELO en progression',
       message:     msg.toString(),
       timestamp:   DateTime.now(),
@@ -3872,6 +3976,8 @@ class AlertService extends ChangeNotifier {
     _addAlert(AppAlert(
       id:        dayKey,
       type:      AlertType.courseImminente,
+      // ★ A31 — résultats du jour : réglage `activerResultats`.
+      provenance: ProvenanceNotif.resultats,
       titre:     '🏁 Résultats PMU du jour disponibles',
       message:   '$label — Ouvrez l\'onglet IA Stats pour lancer '
                  'l\'analyse et améliorer les pronostics.',
@@ -4011,6 +4117,8 @@ class AlertService extends ChangeNotifier {
       _addAlert(AppAlert(
         id:        alertId,
         type:      AlertType.conseilIA,
+        // ★ A31 — conseil IA : réglage `activerConseilIA`.
+        provenance: ProvenanceNotif.conseilIA,
         titre:     '🎯 Nouvelle course dans tes critères',
         message:   '${item.course.nom} — $score% confiance, $typePari\n${item.reunion.lieu} • ${item.course.heure}',
         timestamp: DateTime.now(),
@@ -4204,6 +4312,10 @@ class AlertService extends ChangeNotifier {
     _addAlert(AppAlert(
       id:      todayKey,
       type:    AlertType.rappelMise,
+      // ★ A31 — rappel quotidien : réglages `activerRappelQuotidien` +
+      //   heure/minute. Ce n'est PAS un rappel de mise avant départ, même si
+      //   le type historique est `rappelMise`.
+      provenance: ProvenanceNotif.rappelQuotidien,
       titre:   '🌅 Bonjour — Pronostics du jour disponibles',
       message: '$nbStr\nOuvre l\'app pour voir les conseils IA.',
       timestamp: now,
@@ -4384,6 +4496,8 @@ class AlertService extends ChangeNotifier {
         _addAlert(AppAlert(
           id:      alertId,
           type:    AlertType.derniereChance,
+          // ★ A31 — dernière chance : réglage `activerDerniereChance`.
+          provenance: ProvenanceNotif.derniereChance,
           titre:   '⏰ Dernière chance ! Départ dans $diffMin min',
           message: '${item.course.nom}$topStr\n'
                    '${item.reunion.lieu} • ${item.course.heure}\n'
@@ -4477,6 +4591,9 @@ class AlertService extends ChangeNotifier {
           _addAlert(AppAlert(
             id: alertId,
             type: AlertType.courseImminente,
+            // ★ A31 — annonce « dans X minutes » : réglage
+            //   `activerCourseImminente` + `minutesAvant`.
+            provenance: ProvenanceNotif.courseImminente,
             titre: '⏰ Départ dans $diffMin min',
             message: '${tc.nomCourse}\n${tc.hippodrome} — ${_formatHeure(tc.heureDepart)}'
                      '${favorIaLine.isNotEmpty ? "\n$favorIaLine" : ""}',
@@ -4528,6 +4645,10 @@ class AlertService extends ChangeNotifier {
           _addAlert(AppAlert(
             id: '${(tc.storageKey ?? tc.key)}_depart_${tc.heureDepart.day}${tc.heureDepart.hour}${tc.heureDepart.minute}',
             type: AlertType.courseCommence,
+            // ★ A31 — DÉPART EFFECTIF : réglage `activerCourseCommence`.
+            //   Réduit à `depart10` par la catégorisation — la provenance est
+            //   donc ce qui permet de le distinguer des rappels `rappelMise`.
+            provenance: ProvenanceNotif.courseCommence,
             titre: '🏇 C\'est parti !',
             message: '${tc.nomCourse} démarre maintenant !'
                      '${selectionDepart.isNotEmpty ? "\n$selectionDepart" : ""}\n'
@@ -4555,6 +4676,8 @@ class AlertService extends ChangeNotifier {
           _addAlert(AppAlert(
             id: alertId,
             type: AlertType.courseEnCours,
+            // ★ A31 — course en cours : réglage `activerCourseEnCours`.
+            provenance: ProvenanceNotif.courseEnCours,
             titre: '🔴 Course en cours',
             message: '${tc.nomCourse} — ${tc.hippodrome}\n'
                      '${tc.nomCheval != null ? "Votre cheval : ${tc.nomCheval}" : ""}',
@@ -4695,6 +4818,8 @@ class AlertService extends ChangeNotifier {
         _addAlert(AppAlert(
           id: alertId,
           type: AlertType.courseEnCours,
+          // ★ A31 — disqualification : événement sans réglage dédié.
+          provenance: ProvenanceNotif.disqualification,
           titre: '⚠️ Disqualification — ${tc.nomCourse}',
           message: '$numsStr disqualifié(s) dans ${tc.nomCourse}\n'
                    '${tc.hippodrome}\n'
@@ -4716,6 +4841,8 @@ class AlertService extends ChangeNotifier {
         _addAlert(AppAlert(
           id: alertId,
           type: AlertType.courseImminente,
+          // ★ A31 — retrait : événement sans réglage dédié.
+          provenance: ProvenanceNotif.retrait,
           titre: '⚠️ Retrait — ${tc.nomCourse}',
           message: '$numsStr retiré(s) de ${tc.nomCourse}\n'
                    '${tc.hippodrome}\n'
@@ -4854,6 +4981,8 @@ class AlertService extends ChangeNotifier {
         _addAlert(AppAlert(
           id: alertId,
           type: AlertType.courseEnCours,
+          // ★ A31 — confirmation de re-analyse : événement sans réglage dédié.
+          provenance: ProvenanceNotif.reanalyse,
           titre: '🔄 Pronostic IA mis à jour — ${tc.nomCourse}',
           message: 'Suite au retrait de ${tous.map((n) => "N°$n").join(", ")}\n'
                    'Le pronostic IA a été recalculé sans ces chevaux.\n'
@@ -5643,6 +5772,8 @@ class AlertService extends ChangeNotifier {
       _addAlert(AppAlert(
         id: '${resultKey}_resultat',
         type: alertType,
+        // ★ A31 — résultat officiel : réglage `activerResultats`.
+        provenance: ProvenanceNotif.resultatOfficiel,
         titre: titre,
         message: messageResultat,
         timestamp: DateTime.now(),
@@ -5675,6 +5806,8 @@ class AlertService extends ChangeNotifier {
         _addAlert(AppAlert(
           id: '${resultKey}_disq_final',
           type: AlertType.courseEnCours,
+          // ★ A31 — DQ confirmé : événement sans réglage dédié.
+          provenance: ProvenanceNotif.disqualification,
           titre: '⚠️ DQ confirmé — arrivée officielle recalculée',
           message: '$disqStr disqualifié(s) — arrivée officielle :\n'
                    '$arriveeStr\n'

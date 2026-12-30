@@ -93,7 +93,8 @@ java -cp "$CP_COMPILATEUR" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   -classpath "$KC_STDLIB:$JSON_JAR:$ANDROID_JAR" \
   -d "$SORTIE/api" \
   "$PROD/FileNotifsNative.kt" \
-  "$PROD/NotifCodec.kt" > "$SORTIE/api.log" 2>&1
+  "$PROD/NotifCodec.kt" \
+  "$PROD/AlertConfigNative.kt" > "$SORTIE/api.log" 2>&1
 CODE_API=$?
 if [ "$CODE_API" -ne 0 ]; then
   echo "ECHEC : le code de production référence une API ABSENTE d'Android." >&2
@@ -117,6 +118,7 @@ java -cp "$CP_COMPILATEUR" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   -d "$SORTIE/principal" \
   "$PROD/FileNotifsNative.kt" \
   "$PROD/NotifCodec.kt" \
+  "$PROD/AlertConfigNative.kt" \
   2>&1 | grep -v "^warning:" || true
 
 if [ ! -d "$SORTIE/principal/com/racepredictor/predict" ]; then
@@ -135,6 +137,7 @@ java -cp "$CP_COMPILATEUR" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   -d "$SORTIE/harnais" \
   "$HARNAIS/src/FauxPrefs.kt" \
   "$HARNAIS/src/Harnais.kt" \
+  "$HARNAIS/src/HarnaisA31.kt" \
   2>&1 | grep -v "^warning:" || true
 
 if [ ! -d "$SORTIE/harnais/harnais" ]; then
@@ -150,5 +153,13 @@ echo "════════════════════════�
 java -cp "$SORTIE/stubs:$SORTIE/principal:$SORTIE/harnais:$KC_STDLIB:$JSON_JAR" harnais.HarnaisKt
 CODE=$?
 echo
-echo "code de sortie du harnais : $CODE"
-exit "$CODE"
+echo "══════════════════════════════════════════════════════════════════════"
+echo "5. EXÉCUTION — HARNAIS A31 (AlertConfigNative.kt, code de production)"
+echo "══════════════════════════════════════════════════════════════════════"
+java -cp "$SORTIE/stubs:$SORTIE/principal:$SORTIE/harnais:$KC_STDLIB:$JSON_JAR" harnais.HarnaisA31Kt
+CODE_A31=$?
+echo
+echo "code de sortie du harnais      : $CODE"
+echo "code de sortie du harnais A31  : $CODE_A31"
+if [ "$CODE" -ne 0 ]; then exit "$CODE"; fi
+exit "$CODE_A31"

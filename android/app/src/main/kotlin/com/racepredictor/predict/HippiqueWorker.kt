@@ -71,7 +71,12 @@ class HippiqueWorker(
         private const val PREFS_FLUTTER = "FlutterSharedPreferences"
         private const val KEY_TRACKED   = "flutter.tracked_courses_v1"  // ★ Fix : v1 correspond à alert_service._trackedKey
         private const val KEY_FAVORITES = "flutter.hippique_favorites_v1"
-        private const val KEY_ALERT_CONFIG = "flutter.alert_config_v2"   // ★ v9.93 : scope des alertes
+        // ★ A31 — `KEY_ALERT_CONFIG` (ex « flutter.alert_config_v2 ») SUPPRIMÉE :
+        //   elle n'avait plus AUCUN lecteur depuis que `lireScopeConfig()` délègue
+        //   à `AlertConfigNative` (qui porte `CLE_PHYSIQUE`). Une seconde
+        //   déclaration de la même clé physique aurait été un second chemin de
+        //   lecture — exactement ce qu'A31 interdit. La clé elle-même n'a PAS
+        //   changé : `AlertConfigNative.CLE_PHYSIQUE` vaut la même chaîne.
         // Clé pour éviter les doublons de notifications
         private const val KEY_NOTIF_SENT = "hippique_notif_sent_v1"
 
@@ -514,6 +519,16 @@ class HippiqueWorker(
             val now = System.currentTimeMillis()
             val maintenant = Calendar.getInstance()
             val plage = lirePlageSommeil()
+            // ★ A31 — LA CONFIGURATION EST RELUE ICI, IMMÉDIATEMENT AVANT
+            //   L'ÉMISSION, ET NON AU DÉBUT DU CYCLE.
+            //
+            //   RAISON MESURÉE : la file peut contenir des entrées mises en
+            //   file AVANT que l'utilisateur ne coupe le réglage. Une lecture
+            //   unique en début de travail ne verrait pas ce changement. On lit
+            //   donc l'état PRÉSENT au moment où la porte est franchie.
+            val cfgEmission = AlertConfigNative.lire(
+                context.getSharedPreferences(PREFS_FLUTTER, Context.MODE_PRIVATE)
+            )
             // `aSupprimer` = seules entrées qui doivent DISPARAÎTRE de la file :
             //   • émises avec succès ;
             //   • périmées (> 2 h, catégories périssables — règle métier INCHANGÉE).
@@ -546,6 +561,21 @@ class HippiqueWorker(
                 if (perissable && now - n.timestampMs > 2 * 60 * 60 * 1000L) {
                     Log.d(TAG, "⌛ Notif périmée (>2h) écartée : ${n.titre}")
                     aSupprimer.add(entry) // règle métier existante, inchangée
+                    continue
+                }
+
+                // ★ A31 — ULTIME CONTRÔLE AVANT ÉMISSION, PAR PROVENANCE.
+                //
+                //   Ce contrôle porte sur `n.src` (l'ÉVÉNEMENT), jamais sur
+                //   `n.cat` (le CANAL) : `depart10` porte `courseCommence` ET
+                //   les deux producteurs `rappelMise`.
+                //   `src` ABSENT ⇒ `true` : comportement historique, aucune
+                //   origine devinée, l'entrée RESTE dans la file (on ne la
+                //   supprime pas : elle n'est pas émise, donc pas « traitée »).
+                if (!cfgEmission.autoriseProvenance(n.src)) {
+                    conservees++
+                    Log.d(TAG, "⏭ Notif retenue (réglage désactivé pour " +
+                        "src=${n.src}) : ${n.titre}")
                     continue
                 }
 
@@ -925,20 +955,30 @@ class HippiqueWorker(
         val suivies: Boolean,
     )
 
+    /**
+     * ★ LOT 4 / A31 — LA LECTURE DE LA CONFIGURATION PASSE PAR UN SEUL LECTEUR.
+     *
+     *   AVANT : ce method lisait `scopeToutes`/`scopeFavoris`/`scopeSuivies`
+     *   avec `JSONObject.optBoolean(clé, défaut)`. Or `optBoolean` convertit
+     *   une CHAÎNE `"true"` en `true` et un OBJET en `false`, alors que Dart
+     *   (`j['clé'] as bool? ?? défaut`) rend le DÉFAUT sur un type inadéquat :
+     *   les deux lecteurs divergeaient donc sur une configuration abîmée.
+     *
+     *   DÉSORMAIS : une seule lecture, `AlertConfigNative.lire(prefs)`.
+     *   Aucune autre ligne de ce fichier ne relit ces clés.
+     *   ⚠️ ÉTAT AU 30/12/2026 — le lecteur est écrit et compile, mais la
+     *      PARITÉ avec `AlertConfig.fromJson` n'est PAS ENCORE PROUVÉE : le
+     *      corpus partagé Dart/Kotlin reste à produire (voir la reprise au
+     *      journal). Ne pas considérer A31 comme close.
+     */
     private fun lireScopeConfig(): ScopeConfig {
         val prefs = context.getSharedPreferences(PREFS_FLUTTER, Context.MODE_PRIVATE)
-        val cfgStr = prefs.getString(KEY_ALERT_CONFIG, null)
-            ?: return ScopeConfig(toutes = true, favoris = false, suivies = false)
-        return try {
-            val cfg = org.json.JSONObject(cfgStr)
-            ScopeConfig(
-                toutes  = cfg.optBoolean("scopeToutes",  true),
-                favoris = cfg.optBoolean("scopeFavoris", false),
-                suivies = cfg.optBoolean("scopeSuivies", false),
-            )
-        } catch (e: Exception) {
-            ScopeConfig(toutes = true, favoris = false, suivies = false)
-        }
+        val cfg = AlertConfigNative.lire(prefs)
+        return ScopeConfig(
+            toutes  = cfg.scopeToutes,
+            favoris = cfg.scopeFavoris,
+            suivies = cfg.scopeSuivies,
+        )
     }
 
     // ★ v9.93 : Vérifier si une course passe le filtre scope

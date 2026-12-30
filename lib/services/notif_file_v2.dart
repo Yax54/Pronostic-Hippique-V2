@@ -128,6 +128,99 @@ CatNotif catDepuisTitre(String titre) {
   return CatNotif.inconnue;
 }
 
+/// ★ BLOC 3 / LOT 4 — A31 : PROVENANCE D'UNE ENTRÉE (champ optionnel `src`).
+///
+/// POURQUOI CE CHAMP EXISTE (mesuré le 31/12/2026)
+///
+///   `CatNotif.depart10` est une CATÉGORIE DE CANAL, pas un ÉVÉNEMENT : elle
+///   reçoit QUATRE producteurs distincts (`catDepuisTypeAlerte` repliait
+///   `courseCommence` et `rappelMise` sur `depart10`), et deux producteurs
+///   `rappelMise` de nature différente (confirmation de suivi, rappel
+///   quotidien). La catégorie ne permet donc PAS de savoir quel réglage
+///   l'utilisateur a coupé : sans provenance, « raccorder le contrôle
+///   correspondant » serait une devinette.
+///
+///   `src` porte donc l'ÉVÉNEMENT D'ORIGINE, écrit par le producteur AVANT
+///   la conversion en catégorie. Il est OPTIONNEL et RÉTROCOMPATIBLE :
+///     • absent (anciennes entrées, entrées héritées `a|b|c|d`) → aucune
+///       provenance connue → le lecteur applique le comportement HISTORIQUE
+///       et NE DEVINE AUCUNE ORIGINE ;
+///     • présent → le lecteur peut raccorder le réglage correspondant.
+///
+///   ⚠️ La valeur est un contrat avec le lecteur Kotlin (`NotifCodec` /
+///      `HippiqueWorker`) : ne jamais renommer une valeur, seulement en
+///      ajouter.
+class ProvenanceNotif {
+  ProvenanceNotif._();
+
+  /// Départ effectif de la course (réglage `activerCourseCommence`).
+  static const String courseCommence = 'courseCommence';
+
+  /// Annonce « dans X minutes » (réglage `activerCourseImminente`).
+  static const String courseImminente = 'courseImminente';
+
+  /// Course en cours (réglage `activerCourseEnCours`).
+  static const String courseEnCours = 'courseEnCours';
+
+  /// 30 min avant départ, pas encore misé (`activerDerniereChance`).
+  static const String derniereChance = 'derniereChance';
+
+  /// Conseil IA (`activerConseilIA`).
+  static const String conseilIA = 'conseilIA';
+
+  /// Progression ELO (`activerProgressionElo`).
+  static const String progressionElo = 'progressionElo';
+
+  /// Résultat de pari / résultats du jour (`activerResultats`).
+  static const String resultats = 'resultats';
+
+  /// Gain officiel arrivé après coup (`activerResultats`).
+  static const String gainTardif = 'gainTardif';
+
+  /// Rappel quotidien à heure fixe (`activerRappelQuotidien` + heure/minute).
+  static const String rappelQuotidien = 'rappelQuotidien';
+
+  /// Confirmation « Course suivie » après ajout d'un suivi.
+  ///
+  /// Réglage applicable = `activerRappelMise` : l'écran de réglages
+  /// (`alert_settings_widgets.dart:285-286`) porte sur cette commande le
+  /// libellé « Rappel de mise » et le sous-titre « Confirmation quand vous
+  /// ajoutez un suivi ». C'est donc la règle que l'utilisateur voit et
+  /// actionne — pas une déduction.
+  static const String confirmationSuivi = 'confirmationSuivi';
+
+  /// Rappel de mise proprement dit — AUCUN PRODUCTEUR ne l'émet aujourd'hui.
+  /// Constant conservé pour que la valeur soit réservée et distincte.
+  static const String rappelMise = 'rappelMise';
+
+  /// Événements de course SANS réglage dédié dans `AlertConfig`.
+  static const String nonPartant = 'nonPartant';
+  static const String disqualification = 'disqualification';
+  static const String retrait = 'retrait';
+  static const String reanalyse = 'reanalyse';
+  static const String resultatOfficiel = 'resultatOfficiel';
+
+  /// Toutes les valeurs connues (pour les tests de contrat).
+  static const List<String> toutes = <String>[
+    courseCommence,
+    courseImminente,
+    courseEnCours,
+    derniereChance,
+    conseilIA,
+    progressionElo,
+    resultats,
+    gainTardif,
+    rappelQuotidien,
+    confirmationSuivi,
+    rappelMise,
+    nonPartant,
+    disqualification,
+    retrait,
+    reanalyse,
+    resultatOfficiel,
+  ];
+}
+
 /// Une entrée de la file, en schéma V2.
 class EntreeNotifV2 {
   final int id;
@@ -136,12 +229,17 @@ class EntreeNotifV2 {
   final String message;
   final int timestampMs;
 
+  /// ★ A31 — provenance (événement d'origine), ou `null` si inconnue
+  /// (ancienne entrée, entrée héritée, ou producteur sans provenance).
+  final String? src;
+
   const EntreeNotifV2({
     required this.id,
     required this.cat,
     required this.titre,
     required this.message,
     required this.timestampMs,
+    this.src,
   });
 
   Map<String, dynamic> toMap() => {
@@ -151,6 +249,10 @@ class EntreeNotifV2 {
         't': titre,
         'm': message,
         'ts': timestampMs,
+        // ⚠️ ÉCRIT SEULEMENT QUAND IL PORTE UNE INFORMATION : une entrée sans
+        //    provenance reste, au caractère près, l'ancien format — donc
+        //    lisible par un ancien décodeur sans rien ignorer.
+        if (src != null) 'src': src,
       };
 
   String encoder() => jsonEncode(toMap());
@@ -171,6 +273,11 @@ class EntreeNotifV2 {
           titre: m['t'] as String? ?? '',
           message: m['m'] as String? ?? '',
           timestampMs: (m['ts'] as num?)?.toInt() ?? 0,
+          // ★ A31 — provenance tolérante : un type inattendu ou absent rend
+          //   `null` (= provenance INCONNUE). On ne devine jamais une origine.
+          src: (m['src'] is String && (m['src'] as String).isNotEmpty)
+              ? m['src'] as String
+              : null,
         );
       } catch (_) {
         return null;

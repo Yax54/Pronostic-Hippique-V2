@@ -26,7 +26,21 @@ object NotifCodec {
         val titre: String,
         val message: String,
         val timestampMs: Long,
-        val heureDepartMs: Long? = null
+        val heureDepartMs: Long? = null,
+        /**
+         * ★ BLOC 3 / LOT 4 — A31 : PROVENANCE (événement d'origine), ou `null`
+         *
+         * Une CATÉGORIE (`cat`) est un CANAL de notification ; elle ne dit pas
+         * quel ÉVÉNEMENT a déclenché l'alerte. Mesuré : `depart10` reçoit
+         * `courseCommence` ET les deux producteurs `rappelMise` (confirmation
+         * de suivi, rappel quotidien). La catégorie ne permet donc pas de
+         * savoir quel réglage l'utilisateur a coupé.
+         *
+         * `src` porte cet événement. ABSENT ⇒ provenance INCONNUE (ancienne
+         * entrée, entrée héritée, producteur sans provenance) : le lecteur
+         * applique alors le comportement HISTORIQUE et ne devine rien.
+         */
+        val src: String? = null
     )
 
     /** Décodage tolérant : `null` si l'entrée est illisible (elle est gardée). */
@@ -46,7 +60,12 @@ object NotifCodec {
             titre = o.optString("t", ""),
             message = o.optString("m", ""),
             timestampMs = o.optLong("ts", 0L),
-            heureDepartMs = if (o.has("hd")) o.optLong("hd") else null
+            heureDepartMs = if (o.has("hd")) o.optLong("hd") else null,
+            // ★ A31 — provenance tolérante : SEULE une chaîne NON VIDE est une
+            //   provenance. `optString` CONVERTIT (123 → "123", `true` →
+            //   "true") : ce n'est pas ce que Dart écrit, et cela inventerait
+            //   une origine. On lit donc la valeur brute.
+            src = (o.opt("src") as? String)?.takeIf { it.isNotEmpty() }
         )
     }
 
