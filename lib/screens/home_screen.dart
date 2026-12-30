@@ -22,7 +22,6 @@ import '../services/ia_memory_models.dart' show PremiumPronosticDuJour, Selectio
 import '../widgets/ia/ia_bubble_widget.dart';       // ★ v9.85
 import '../widgets/ia/ia_speech_widget.dart';       // ★ v9.85
 import '../widgets/arrivee_reelle_widget.dart';
-import 'programme_screen.dart';
 import 'course_detail_screen.dart';
 import 'fiche_cheval_screen.dart';
 import 'ia_journal_screen.dart';                // ★ v9.89
@@ -2917,10 +2916,24 @@ class _HomeScreenState extends State<HomeScreen> {
     ));
   }
 
+  /// ★ BLOC 3 / LOT 3 — A19 : UNE SEULE INSTANCE DU PROGRAMME.
+  ///
+  ///   DÉFAUT MESURÉ AVANT CORRECTION : ce raccourci faisait
+  ///       `Navigator.push(MaterialPageRoute(builder: (_) => ProgrammeScreen()))`
+  ///   ce qui créait une SECONDE instance de `ProgrammeScreen` empilée
+  ///   au-dessus de la coque principale — donc deux jeux d'état, deux
+  ///   chargements réseau, et deux « Programmes » simultanés dans la pile
+  ///   (constaté depuis trois appelants : l'action « Programme complet », le
+  ///   bouton « Voir tout » et le tap sur une carte réunion).
+  ///
+  ///   CORRECTIF : on passe par la navigation interne existante —
+  ///   `NavigationNotifier.goToProgramme()` (main.dart:120, `goTo(2)`) — qui
+  ///   SÉLECTIONNE l'onglet Programme DÉJÀ monté. Une seule instance.
+  ///
+  ///   ⚠️ Aucun remplacement de `MaterialPageRoute` par un autre empilement :
+  ///   aucune seconde route n'est conservée.
   void _allerProgramme() {
-    // Naviguer vers l'onglet Programme (index 1 dans la nav)
-    // On push simplement ProgrammeScreen
-    Navigator.push(context, MaterialPageRoute(builder: (_) => const ProgrammeScreen()));
+    context.read<NavigationNotifier>().goToProgramme();
   }
 
   // ★ v10.24 — Carte "Journée Express" : top 3 courses selon critères Conseils IA

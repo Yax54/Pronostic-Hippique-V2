@@ -1974,6 +1974,27 @@ class ProfileBackupSectionState extends State<ProfileBackupSection> {
   }
 
   // ── Gmail ───────────────────────────────────────────────────────────────────
+
+  /// ★ BLOC 3 / LOT 3 — A12 : TEXTE HONNÊTE DE LA PRÉFÉRENCE GMAIL.
+  ///
+  /// CE QUI EST VRAI, MESURÉ :
+  ///   • l'adresse est écrite dans `SharedPreferences` sous `profil_gmail`
+  ///     (normalisée en minuscules) et relue à l'ouverture du Profil ;
+  ///   • rien ne l'envoie : aucun `http`, aucun `mailto`, aucun serveur ;
+  ///   • rien ne la réutilise à la restauration — l'affirmation précédente
+  ///     était donc fausse ;
+  ///   • elle n'est pas indispensable à la restauration : la sauvegarde
+  ///     fonctionne sans elle.
+  ///
+  /// ⚠️ CE TEXTE NE PROMET RIEN : ni courriel, ni synchronisation, ni
+  ///    récupération de compte Google.
+  static const String kTexteGmailHonnete =
+      'Simple préférence enregistrée sur cet appareil. Aucun courriel ne '
+      'vous sera envoyé, aucune synchronisation n\'est effectuée et cette '
+      'adresse ne sert pas à récupérer votre compte. Vous pouvez la '
+      'supprimer à tout moment ; la sauvegarde et la restauration '
+      'fonctionnent sans elle.';
+
   void _editerGmail() {
     final ctrl = TextEditingController(text: _gmail ?? '');
     showDialog(
@@ -1983,8 +2004,21 @@ class ProfileBackupSectionState extends State<ProfileBackupSection> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Votre adresse Gmail', style: TextStyle(color: Colors.white, fontSize: 16)),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
+          // ★ BLOC 3 / LOT 3 — A12 : LA PROMESSE EST RETIRÉE.
+          //
+          //   Le texte précédent affirmait « Utilisée uniquement pour vous
+          //   rappeler quel compte Google utiliser lors d'une restauration ».
+          //   MESURE : `profil_gmail` n'est RELU nulle part à la restauration
+          //   — `grep -rn "gmail" lib/` ne rend, hors de ce fichier, qu'un
+          //   compteur de couverture (`couverturePct`, backup_service.dart:4904)
+          //   qui ne s'affiche jamais. L'adresse n'était donc rappelée à
+          //   AUCUN moment : la phrase décrivait un rappel qui n'existe pas.
+          //
+          //   Le texte dit désormais ce que l'adresse EST réellement : une
+          //   préférence locale, stockée sur l'appareil, sans envoi de
+          //   courriel, sans synchronisation et sans récupération de compte.
           const Text(
-            'Utilisée uniquement pour vous rappeler quel compte Google utiliser lors d\'une restauration.',
+            ProfileBackupSectionState.kTexteGmailHonnete,
             style: TextStyle(color: Colors.white54, fontSize: 12),
           ),
           const SizedBox(height: 12),
@@ -2024,8 +2058,18 @@ class ProfileBackupSectionState extends State<ProfileBackupSection> {
             onPressed: () async {
               final g = ctrl.text.trim();
               if (g.isNotEmpty) {
+                // ★ BLOC 3 / LOT 3 — A12 : DIVERGENCE MESURÉE.
+                //
+                //   `sauvegarderGmail` écrit `g.trim().toLowerCase()` (voir
+                //   backup_service.dart:3334) mais l'écran mémorisait la
+                //   SAISIE BRUTE : après enregistrement de « Coureur@Gmail.COM »
+                //   le disque portait « coureur@gmail.com » et le widget
+                //   affichait « Coureur@Gmail.COM ». Deux sources de vérité
+                //   pour une seule préférence.
+                //   On relit donc la valeur réellement écrite.
                 await BackupService.instance.sauvegarderGmail(g);
-                setState(() => _gmail = g);
+                final String? relu = await BackupService.instance.lireGmail();
+                setState(() => _gmail = relu ?? g.toLowerCase());
               }
               if (ctx.mounted) Navigator.pop(ctx);
             },
