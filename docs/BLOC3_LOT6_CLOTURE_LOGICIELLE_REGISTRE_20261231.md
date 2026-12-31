@@ -197,3 +197,96 @@ Fichiers du LOT 6 (commit fonctionnel `ce6bc95`) : 22 fichiers, +3 164 / −395.
 - **Aucune modification** du moteur IA, des formules, poids, seuils, apprentissage,
   règles financières.
 - **Aucune assertion affaiblie**, aucun skip ajouté, aucun délai fixe pris pour preuve.
+
+---
+
+## §8 — ERRATUM ET CORRECTIF A38 (contrôle indépendant) — commit `a6b2d3f`
+
+### 8.1 Erratum A48 — affirmation inexacte sur « les 6 classes du manifeste »
+
+**L'affirmation du §4.1 ci-dessus est INEXACTE et est rectifiée ici.**
+
+`[MESURÉ]` Dans le manifeste source (`android/app/src/main/AndroidManifest.xml`), les
+composants applicatifs **explicitement déclarés** sont **trois** :
+
+- `MainActivity`
+- `RacePredictorWidget`
+- `BootReceiver`
+
+Les autres classes citées (`HippiqueWorker`, `GainsTardifsArrierePlan`,
+`NettoyageCotesObsoletes`) ne sont **pas** des composants déclarés au manifeste :
+ce sont des classes internes / internes du `Worker`. Elles figurent bien dans
+`proguard-rules.pro`, mais l'affirmation « les 6 classes du manifeste y figurent »
+était donc fausse dans sa qualification.
+
+`[DÉCLARÉ]` La présence des règles `-keep` **n'est pas une certification R8** : elle
+établit seulement que des règles nommées existent. Aucune validation de
+l'exécution après shrinking n'a été obtenue dans cet environnement.
+**La réserve A48-1 reste donc DUE** (configuration Gradle résolue non mesurée), et
+**A48-2 reste DUE** (validation physique de l'APK). Ces deux réserves sont
+distinctes et le restent.
+
+### 8.2 Correctif A38 — trois défauts du contrat, corrigés sur preuve d'exécution
+
+Le contrôle indépendant (base `3c750f2`, 12 contre-épreuves) a démontré trois
+défauts du contrat A38 sur les quatre migrations. Chacun a été corrigé **sur les
+fichiers de production nommés**, sans affaiblir aucun témoin.
+
+**D1 — source illisible ≠ historique vide.** `QuasiGrosParisService.charger()`
+compte désormais les entrées illisibles ; la garde `_derniereErreurLecture != null`
+est placée **immédiatement après `await charger()` et AVANT `if (_signaux.isEmpty)`**
+dans les trois `migrer*`, et dans `_executerRecalculHistorique()` avant toute
+lecture dépendante, mutation RAM ou écriture (`issue = echec` + `detailIssue`,
+jamais `rienAMigrer`). `IaMemoryService` expose une issue de lecture **spécifique
+à l'historique des pronostics** (`IssueLectureHistoriqueIA`), consommée avant
+l'alimentation du dépôt et avant le marqueur ; le blob original est préservé.
+
+**D2 — drapeau refusé en RAM mais absent du disque.** Après un refus
+(`setBool` → `false`), le cache du greffon est **réaligné sur le magasin** par
+`reload()` (`_resynchroniserCacheDrapeau` / `_drapeauxNonConfirmes`), et la
+lecture des marqueurs passe par une **lecture durable** (`_drapeauDejaPose`).
+Aucun `resetStatic()` en production, aucune clé recréée à `false`, aucun marqueur
+réellement persisté effacé. `charger()` relit le magasin après une lecture en
+échec, sans boucle automatique.
+
+**D3 — dépôt cible corrompu écrasé.** `PronosticResultatsRepository` expose
+`IssueLectureRepository { vide, valide, partielle, echec }` ; la garde est posée
+**AVANT la première mutation de `_items`** dans `ajouterOuRemplacerAvecIssue`,
+avec une issue explicite de **non-écriture** (`refuseeDepotIllisible`). Le contrôle
+de lecture du dépôt (`causeDepotInexploitable()`) est effectué **avant** le
+recalcul partagé QGP et **avant** l'alimentation par la suite IA classique. La
+valeur brute originale est préservée ; après réparation réelle, une nouvelle
+lecture saine et un rejeu idempotent fonctionnent.
+
+### 8.3 Preuves d'exécution du correctif
+
+`[MESURÉ]` 12 contre-épreuves du contrôle : **+0 −12, EXIT=1** avant correction
+(`01_rouge_12_contre_epreuves.log`), **+12, EXIT=0** après correction
+(`05_12_contre_epreuves_vertes.log`). Les témoins n'ont pas été modifiés.
+
+`[MESURÉ]` Fichier A38 complet : **+39, EXIT=0** — les 31 témoins antérieurs
+**plus 8 témoins G nouveaux** :
+
+| Témoin | Ce qu'il mesure |
+|---|---|
+| G1 ×3 (`desordre`/`stats`/`types`) | reprise après **réparation réelle** de la source illisible, même isolat, sans reset du cache ; zéro doublon |
+| G2 | reprise après **réparation réelle** du dépôt illisible ; blob original préservé ; aucun doublon d'identité |
+| G3 | historique **partiellement corrompu** : lecture signalée incomplète, blob intact, aucun drapeau, entrée valide conservée |
+| G4 | distinction explicite **vraie absence** (`vide`) vs **lecture échouée** (`echec`) |
+| G5 | suite IA : reprise dans le **même isolat** après refus, sans réinitialisation artificielle du cache, zéro doublon |
+| G6 | dépôt cible : verrou posé **avant** toute mutation de la RAM, issue explicite de non-écriture |
+
+`[MESURÉ]` Protections ciblées rejouées : **19 fichiers → +157, EXIT=0** ;
+E10 + TG69 + TG79 → **+3, EXIT=0** ; restauration/reset et services →
+**+45, EXIT=0**.
+
+`[MESURÉ]` `flutter analyze` global : **87 issues, 0 erreur, 0 warning**, et les
+87 diagnostics sont **individuellement identiques** à la baseline. Fichiers gelés :
+**0 diff**. `git diff --check` : **EXIT=0**.
+
+### 8.4 Ce que ce correctif ne clôt PAS
+
+`[DÉCLARÉ]` Les réserves physiques restent **DUES** et `[NON MESURABLE ICI]` :
+A10, A11, A26, A32, A34, A36 (7 scénarios), BT-0, **A48-1**, **A48-2**. Aucun APK,
+aucun LOT 7/8/9. La sauvegarde générale Genspark, dont le contenu n'avait pu être
+vérifié par le contrôle (403), est **remise** dans la présente livraison.
