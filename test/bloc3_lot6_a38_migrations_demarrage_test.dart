@@ -295,6 +295,96 @@ void main() {
     _remettreAZero();
   });
 
+  test('CONTROLE A38 — suite IA historique illisible', () async {
+    _installerStore(initial: <String, Object>{'ia_pronostics_v2': <String>['{ PAS DU JSON']});
+    _remettreAZero();
+    final r = await _termine(IaMemoryService.instance.migrerSuiteIAClassiqueSiBesoin(), 'suite IA corrompue');
+    // ignore: avoid_print
+    print('[CONTROLE SUITE IA] etat=${r.etat.name} aReussi=${r.aReussi} drapeauDisque=${_drapeau(kDrapeauSuiteIA)} source=${_store.lire('ia_pronostics_v2')}');
+    expect((r.aReussi, _drapeau(kDrapeauSuiteIA)), (false, false));
+  });
+
+  for (final (nom, cle, executer) in <(String, String, Future<ResultatMigrationDemarrage> Function(QuasiGrosParisService))>[
+    ('desordre', kDrapeauDesordre, (s) => s.migrerGrosParisDesordreSiBesoin()),
+    ('stats', kDrapeauStats, (s) => s.migrerGrosParisStatsSiBesoin()),
+    ('types', kDrapeauTypes, (s) => s.migrerStatsParTypesSiBesoin()),
+  ]) {
+    test('CONTROLE A38 — $nom : reprise refus marqueur sans reset du cache', () async {
+      _semerBase();
+      final svc = QuasiGrosParisService.instance;
+      await svc.ajouterSignauxBatch(<GrosPariSurveiller>[_signal('s1', kCourseGagnante)]);
+      _store.refuser(<String>[cle]);
+      final r1 = await _termine(executer(svc), 'refus $nom');
+      expect((r1.aReussi, _drapeau(cle)), (false, false));
+      final cacheApresRefus = (await SharedPreferences.getInstance()).getBool(cle);
+      _store.accepter(<String>[cle]);
+      final r2 = await _termine(executer(svc), 'reprise $nom');
+      // ignore: avoid_print
+      print('[CONTROLE REPRISE $nom] cacheApresRefus=$cacheApresRefus issue=${r2.etat.name} aReussi=${r2.aReussi} drapeauDisque=${_drapeau(cle)}');
+      expect(_drapeau(cle), isTrue);
+      expect(r2.aReussi, isTrue);
+    });
+  }
+
+  test('CONTROLE A38 — dépôt des résultats illisible pendant migration 2', () async {
+    _semerBase();
+    final svc = QuasiGrosParisService.instance;
+    await svc.ajouterSignauxBatch(<GrosPariSurveiller>[_signal('s1', kCourseGagnante)]);
+    const corrompu = '{ PAS DU JSON';
+    _store.valeurs['flutter.${PronosticResultatsRepository.storageKey}'] = corrompu;
+    _remettreAZero();
+    SharedPreferences.resetStatic();
+    final r = await _termine(svc.migrerGrosParisStatsSiBesoin(), 'repo corrompu');
+    // ignore: avoid_print
+    print('[CONTROLE DEPOT] etat=${r.etat.name} aReussi=${r.aReussi} drapeauDisque=${_drapeau(kDrapeauStats)} blobIntact=${_store.lire(PronosticResultatsRepository.storageKey) == corrompu}');
+    expect((r.aReussi, _drapeau(kDrapeauStats), _store.lire(PronosticResultatsRepository.storageKey) == corrompu), (false, false, true));
+  });
+
+  test('CONTROLE EXTENSION — suite IA reprise marqueur sans reset du cache', () async {
+    _semerBase();
+    await _semerIaMemory(<IaPronostic>[_pronostic(kCourseGagnante, <int>[1,2,3,4,5], true)]);
+    _store.refuser(<String>[kDrapeauSuiteIA]);
+    final r1 = await _termine(IaMemoryService.instance.migrerSuiteIAClassiqueSiBesoin(), 'refus suite IA');
+    expect((r1.aReussi, _drapeau(kDrapeauSuiteIA)), (false, false));
+    final cacheApresRefus = (await SharedPreferences.getInstance()).getBool(kDrapeauSuiteIA);
+    _store.accepter(<String>[kDrapeauSuiteIA]);
+    final r2 = await _termine(IaMemoryService.instance.migrerSuiteIAClassiqueSiBesoin(), 'reprise suite IA');
+    // ignore: avoid_print
+    print('[CONTROLE REPRISE SUITE IA] cacheApresRefus=$cacheApresRefus issue=${r2.etat.name} aReussi=${r2.aReussi} drapeauDisque=${_drapeau(kDrapeauSuiteIA)}');
+    expect(_drapeau(kDrapeauSuiteIA), isTrue);
+    expect(r2.aReussi, isTrue);
+  });
+
+  for (final (nom, cle, executer) in <(String, String, Future<ResultatMigrationDemarrage> Function(QuasiGrosParisService))>[
+    ('desordre', kDrapeauDesordre, (s) => s.migrerGrosParisDesordreSiBesoin()),
+    ('types', kDrapeauTypes, (s) => s.migrerStatsParTypesSiBesoin()),
+  ]) {
+    test('CONTROLE EXTENSION — depot corrompu $nom', () async {
+      _semerBase();
+      final svc = QuasiGrosParisService.instance;
+      await svc.ajouterSignauxBatch(<GrosPariSurveiller>[_signal('s1', kCourseGagnante)]);
+      const corrompu = '{ PAS DU JSON';
+      _store.valeurs['flutter.${PronosticResultatsRepository.storageKey}'] = corrompu;
+      _remettreAZero(); SharedPreferences.resetStatic();
+      final r = await _termine(executer(svc), 'repo corrompu $nom');
+      // ignore: avoid_print
+      print('[CONTROLE DEPOT $nom] etat=${r.etat.name} aReussi=${r.aReussi} drapeauDisque=${_drapeau(cle)} blobIntact=${_store.lire(PronosticResultatsRepository.storageKey) == corrompu}');
+      expect((r.aReussi, _drapeau(cle), _store.lire(PronosticResultatsRepository.storageKey) == corrompu), (false, false, true));
+    });
+  }
+  test('CONTROLE EXTENSION — depot corrompu suite IA', () async {
+    _semerBase();
+    await _semerIaMemory(<IaPronostic>[_pronostic(kCourseGagnante, <int>[1,2,3,4,5], true)]);
+    const corrompu = '{ PAS DU JSON';
+    _store.valeurs['flutter.${PronosticResultatsRepository.storageKey}'] = corrompu;
+    PronosticResultatsRepository.instance.viderMemoirePourResetComplet();
+    SharedPreferences.resetStatic();
+    final r = await _termine(IaMemoryService.instance.migrerSuiteIAClassiqueSiBesoin(), 'repo corrompu suite IA');
+    // ignore: avoid_print
+    print('[CONTROLE DEPOT SUITE IA] etat=${r.etat.name} aReussi=${r.aReussi} drapeauDisque=${_drapeau(kDrapeauSuiteIA)} blobIntact=${_store.lire(PronosticResultatsRepository.storageKey) == corrompu}');
+    expect((r.aReussi, _drapeau(kDrapeauSuiteIA), _store.lire(PronosticResultatsRepository.storageKey) == corrompu), (false, false, true));
+  });
+
   // ═════════════════════════════════════════════════════════════════════════
   //  FAMILLE 1 — BASE NON VIDE : le recalcul travaille réellement
   // ═════════════════════════════════════════════════════════════════════════
@@ -652,39 +742,27 @@ void main() {
           reason: 'un historique réellement vide pose son drapeau');
     });
 
-    test('F3f — ERREUR DE LECTURE : une clé illisible laisse la migration '
-        'en échec sans drapeau', () async {
-      _semerBase();
-      final svc = QuasiGrosParisService.instance;
-      await svc.ajouterSignauxBatch(<GrosPariSurveiller>[
-        _signal('s1', kCourseGagnante),
-      ]);
-      // Contenu corrompu pour la clé des signaux : `json.decode` lèvera.
-      _store.valeurs['flutter.${QuasiGrosParisService.storageKey}'] = '{ PAS DU JSON';
-      _remettreAZero();
-      // ⚠️ PIÈGE MESURÉ (cf. test/support/store_refuseur.dart) : `SharedPreferences`
-      //    garde un CACHE STATIQUE. Sans `resetStatic()`, la lecture rendrait
-      //    la valeur mise en cache avant la corruption — le témoin ne
-      //    mesurerait rien.
-      SharedPreferences.resetStatic();
-
-      final ResultatMigrationDemarrage r =
-          await _termine(svc.migrerGrosParisDesordreSiBesoin(), 'F3f');
-
-      // `charger()` absorbe l'erreur et pose `_charge = true` : la lecture
-      // échoue silencieusement et `_signaux` reste vide. Ce cas est DISTINCT
-      // de la vraie absence : le drapeau a été posé, ce qui est mesuré ici.
-      expect(
-        r.etat == EtatMigrationDemarrage.vide ||
-            r.etat == EtatMigrationDemarrage.refusee ||
-            r.etat == EtatMigrationDemarrage.echec,
-        isTrue,
-        reason: 'aucune issue ne doit produire un succès "terminee"');
-      // Mesure exacte de ce que la production fait aujourd'hui :
-      // eslint-disable-next-line avoid_print
-      // ignore: avoid_print
-      print('[A38 F3f] issue=${r.etat.name} detail=${r.detail}');
-    });
+    for (final (nom, cle, executer) in <(String, String, Future<ResultatMigrationDemarrage> Function(QuasiGrosParisService))>[
+      ('desordre', kDrapeauDesordre, (s) => s.migrerGrosParisDesordreSiBesoin()),
+      ('stats', kDrapeauStats, (s) => s.migrerGrosParisStatsSiBesoin()),
+      ('types', kDrapeauTypes, (s) => s.migrerStatsParTypesSiBesoin()),
+    ]) {
+      test('F3f STRICT — $nom : lecture corrompue ne consomme aucun drapeau', () async {
+        _semerBase();
+        final svc = QuasiGrosParisService.instance;
+        await svc.ajouterSignauxBatch(<GrosPariSurveiller>[_signal('s1', kCourseGagnante)]);
+        const corrompu = '{ PAS DU JSON';
+        _store.valeurs['flutter.${QuasiGrosParisService.storageKey}'] = corrompu;
+        _remettreAZero();
+        SharedPreferences.resetStatic();
+        final r = await _termine(executer(svc), 'F3f $nom');
+        // ignore: avoid_print
+        print('[CONTROLE STRICT $nom] lectureErreur=${svc.derniereErreurLecture != null} etat=${r.etat.name} aReussi=${r.aReussi} drapeauDisque=${_drapeau(cle)} blobIntact=${_store.lire(QuasiGrosParisService.storageKey) == corrompu}');
+        expect(svc.derniereErreurLecture, isNotNull);
+        expect((r.aReussi, _drapeau(cle)), (false, false));
+        expect(_store.lire(QuasiGrosParisService.storageKey), corrompu);
+      });
+    }
   });
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -875,6 +953,267 @@ void main() {
 
       expect(_drapeau(kDrapeauDesordre), isTrue,
           reason: 'le drapeau historique d\'une autre migration reste intact');
+    });
+  });
+
+  // ═════════════════════════════════════════════════════════════════════════
+  //  FAMILLE 7 — CORRECTIF A38 (D1/D2/D3) : PREUVES COMPLÉMENTAIRES
+  //
+  //  Chaque témoin mesure une CONSÉQUENCE du correctif, sur les autorités
+  //  RÉELLES (les quatre migrations), jamais sur un helper.
+  // ═════════════════════════════════════════════════════════════════════════
+  group('G — correctif A38 : reprise après réparation, corruption partielle, '
+      'absence de doublon', () {
+    for (final (nom, cle, executer) in <(String, String, Future<ResultatMigrationDemarrage> Function(QuasiGrosParisService))>[
+      ('desordre', kDrapeauDesordre, (s) => s.migrerGrosParisDesordreSiBesoin()),
+      ('stats', kDrapeauStats, (s) => s.migrerGrosParisStatsSiBesoin()),
+      ('types', kDrapeauTypes, (s) => s.migrerStatsParTypesSiBesoin()),
+    ]) {
+      test('G1 $nom — reprise après RÉPARATION RÉELLE de la source illisible '
+          '(même isolat, sans reset du cache)', () async {
+        _semerBase();
+        final svc = QuasiGrosParisService.instance;
+        await svc.ajouterSignauxBatch(<GrosPariSurveiller>[_signal('s1', kCourseGagnante)]);
+        final String? blobSain = _store.lire(QuasiGrosParisService.storageKey) as String?;
+        expect(blobSain, isNotNull,
+            reason: 'TÉMOIN DE PRÉPARATION : blob sain présent avant corruption');
+
+        // ── La source devient ILLISIBLE (écriture réelle, magasin + cache) ─
+        const corrompu = '{ PAS DU JSON';
+        final SharedPreferences prefs0 = await SharedPreferences.getInstance();
+        await prefs0.setString(QuasiGrosParisService.storageKey, corrompu);
+        _remettreAZero();
+
+        final ResultatMigrationDemarrage r1 =
+            await _termine(executer(svc), 'G1 $nom avant réparation');
+        expect(svc.derniereErreurLecture, isNotNull);
+        expect((r1.aReussi, _drapeau(cle)), (false, false),
+            reason: 'une source illisible ne consomme aucun drapeau');
+        expect(_store.lire(QuasiGrosParisService.storageKey), corrompu,
+            reason: 'le blob illisible est PRÉSERVÉ, jamais réécrit');
+
+        // ── La source est RÉPARÉE SUR LE DISQUE SEUL (le cache reste périmé) ─
+        //   C'est exactement le cas réel d'une réparation : le magasin porte
+        //   de nouveau le contenu sain, mais le cache du greffon porte encore
+        //   l'illisible. Seule une relecture (`reload()`) le fera voir.
+        _store.valeurs['flutter.${QuasiGrosParisService.storageKey}'] = blobSain!;
+
+        // AUCUN resetStatic, AUCUNE remise à zéro entre les deux appels :
+        // c'est le MÊME isolat, la MÊME instance de service.
+        final ResultatMigrationDemarrage r2 =
+            await _termine(executer(svc), 'G1 $nom après réparation');
+
+        expect(svc.derniereErreurLecture, isNull,
+            reason: 'après réparation, la lecture redevient saine');
+        expect(r2.aReussi, isTrue,
+            reason: 'la migration doit pouvoir reprendre sur une source réparée');
+        expect(_drapeau(cle), isTrue,
+            reason: 'le drapeau n\'est posé qu\'après succès réel');
+
+        // ZÉRO duplication : la reprise ne crée pas un second gagnant.
+        expect(svc.grosParisGagnants.length, 1,
+            reason: 'aucun doublon de gagnant après reprise');
+        expect(svc.signaux.length, 1,
+            reason: 'aucun doublon de signal après reprise');
+      });
+    }
+
+    test('G2 — reprise après RÉPARATION RÉELLE du DÉPÔT des résultats '
+        '(D3, aucune écrasement, aucun doublon)', () async {
+      _semerBase();
+      final svc = QuasiGrosParisService.instance;
+      await svc.ajouterSignauxBatch(<GrosPariSurveiller>[_signal('s1', kCourseGagnante)]);
+
+      const corrompu = '{ PAS DU JSON';
+      _store.valeurs['flutter.${PronosticResultatsRepository.storageKey}'] = corrompu;
+      _remettreAZero();
+      SharedPreferences.resetStatic();
+
+      final ResultatMigrationDemarrage r1 =
+          await _termine(svc.migrerGrosParisStatsSiBesoin(), 'G2 avant réparation');
+      expect(svc.derniereErreurLecture, isNull,
+          reason: 'la source QGP est SAINE : seul le dépôt cible est en cause');
+      expect((r1.aReussi, _drapeau(kDrapeauStats)), (false, false));
+      expect(_store.lire(PronosticResultatsRepository.storageKey), corrompu,
+          reason: '★ le blob original du dépôt est PRÉSERVÉ, jamais écrasé');
+      expect(PronosticResultatsRepository.instance.issueLecture,
+          IssueLectureRepository.echec);
+
+      // ── Réparation du dépôt : liste vide VALIDE (vraie absence) ───────
+      //   Écrite via le magasin réel puis on force la relecture du cache par
+      //   le service lui-même (c'est ce que fait `charger()` sur échec).
+      _store.valeurs['flutter.${PronosticResultatsRepository.storageKey}'] = '[]';
+
+      final ResultatMigrationDemarrage r2 =
+          await _termine(svc.migrerGrosParisStatsSiBesoin(), 'G2 après réparation');
+      expect(r2.aReussi, isTrue, reason: r2.detail);
+      expect(_drapeau(kDrapeauStats), isTrue);
+
+      // Le dépôt réparé porte les écritures du recalcul, sans doublon.
+      final String? apres =
+          _store.lire(PronosticResultatsRepository.storageKey) as String?;
+      expect(apres, isNotNull);
+      final List<dynamic> liste = json.decode(apres!) as List<dynamic>;
+      expect(liste, isNotEmpty,
+          reason: 'le recalcul écrit réellement dans le dépôt réparé');
+      final Set<String> identites = <String>{};
+      for (final dynamic e in liste) {
+        final Map<String, dynamic> m = e as Map<String, dynamic>;
+        identites.add('${m['courseKey']}|${m['typePari']}|${m['source']}');
+      }
+      expect(identites.length, liste.length,
+          reason: 'aucun doublon d\'identité (courseKey|typePari|source)');
+    });
+
+    test('G3 — historique PARTIELLEMENT CORROMPU : lecture signalée '
+        'incomplète, blob intact, aucun drapeau, aucune perte', () async {
+      _semerBase();
+      final svc = QuasiGrosParisService.instance;
+      await svc.ajouterSignauxBatch(<GrosPariSurveiller>[_signal('s1', kCourseGagnante)]);
+
+      // Un signal VALIDE + une entrée ILLISIBLE dans le même blob.
+      final String partiel = json.encode(<String, dynamic>{
+        'signaux': <dynamic>[
+          _signal('s1', kCourseGagnante).toJson(),
+          <String, dynamic>{'id': 'x', 'courseKey': 12345, 'dateCourse': 'pas une date'},
+        ],
+        'quasiGagnants': <dynamic>[],
+      });
+      final SharedPreferences prefsG3 = await SharedPreferences.getInstance();
+      await prefsG3.setString(QuasiGrosParisService.storageKey, partiel);
+      _remettreAZero();
+
+      final ResultatMigrationDemarrage r =
+          await _termine(svc.migrerGrosParisDesordreSiBesoin(), 'G3');
+
+      expect(svc.derniereErreurLecture, isNotNull,
+          reason: '★ une entrée illisible rend la lecture INCOMPLÈTE');
+      expect((r.aReussi, _drapeau(kDrapeauDesordre)), (false, false),
+          reason: 'un historique amputé ne consomme aucun drapeau');
+      expect(_store.lire(QuasiGrosParisService.storageKey), partiel,
+          reason: '★ le blob original est PRÉSERVÉ à l\'identique');
+      expect(svc.signaux.length, 1,
+          reason: 'l\'entrée VALIDE est bien lue : aucune perte de ce qui est lisible');
+    });
+
+    test('G4 — distinction EXPLICITE : historique réellement vide vs lecture '
+        'échouée (jamais confondus)', () async {
+      // ── Cas A : lecture ÉCHOUÉE ────────────────────────────────────────
+      _installerStore();
+      _remettreAZero();
+      _installerArrivees(_arrivees());
+      _store.valeurs['flutter.${QuasiGrosParisService.storageKey}'] = '{ PAS DU JSON';
+
+      final ResultatMigrationDemarrage echec = await _termine(
+          QuasiGrosParisService.instance.migrerGrosParisDesordreSiBesoin(),
+          'G4 échec');
+      expect(echec.etat, EtatMigrationDemarrage.echec);
+      expect(echec.aReussi, isFalse);
+      expect(_drapeau(kDrapeauDesordre), isFalse);
+
+      // ── Cas B : VRAIE absence (lecture saine, clé absente) ────────────
+      _installerStore();
+      _remettreAZero();
+      _installerArrivees(_arrivees());
+
+      final ResultatMigrationDemarrage vide = await _termine(
+          QuasiGrosParisService.instance.migrerGrosParisDesordreSiBesoin(),
+          'G4 vide');
+      expect(vide.etat, EtatMigrationDemarrage.vide,
+          reason: '★ la vraie absence reste « vide » et pose son drapeau');
+      expect(vide.aReussi, isTrue);
+      expect(_drapeau(kDrapeauDesordre), isTrue);
+
+      // Les deux états sont DISTINGUABLES par le contrat public.
+      expect(echec.etat == vide.etat, isFalse);
+      expect(echec.aReussi == vide.aReussi, isFalse);
+    });
+
+    test('G5 — suite IA : reprise dans le MÊME ISOLAT après refus du marqueur, '
+        'sans réinitialisation artificielle du cache, zéro doublon', () async {
+      _semerBase();
+      await _semerIaMemory(<IaPronostic>[
+        _pronostic(kCourseGagnante, <int>[1, 2, 3, 4, 5], true),
+      ]);
+      IaMemoryPronosticsAccessor.register(() => <IaPronostic>[]);
+      _store.refuser(<String>[kDrapeauSuiteIA]);
+
+      final ResultatMigrationDemarrage r1 = await _termine(
+          IaMemoryService.instance.migrerSuiteIAClassiqueSiBesoin(), 'G5 refus');
+      expect((r1.aReussi, _drapeau(kDrapeauSuiteIA)), (false, false));
+
+      // ★ APRÈS un refus, le cache du greffon ne doit PAS faire foi : le
+      //   correctif D2 réaligne le cache sur le magasin (`reload()`). On
+      //   mesure donc que le cache ne porte plus la valeur refusée — sinon une
+      //   reprise dans le même isolat répondrait `dejaTerminee` à tort.
+      final bool? cacheApresRefus =
+          (await SharedPreferences.getInstance()).getBool(kDrapeauSuiteIA);
+      expect(cacheApresRefus == true, isFalse,
+          reason: '★ le cache ne porte plus la valeur refusée après réalignement '
+              '(sinon la reprise conclurait dejaTerminee à tort)');
+
+      // Le magasin accepte désormais. AUCUN resetStatic, AUCUNE remise à zéro.
+      _store.accepter(<String>[kDrapeauSuiteIA]);
+
+      final ResultatMigrationDemarrage r2 = await _termine(
+          IaMemoryService.instance.migrerSuiteIAClassiqueSiBesoin(), 'G5 reprise');
+      expect(_drapeau(kDrapeauSuiteIA), isTrue,
+          reason: '★ le disque porte enfin la clé');
+      expect(r2.aReussi, isTrue,
+          reason: '★ la reprise ne doit pas répondre dejaTerminee sur le cache');
+
+      // ZÉRO duplication dans le dépôt partagé.
+      final String? brut =
+          _store.lire(PronosticResultatsRepository.storageKey) as String?;
+      expect(brut, isNotNull);
+      final List<dynamic> liste = json.decode(brut!) as List<dynamic>;
+      final Set<String> identites = <String>{};
+      for (final dynamic e in liste) {
+        final Map<String, dynamic> m = e as Map<String, dynamic>;
+        identites.add('${m['courseKey']}|${m['typePari']}|${m['source']}');
+      }
+      expect(identites.length, liste.length,
+          reason: '★ aucune duplication après reprise (rejeu idempotent)');
+    });
+
+    test('G6 — dépôt cible : le VERROU d\'écriture est posé AVANT toute '
+        'mutation de la RAM (aucune écriture sur dépôt illisible)', () async {
+      _semerBase();
+      const corrompu = '{ PAS DU JSON';
+      _store.valeurs['flutter.${PronosticResultatsRepository.storageKey}'] = corrompu;
+      _remettreAZero();
+      SharedPreferences.resetStatic();
+
+      final repo = PronosticResultatsRepository.instance;
+      await repo.charger();
+      expect(repo.issueLecture, IssueLectureRepository.echec);
+
+      final int ecrituresAvant = _store.ecrituresAcceptees;
+      final IssueAjoutResultat issue = await _termine(
+          repo.ajouterOuRemplacerAvecIssue(PronosticResultatUtilisateur(
+            courseKey: kCourseGagnante,
+            dateCourse: kDateCourse,
+            typePari: 'Quinté+',
+            predictionIA: const <String>['1', '2', '3', '4', '5'],
+            arriveePMUComplete: const <String>['1', '2', '3', '4', '5'],
+            gagnant: true,
+            ordreExact: true,
+            nbTrouves: 5,
+            nbRequis: 5,
+            source: 'grosParisSurveiller',
+            utilisableStatsUtilisateur: true,
+            utilisableApprentissage: false,
+          )),
+          'G6');
+
+      expect(issue, IssueAjoutResultat.refuseeDepotIllisible,
+          reason: '★ issue explicite de NON-ÉCRITURE : ni ajoutee ni succès par défaut');
+      expect(_store.ecrituresAcceptees, ecrituresAvant,
+          reason: 'aucune écriture n\'a même été tentée');
+      expect(_store.lire(PronosticResultatsRepository.storageKey), corrompu,
+          reason: '★ le blob original est intact');
+      expect(repo.tous, isEmpty,
+          reason: 'la RAM n\'a pas été mutée sur un dépôt illisible');
     });
   });
 }

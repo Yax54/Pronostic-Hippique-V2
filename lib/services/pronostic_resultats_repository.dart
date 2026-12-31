@@ -35,6 +35,39 @@ class PronosticResultatsRepository {
   final List<PronosticResultatUtilisateur> _items = [];
   bool _charge = false;
 
+  // ── ★ BLOC 3 / LOT 6 — A38 (D3) : ISSUE DE LA LECTURE DU DÉPÔT ──────────
+  //
+  //   DÉFAUT MESURÉ (contrôle indépendant, 4 contre-épreuves) : `charger()`
+  //   absorbait l'exception, mettait `_charge = true` et laissait `_items`
+  //   tel quel. L'appelant croyait donc à un dépôt VIDE, ajoutait son
+  //   résultat et `_sauvegarder()` RÉÉCRIVAIT la clé : le blob original
+  //   (seule copie des résultats de l'utilisateur) était DÉFINITIVEMENT
+  //   perdu. La perte était silencieuse.
+  //
+  //   `_issueLecture` sépare trois faits que `tous` ne distingue pas :
+  //     · `vide`     — la clé est absente / vide : VRAI dépôt vide ;
+  //     · `valide`   — la clé est décodée, toutes les entrées sont lisibles ;
+  //     · `partielle`— la clé est décodée mais au moins une entrée est
+  //                    illisible : des données sont PERDUES à la lecture ;
+  //     · `echec`    — la clé n'est pas décodable (JSON invalide, mauvais
+  //                    type, exception du magasin).
+  //
+  //   ⚠️ `_items` continue d'être rempli « au mieux » comme avant : aucune
+  //      règle de lecture ne change. Ce qui change, c'est que l'issue est
+  //      CONNUE et qu'un ajout refuse d'écraser un dépôt non lisible.
+  IssueLectureRepository _issueLecture = IssueLectureRepository.vide;
+  IssueLectureRepository get issueLecture => _issueLecture;
+
+  Object? _erreurLecture;
+  /// Motif de l'issue non saine (`null` quand la lecture est saine).
+  Object? get erreurLecture => _erreurLecture;
+
+  /// Vrai seulement si le dépôt a été lu ENTIÈREMENT (vide ou valide).
+  /// Seul un dépôt dans cet état peut être réécrit sans perte.
+  bool get lectureUtilisable =>
+      _issueLecture == IssueLectureRepository.vide ||
+      _issueLecture == IssueLectureRepository.valide;
+
   // ── Accès lecture seule ────────────────────────────────────────────────
   List<PronosticResultatUtilisateur> get tous =>
       List.unmodifiable(_items);
@@ -51,32 +84,105 @@ class PronosticResultatsRepository {
   // ══════════════════════════════════════════════════════════════════════
 
   Future<void> charger() async {
-    if (_charge) return;
+    // ★ D3 : un dépôt dont la lecture a ÉCHOUÉ n'est pas un cache valide.
+    //   Une nouvelle tentative légitime doit pouvoir relire une source
+    //   RÉPARÉE (sans quoi l'application resterait indisponible pour toujours,
+    //   ou écrirait sur un dépôt illisible). Aucune boucle automatique : c'est
+    //   l'appelant qui décide de réessayer.
+    if (_charge && lectureUtilisable) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(storageKey);
-      if (raw != null && raw.isNotEmpty) {
-        final list = json.decode(raw) as List? ?? [];
-        _items.clear();
-        for (final item in list) {
-          try {
-            _items.add(PronosticResultatUtilisateur.fromJson(
-                item as Map<String, dynamic>));
-          } catch (e) {
-            if (kDebugMode) {
-              debugPrint('[PronosticRepo] item corrompu ignoré: $e');
-            }
+
+      // ★ D3 — relire le MAGASIN, pas le cache du greffon : après une lecture
+      //   en échec, le cache peut encore porter la valeur illisible, et un
+      //   dépôt RÉPARÉ ne serait jamais vu. `reload()` est une lecture seule.
+      if (_charge && !lectureUtilisable) {
+        try {
+          await prefs.reload();
+        } catch (e) {
+          if (kDebugMode) {
+            debugPrint('[PronosticRepo] ⚠️ relecture du magasin impossible : $e');
           }
         }
       }
+      final raw = prefs.getString(storageKey);
+      if (raw == null || raw.isEmpty) {
+        // VRAI dépôt vide : aucune clé, ou clé vide. C'est le seul cas où un
+        // ajout ultérieur n'écrase rien — et il doit être DISTINGUÉ d'une
+        // lecture impossible (D3).
+        _issueLecture = IssueLectureRepository.vide;
+        _erreurLecture = null;
+        if (kDebugMode) {
+          debugPrint('[PronosticRepo] Chargé : ${_items.length} résultats (clé absente/vide)');
+        }
+        _charge = true;
+        return;
+      }
+
+      final list = json.decode(raw) as List? ?? [];
+      _items.clear();
+
+      final illisibles = <String>[];
+      for (final item in list) {
+        try {
+          _items.add(PronosticResultatUtilisateur.fromJson(
+              item as Map<String, dynamic>));
+        } catch (e) {
+          // L'entrée illisible est CONSIGNÉE, plus seulement journalisée :
+          // une donnée perdue à la lecture n'est pas une absence (D3).
+          illisibles.add('$e');
+          if (kDebugMode) {
+            debugPrint('[PronosticRepo] item corrompu ignoré: $e');
+          }
+        }
+      }
+
+      if (illisibles.isEmpty) {
+        _issueLecture = IssueLectureRepository.valide;
+        _erreurLecture = null;
+      } else {
+        _issueLecture = IssueLectureRepository.partielle;
+        _erreurLecture = StateError(
+            '${illisibles.length} entrée(s) illisible(s) à la lecture du dépôt '
+            '(${illisibles.first})');
+      }
+
       if (kDebugMode) {
-        debugPrint('[PronosticRepo] Chargé : ${_items.length} résultats');
+        debugPrint('[PronosticRepo] Chargé : ${_items.length} résultats '
+            '(${_issueLecture.name})');
       }
       _charge = true;
     } catch (e) {
       if (kDebugMode) debugPrint('[PronosticRepo] Erreur chargement: $e');
-      _charge = true; // ne jamais bloquer
+      // ★ D3 : la lecture a ÉCHOUÉ. Ce n'est pas « dépôt vide ». La clé
+      //   originale n'est PAS touchée ici, et aucun ajout ne pourra l'écraser
+      //   tant que la lecture reste en échec.
+      _issueLecture = IssueLectureRepository.echec;
+      _erreurLecture = e;
+      _charge = true; // ne jamais bloquer le démarrage
     }
+  }
+
+  /// Relit l'issue de lecture SANS bloquer sur le cache `_charge`.
+  ///
+  /// Utile aux chemins de migration qui doivent savoir si le dépôt cible est
+  /// exploitable AVANT d'y écrire, sans pour autant relire le magasin.
+  Future<IssueLectureRepository> verifierLecture() async {
+    await charger();
+    return _issueLecture;
+  }
+
+  /// ★ D3 — garde de lecture du dépôt cible, à consommer AVANT toute écriture
+  /// qui pourrait l'écraser (recalcul partagé QGP, alimentation suite IA).
+  ///
+  /// Rend `null` si le dépôt est exploitable (vide ou valide), sinon une cause
+  /// précise. Aucune mutation, aucune écriture : seule la lecture est évaluée.
+  Future<Object?> causeDepotInexploitable() async {
+    await charger();
+    if (lectureUtilisable) return null;
+    return _erreurLecture ??
+        StateError('dépôt des résultats ${_issueLecture.name} : lecture non '
+            'exploitable');
   }
 
   /// ★★ MANDAT 23/12 (audit exhaustif, priorité 1) — TG69.
@@ -184,6 +290,28 @@ class PronosticResultatsRepository {
       },
       action: () async {
         await charger();
+
+        // ★ D3 — GARDE DE LECTURE, PLACÉE AVANT LA PREMIÈRE MUTATION DE
+        //   `_items`.
+        //
+        //   MESURÉ (contrôle indépendant) : `charger()` avalait l'exception et
+        //   laissait `_items` vide. L'ajout ci-dessous, puis `_sauvegarder()`,
+        //   RÉÉCRIVAIENT la clé : le blob original était DÉFINITIVEMENT
+        //   perdu, remplacé par une liste d'un seul élément. Les 4
+        //   contre-épreuves le démontrent sur les 4 migrations.
+        //
+        //   Ici, un dépôt dont la lecture n'est pas ENTIÈRE (échec ou
+        //   partielle) refuse l'écriture : la valeur brute reste intacte, et
+        //   l'issue remonte jusqu'à la migration, qui ne consomme alors aucun
+        //   drapeau. Aucun succès par défaut, jamais `ajoutee`.
+        if (!lectureUtilisable) {
+          if (kDebugMode) {
+            debugPrint('[PronosticRepo] ⛔ ajout REFUSÉ — dépôt cible '
+                '${_issueLecture.name} : la valeur brute est PRÉSERVÉE '
+                '(${_erreurLecture ?? "lecture incomplète"})');
+          }
+          return IssueAjoutResultat.refuseeDepotIllisible;
+        }
 
         // ★★ MANDAT 23/12 — TG69 : INSTANTANÉ RAM AVANT MUTATION.
         //   Si l'écriture est REFUSÉE par le magasin, la RAM revient à cet
@@ -866,6 +994,10 @@ class PronosticResultatsRepository {
   void viderMemoirePourResetComplet() {
     _items.clear();
     _charge = false;
+    // ★ D3 : l'état de lecture est un état de PROCESSUS. Après un reset, la
+    //   prochaine lecture décidera de nouveau (charger() la repose).
+    _issueLecture = IssueLectureRepository.vide;
+    _erreurLecture = null;
     if (kDebugMode) {
       debugPrint('[PronosticRepo] 🧹 Mémoire vidée '
           '(reset complet, disque non réécrit)');
@@ -889,4 +1021,35 @@ enum IssueAjoutResultat {
 
   /// Écriture tentée puis refusée (retour `false` ou exception).
   refuseeParMagasin,
+
+  /// ★ BLOC 3 / LOT 6 — A38 (D3) : AUCUNE écriture tentée — le dépôt cible
+  /// n'a pas pu être lu ENTIÈREMENT (issue `echec` ou `partielle`).
+  ///
+  /// Un ajout sur un dépôt illisible écraserait la valeur brute originale,
+  /// seule copie des résultats de l'utilisateur. La garde est posée AVANT la
+  /// première mutation de `_items`, et l'issue remonte jusqu'à la migration
+  /// qui NE CONSOMME ALORS AUCUN DRAPEAU.
+  refuseeDepotIllisible,
+}
+
+/// ★ BLOC 3 / LOT 6 — A38 (D3) : ISSUE DE LA LECTURE DU DÉPÔT CIBLE.
+///
+/// `tous` ne distingue pas ces quatre faits ; les confondre faisait passer une
+/// lecture impossible pour un dépôt vide, et l'ajout suivant écrasait le blob
+/// original. Aucun booléen ne suffirait : une lecture PARTIELLE (clé décodée,
+/// une entrée perdue) n'est ni un succès ni une absence.
+enum IssueLectureRepository {
+  /// Clé absente ou vide : VRAI dépôt vide. Un ajout n'écrase rien.
+  vide,
+
+  /// Clé décodée, toutes les entrées lisibles.
+  valide,
+
+  /// Clé décodée mais au moins une entrée est illisible : des données sont
+  /// PERDUES à la lecture. Le dépôt ne doit pas être réécrit.
+  partielle,
+
+  /// Clé non décodable (JSON invalide, mauvais type) ou exception du magasin.
+  /// La valeur brute est intacte et doit le rester.
+  echec,
 }

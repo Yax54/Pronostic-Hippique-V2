@@ -155,6 +155,28 @@ class AlimentationRepositoryResultat {
 /// « écrite » : c'est exactement le défaut TG73.
 enum ResultatEcriture { ecrite, refuseeParReset, refuseeParMagasin, echec }
 
+/// ★ BLOC 3 / LOT 6 — A38 (D1) : ISSUE DE LA LECTURE DE L'HISTORIQUE DES
+/// PRONOSTICS — celui que `migrerSuiteIAClassiqueSiBesoin()` consomme.
+///
+/// Un historique ILLISIBLE produisait la MÊME liste vide qu'un historique
+/// réellement vide : la migration posait alors son drapeau (`vide`) et le
+/// rattrapage des réussites était perdu pour toujours.
+enum IssueLectureHistoriqueIA {
+  /// Aucune clé d'historique (ni compressée, ni historique) : vraiment vide.
+  vide,
+
+  /// Historique décodé, toutes les entrées lisibles.
+  valide,
+
+  /// Historique décodé mais au moins une entrée est illisible : des données
+  /// sont PERDUES à la lecture. La migration ne doit rien consommer.
+  partielle,
+
+  /// Historique non décodable (gzip/base64/JSON invalide) ET aucun fallback
+  /// exploitable. Ce n'est PAS un historique vide.
+  echec,
+}
+
 /// ★ TG73 — marqueur interne : le MAGASIN a refusé l'écriture (`setXxx` a rendu
 /// `false`, sans lever). Distinct d'une exception réelle.
 class _EcritureRefuseeParMagasin implements Exception {
@@ -1280,10 +1302,53 @@ class IaMemoryService extends ChangeNotifier {
     const nom = 'migrerSuiteIAClassiqueSiBesoin';
     await _load();
     final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool(_migrationSuiteIAClassiqueKey) == true) {
+    // ★ A38 (D2) — lecture DURABLE du drapeau : un refus antérieur a pu laisser
+    //   `true` dans le CACHE du greffon alors que le disque n'a rien reçu.
+    if (await _drapeauDejaPose(
+            prefs, _migrationSuiteIAClassiqueKey, nom) ==
+        true) {
       return const ResultatMigrationDemarrage(
         nom: nom,
         etat: EtatMigrationDemarrage.dejaTerminee,
+      );
+    }
+
+    // ★ A38 (D1) — GARDE DE SOURCE, AVANT l'alimentation du repository et AVANT
+    //   le marqueur. Un historique ILLISIBLE n'est pas un historique vide :
+    //   sans cette garde, la migration concluait « aucun pronostic résolu » et
+    //   posait son drapeau — le rattrapage était perdu pour toujours.
+    if (!lectureHistoriqueUtilisable) {
+      if (kDebugMode) {
+        debugPrint('[v10.80] Migration suite IA classique — historique '
+            '${_issueLectureHistorique.name} '
+            '(${_erreurLectureHistorique ?? "lecture incomplète"}) '
+            '— drapeau NON posé');
+      }
+      return ResultatMigrationDemarrage(
+        nom: nom,
+        etat: EtatMigrationDemarrage.echec,
+        detail: 'historique des pronostics '
+            '${_issueLectureHistorique.name} : '
+            '${_erreurLectureHistorique ?? "lecture incomplète"} '
+            '— drapeau NON posé',
+      );
+    }
+
+    // ★ A38 (D3) — contrôle de lecture du DÉPÔT CIBLE, avant toute alimentation
+    //   (éviter une application partielle suivie d'un faux état terminé).
+    final Object? depotInexploitable =
+        await PronosticResultatsRepository.instance.causeDepotInexploitable();
+    if (depotInexploitable != null) {
+      if (kDebugMode) {
+        debugPrint('[v10.80] Migration suite IA classique — dépôt des '
+            'résultats inexploitable : $depotInexploitable '
+            '— drapeau NON posé, blob original préservé');
+      }
+      return ResultatMigrationDemarrage(
+        nom: nom,
+        etat: EtatMigrationDemarrage.echec,
+        detail: 'dépôt des résultats illisible : $depotInexploitable '
+            '— drapeau NON posé, blob original préservé',
       );
     }
 
@@ -1340,6 +1405,19 @@ class IaMemoryService extends ChangeNotifier {
     //   ACCEPTÉE. `refuseeParReset` et `refuseeParMagasin` ne sont pas des
     //   succès : la migration reste à refaire.
     if (resultatDrapeau != ResultatEcriture.ecrite) {
+      // ★ A38 (D2) — le refus a laissé `true` dans le CACHE du greffon.
+      //   On réaligne sur le magasin et on mémorise que cette clé n'est PAS
+      //   confirmée : la prochaine tentative ne conclura pas `dejaTerminee`
+      //   sur la seule lecture du cache.
+      _drapeauxNonConfirmes.add(_migrationSuiteIAClassiqueKey);
+      try {
+        await prefs.reload();
+        _drapeauxNonConfirmes.remove(_migrationSuiteIAClassiqueKey);
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[v10.80] resynchronisation du cache impossible : $e');
+        }
+      }
       if (kDebugMode) {
         debugPrint('[v10.80] Migration suite IA classique — drapeau NON posé '
             '(${resultatDrapeau.name})');
@@ -3313,7 +3391,69 @@ class IaMemoryService extends ChangeNotifier {
   ///    normal, le chargement reste strictement un seul `getAll(`, comme avant.
   bool _refusEcritureObserve = false;
 
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ BLOC 3 / LOT 6 — A38 (D1) : ISSUE DE LA LECTURE DE L'HISTORIQUE
+  //
+  //  DÉFAUT MESURÉ (contrôle indépendant) : `_load()` lit `ia_pronostics_v2`
+  //  (ou sa variante compressée) avec un `try/catch` qui laisse `_pronostics`
+  //  VIDE. `migrerSuiteIAClassiqueSiBesoin()` concluait alors « aucun
+  //  pronostic résolu », posait son drapeau (`vide`) et le rattrapage était
+  //  perdu pour toujours. Un historique ILLISIBLE n'est PAS un historique vide.
+  //
+  //  L'issue est SPÉCIFIQUE à l'historique des pronostics — celui que la
+  //  migration consomme réellement. Elle ne réinterprète AUCUN autre champ ;
+  //  un fallback légitime (clé non compressée) reste utilisable tel quel.
+  // ══════════════════════════════════════════════════════════════════════════
+  IssueLectureHistoriqueIA _issueLectureHistorique = IssueLectureHistoriqueIA.vide;
+  IssueLectureHistoriqueIA get issueLectureHistorique =>
+      _issueLectureHistorique;
+
+  Object? _erreurLectureHistorique;
+  Object? get erreurLectureHistorique => _erreurLectureHistorique;
+
+  /// Vrai seulement si l'historique des pronostics a été lu ENTIÈREMENT.
+  bool get lectureHistoriqueUtilisable =>
+      _issueLectureHistorique == IssueLectureHistoriqueIA.vide ||
+      _issueLectureHistorique == IssueLectureHistoriqueIA.valide;
+
+  /// ★ A38 (D2) — clés de drapeau REFUSÉES dont la persistance n'a pas pu être
+  /// confirmée. Tant qu'une clé est ici, une nouvelle tentative ne peut pas
+  /// conclure `dejaTerminee` sur la seule lecture du cache.
+  final Set<String> _drapeauxNonConfirmes = <String>{};
+
+  /// ★ A38 (D2) — lecture DURABLE d'un drapeau de migration.
+  ///
+  /// `SharedPreferences.setBool()` écrit son CACHE avant le magasin
+  /// (`_setValue`) : sur retour `false`, le cache porte `true` et le disque
+  /// n'a RIEN reçu. Un `getBool()` nu rendrait donc `dejaTerminee` à la
+  /// tentative suivante, dans le même isolat — défaut de PRODUCTION.
+  ///
+  /// Ici, si un refus a été observé sur cette clé, le cache est d'abord
+  /// réaligné sur le magasin par `reload()` (la resynchronisation qui existe
+  /// déjà : `_resynchroniserCachePrefs`, TG79). Aucun `resetStatic()`,
+  /// aucune clé recréée à `false`, aucun marqueur persisté effacé.
+  Future<bool> _drapeauDejaPose(
+      SharedPreferences prefs, String cle, String operation) async {
+    if (_drapeauxNonConfirmes.contains(cle)) {
+      try {
+        await prefs.reload();
+        _drapeauxNonConfirmes.remove(cle);
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[IaMemory] ⚠️ resynchronisation du cache impossible '
+              'après refus de « $cle » ($operation) : $e');
+        }
+      }
+    }
+    return prefs.getBool(cle) ?? false;
+  }
+
   Future<void> _load() async {
+    // ★ A38 (D1) — l'issue de lecture de l'historique est un état de CETTE
+    //   lecture : elle est reposée à chaque chargement (jamais héritée du
+    //   précédent, comme les traces d'anomalies ci-dessous).
+    _issueLectureHistorique = IssueLectureHistoriqueIA.vide;
+    _erreurLectureHistorique = null;
     // ★ B5c-P3 : pendant un reset complet, AUCUN chargement ne démarre.
     //   Le disque est en cours d'effacement : lire maintenant repeuplerait la
     //   RAM avec des données que le reset vient de jeter, ou pire, ferait
@@ -3481,6 +3621,11 @@ class IaMemoryService extends ChangeNotifier {
       }
 
       // ★ Lot 4 : Tenter de charger la version compressée en premier
+      // ★ A38 (D1) : l'issue de CETTE lecture est désormais établie, sans
+      //   réinterpréter aucun autre champ. Un fallback légitime et entièrement
+      //   disponible reste utilisable ; une source illisible/incomplète n'est
+      //   PAS une vraie liste vide.
+      int pronosticsIllisibles = 0;
       final b64Gz = prefs.getString(_compressionKey);
       if (b64Gz != null && b64Gz.isNotEmpty) {
         try {
@@ -3492,7 +3637,9 @@ class IaMemoryService extends ChangeNotifier {
           for (final item in rawList) {
             try {
               _pronostics.add(IaPronostic.fromJson(item as Map<String, dynamic>));
-            } catch (_) {}
+            } catch (_) {
+              pronosticsIllisibles++;
+            }
           }
           debugPrint('[IaMemory] ✅ ${_pronostics.length} pronostics chargés (compressés)');
         } catch (e) {
@@ -3503,7 +3650,15 @@ class IaMemoryService extends ChangeNotifier {
           for (final s in raw) {
             try {
               _pronostics.add(IaPronostic.fromJson(json.decode(s) as Map<String, dynamic>));
-            } catch (_) {}
+            } catch (_) {
+              pronosticsIllisibles++;
+            }
+          }
+          // Le fallback n'est utilisable que s'il porte réellement des données
+          // ET qu'aucune entrée n'y est illisible.
+          if (_pronostics.isEmpty && raw.isNotEmpty) {
+            _issueLectureHistorique = IssueLectureHistoriqueIA.echec;
+            _erreurLectureHistorique = e;
           }
         }
       } else {
@@ -3513,7 +3668,25 @@ class IaMemoryService extends ChangeNotifier {
         for (final s in raw) {
           try {
             _pronostics.add(IaPronostic.fromJson(json.decode(s) as Map<String, dynamic>));
-          } catch (_) {}
+          } catch (_) {
+            pronosticsIllisibles++;
+          }
+        }
+      }
+
+      // Issue finale de la lecture de l'historique (inchangée si le fallback a
+      // déjà conclu à un échec).
+      if (_issueLectureHistorique != IssueLectureHistoriqueIA.echec) {
+        if (pronosticsIllisibles > 0) {
+          _issueLectureHistorique = IssueLectureHistoriqueIA.partielle;
+          _erreurLectureHistorique = StateError(
+              '$pronosticsIllisibles entrée(s) illisible(s) de l\'historique '
+              'des pronostics');
+        } else {
+          _issueLectureHistorique = _pronostics.isEmpty
+              ? IssueLectureHistoriqueIA.vide
+              : IssueLectureHistoriqueIA.valide;
+          _erreurLectureHistorique = null;
         }
       }
 

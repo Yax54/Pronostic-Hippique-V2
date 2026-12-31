@@ -124,11 +124,75 @@ class QuasiGrosParisService {
       _derniereErreurDrapeauMigration = StateError(
           'drapeau de migration NON posé ($cle) par $operation : la migration '
           'sera rejouée au prochain démarrage (rejeu idempotent, aucune perte)');
+      // ★ A38 (D2) — LE CACHE DU GREFFON MENT APRÈS UN REFUS.
+      //
+      //   MESURÉ (contrôle indépendant) : `SharedPreferences.setBool()` écrit
+      //   son cache AVANT le magasin (`_setValue`). Sur retour `false`, le
+      //   cache porte donc `true` alors que le disque n'a RIEN reçu. Le
+      //   `getBool()` de la tentative suivante, dans le même isolat, lit ce
+      //   cache et rend `true` — la migration répondait alors `dejaTerminee`
+      //   et ne rejouait JAMAIS. Le défaut est en PRODUCTION, pas dans les
+      //   tests.
+      //
+      //   On réaligne donc le cache sur le magasin (`reload()`), exactement
+      //   comme `IaMemoryService._resynchroniserCachePrefs` (TG79). Aucun
+      //   `resetStatic()` n'est utilisé, aucune clé n'est recréée à `false`,
+      //   et un marqueur réellement persisté n'est jamais effacé : `reload()`
+      //   RELIT, il n'écrit pas.
+      await _resynchroniserCacheDrapeau(prefs, cle, operation);
       if (kDebugMode) debugPrint('[QuasiGros] ⚠️ $_derniereErreurDrapeauMigration');
       return false;
     }
     _derniereErreurDrapeauMigration = null;
+    _drapeauxNonConfirmes.remove(cle);
     return true;
+  }
+
+  /// ★ A38 (D2) — clés dont le drapeau a été REFUSÉ et dont la persistance
+  /// n'a pas encore pu être confirmée. Tant qu'une clé est ici, une nouvelle
+  /// tentative ne peut pas conclure `dejaTerminee` sur la seule lecture du
+  /// cache : elle vérifie d'abord le MAGASIN.
+  final Set<String> _drapeauxNonConfirmes = <String>{};
+
+  /// Réaligne le cache de `prefs` sur le magasin après un refus de drapeau.
+  ///
+  /// Si la relecture échoue, la clé reste mémorisée dans
+  /// [_drapeauxNonConfirmes] : la prochaine tentative saura que le cache de
+  /// cette clé n'est PAS une preuve de persistance. Aucune écriture n'est
+  /// effectuée ici.
+  Future<void> _resynchroniserCacheDrapeau(
+      SharedPreferences prefs, String cle, String operation) async {
+    _drapeauxNonConfirmes.add(cle);
+    try {
+      await prefs.reload();
+      // Cache = magasin. Le marqueur refusé n'est plus dans le cache : une
+      // prochaine tentative relira donc la vraie valeur (`false`), sans jamais
+      // qu'on ait écrit `false` pour effacer quoi que ce soit.
+      _drapeauxNonConfirmes.remove(cle);
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[QuasiGros] ⚠️ resynchronisation du cache prefs impossible '
+            'après refus de « $cle » ($operation) : $e — la clé reste '
+            'marquée NON CONFIRMÉE');
+      }
+    }
+  }
+
+  /// ★ A38 (D2) — lecture DURABLE d'un drapeau de migration.
+  ///
+  /// Un `getBool()` nu lit le CACHE du greffon, qui peut porter `true` alors
+  /// que le magasin a REFUSÉ l'écriture. Ici :
+  ///   · si un refus non résolu a été observé sur cette clé, on resynchronise
+  ///     d'abord (`reload()`, lecture seule) ;
+  ///   · `true` ne rend `dejaTerminee` que si le MAGASIN le confirme, ce que
+  ///     `reload()` établit en remplaçant intégralement le cache.
+  /// Aucune clé n'est jamais créée à `false`, aucun marqueur persisté n'est
+  /// effacé, aucun `resetStatic()` n'est employé.
+  Future<bool> _drapeauDejaPose(SharedPreferences prefs, String cle) async {
+    if (_drapeauxNonConfirmes.contains(cle)) {
+      await _resynchroniserCacheDrapeau(prefs, cle, 'lecture durable');
+    }
+    return prefs.getBool(cle) ?? false;
   }
 
   // ─── Données en mémoire ────────────────────────────────────────────────
@@ -258,9 +322,43 @@ class QuasiGrosParisService {
   // ══════════════════════════════════════════════════════════════════════
 
   Future<void> charger() async {
-    if (_charge) return;
+    // ★ A38 (D1) — UN CHARGEMENT DONT LA LECTURE A ÉCHOUÉ N'EST PAS UN CACHE
+    //   VALIDE.
+    //
+    //   MESURÉ : `_charge = true` était posé y compris dans le `catch`. Toute
+    //   relecture ultérieure sortait immédiatement — une source RÉPARÉE ne
+    //   pouvait donc plus être relue, et la migration restait bloquée en
+    //   échec pour toujours, ou pire, concluait « historique vide ».
+    //   Désormais : tant que `_derniereErreurLecture` est non nul, une nouvelle
+    //   tentative LÉGITIME relit réellement la source. Aucune boucle
+    //   automatique n'est créée : c'est l'appelant qui décide de réessayer.
+    if (_charge && _derniereErreurLecture == null) return;
     try {
       final prefs = await SharedPreferences.getInstance();
+
+      // ★ A38 (D1) — RELIRE LA SOURCE, PAS LE CACHE.
+      //
+      //   Après une lecture en échec (ou partielle), le cache du greffon peut
+      //   encore porter la valeur ILLISIBLE : une source RÉPARÉE sur le disque
+      //   ne serait alors jamais vue, et la migration resterait bloquée à
+      //   jamais. `reload()` relit le magasin (lecture seule, n'écrit rien) et
+      //   remplace intégralement le cache. Aucune boucle automatique : c'est
+      //   l'appelant qui décide de retenter.
+      if (_derniereErreurLecture != null) {
+        try {
+          await prefs.reload();
+        } catch (e) {
+          if (kDebugMode) {
+            debugPrint('[QuasiGros] ⚠️ relecture du magasin impossible : $e');
+          }
+        }
+      }
+
+      // Les erreurs d'ENTRÉE ne sont plus seulement journalisées : elles sont
+      // comptées. Un blob lisible dont une entrée est corrompue n'est pas un
+      // historique sain — la migration ne doit pas le traiter comme vide (D1).
+      int illisibles = 0;
+      final List<String> motifsIllisibles = <String>[];
 
       // ── Signaux + quasi-gagnants (clé historique) ───────────────────────
       final raw   = prefs.getString(storageKey);
@@ -272,6 +370,8 @@ class QuasiGrosParisService {
           try {
             _signaux.add(GrosPariSurveiller.fromJson(item as Map<String, dynamic>));
           } catch (e) {
+            illisibles++;
+            motifsIllisibles.add('signal: $e');
             if (kDebugMode) debugPrint('[QuasiGros] signal corrompu ignoré: $e');
           }
         }
@@ -281,6 +381,8 @@ class QuasiGrosParisService {
           try {
             _quasiGagnants.add(QuasiGagnant.fromJson(item as Map<String, dynamic>));
           } catch (e) {
+            illisibles++;
+            motifsIllisibles.add('quasiGagnant: $e');
             if (kDebugMode) debugPrint('[QuasiGros] quasi-gagnant corrompu ignoré: $e');
           }
         }
@@ -296,6 +398,8 @@ class QuasiGrosParisService {
             _grosParisGagnants.add(
                 GrosPariGagnant.fromJson(item as Map<String, dynamic>));
           } catch (e) {
+            illisibles++;
+            motifsIllisibles.add('grosPariGagnant: $e');
             if (kDebugMode) debugPrint('[QuasiGros] gros-pari-gagnant corrompu ignoré: $e');
           }
         }
@@ -304,14 +408,22 @@ class QuasiGrosParisService {
       if (kDebugMode) {
         debugPrint('[QuasiGros] Chargé : ${_signaux.length} signaux, '
             '${_quasiGagnants.length} quasi-gagnants, '
-            '${_grosParisGagnants.length} gros-paris-gagnants');
+            '${_grosParisGagnants.length} gros-paris-gagnants'
+            '${illisibles == 0 ? '' : ' — $illisibles entrée(s) ILLISIBLE(S)'}');
       }
       _charge = true;
-      _derniereErreurLecture = null;
+      // ★ D1 : une lecture PARTIELLE laisse l'erreur en place. Un historique
+      //   amputé n'est pas un historique vide, et `_derniereErreurLecture`
+      //   reste donc non nul : la migration refusera de consommer son drapeau
+      //   et le prochain `charger()` relira (source peut-être réparée).
+      _derniereErreurLecture = illisibles == 0
+          ? null
+          : StateError('$illisibles entrée(s) illisible(s) du magasin Gros '
+              'Paris (${motifsIllisibles.first})');
     } catch (e) {
       if (kDebugMode) debugPrint('[QuasiGros] Erreur chargement (ignoré): $e');
       _derniereErreurLecture = e; // ★ A38 : l'erreur est NOMMÉE, jamais jetée
-      _charge = true; // ne jamais bloquer
+      _charge = true; // ne jamais bloquer le démarrage
     }
   }
 
@@ -473,7 +585,10 @@ class QuasiGrosParisService {
     const nom = 'migrerGrosParisDesordreSiBesoin';
     try {
       final prefs = await SharedPreferences.getInstance();
-      final migrationFaite = prefs.getBool(migrationFlagKey) ?? false;
+      // ★ A38 (D2) — lecture DURABLE du drapeau : un refus antérieur a pu
+      //   laisser `true` dans le CACHE du greffon alors que le disque n'a
+      //   rien reçu. `_drapeauDejaPose` réaligne alors sur le magasin.
+      final migrationFaite = await _drapeauDejaPose(prefs, migrationFlagKey);
       if (migrationFaite) {
         if (kDebugMode) {
           debugPrint('[GROS_PARIS_MIGRATION] déjà effectuée — skip');
@@ -487,6 +602,28 @@ class QuasiGrosParisService {
       if (kDebugMode) debugPrint('[GROS_PARIS_MIGRATION] START');
 
       await charger();
+
+      // ★ A38 (D1) — GARDE DE SOURCE, IMMÉDIATEMENT APRÈS `charger()` ET
+      //   AVANT `if (_signaux.isEmpty)`.
+      //
+      //   MESURÉ (contrôle indépendant) : une clé de signaux corrompue laisse
+      //   `_signaux` vide. Sans cette garde, la migration concluait
+      //   « historique réellement vide » et POSAIT SON DRAPEAU — plus rien ne
+      //   rattrapait les données. Une source illisible N'EST PAS un historique
+      //   vide.
+      final Object? erreurLecture = _derniereErreurLecture;
+      if (erreurLecture != null) {
+        if (kDebugMode) {
+          debugPrint('[GROS_PARIS_MIGRATION] lecture Gros Paris impossible : '
+              '$erreurLecture — drapeau NON posé');
+        }
+        return ResultatMigrationDemarrage(
+          nom: nom,
+          etat: EtatMigrationDemarrage.echec,
+          detail: 'lecture Gros Paris impossible : $erreurLecture '
+              '— drapeau NON posé',
+        );
+      }
 
       if (_signaux.isEmpty) {
         // Aucun signal historique → marquer quand même comme fait.
@@ -584,7 +721,10 @@ class QuasiGrosParisService {
     const nom = 'migrerGrosParisStatsSiBesoin';
     try {
       final prefs = await SharedPreferences.getInstance();
-      final migrationFaite = prefs.getBool(migrationStatsFlagKey) ?? false;
+      // ★ A38 (D2) — lecture DURABLE du drapeau : un refus antérieur a pu
+      //   laisser `true` dans le CACHE du greffon alors que le disque n'a
+      //   rien reçu. `_drapeauDejaPose` réaligne alors sur le magasin.
+      final migrationFaite = await _drapeauDejaPose(prefs, migrationStatsFlagKey);
       if (migrationFaite) {
         if (kDebugMode) {
           debugPrint('[GROS_PARIS_STATS_V2] déjà effectuée — skip');
@@ -598,6 +738,40 @@ class QuasiGrosParisService {
       if (kDebugMode) debugPrint('[GROS_PARIS_STATS_V2] START');
 
       await charger();
+
+      // ★ A38 (D1) — garde de source AVANT toute lecture dépendante.
+      final Object? erreurLectureGrosParis = _derniereErreurLecture;
+      if (erreurLectureGrosParis != null) {
+        if (kDebugMode) {
+          debugPrint('[GROS_PARIS_STATS_V2] lecture Gros Paris impossible : '
+              '$erreurLectureGrosParis — drapeau NON posé');
+        }
+        return ResultatMigrationDemarrage(
+          nom: nom,
+          etat: EtatMigrationDemarrage.echec,
+          detail: 'lecture Gros Paris impossible : $erreurLectureGrosParis '
+              '— drapeau NON posé',
+        );
+      }
+
+      // ★ A38 (D3) — contrôle de lecture du DÉPÔT CIBLE avant le recalcul
+      //   partagé. Un dépôt illisible ne doit pas être réécrit : la valeur
+      //   brute originale est la seule copie des résultats de l'utilisateur.
+      final Object? depotInexploitable = await PronosticResultatsRepository
+          .instance
+          .causeDepotInexploitable();
+      if (depotInexploitable != null) {
+        if (kDebugMode) {
+          debugPrint('[GROS_PARIS_STATS_V2] dépôt des résultats '
+              'inexploitable : $depotInexploitable — drapeau NON posé');
+        }
+        return ResultatMigrationDemarrage(
+          nom: nom,
+          etat: EtatMigrationDemarrage.echec,
+          detail: 'dépôt des résultats illisible : $depotInexploitable '
+              '— drapeau NON posé, blob original préservé',
+        );
+      }
 
       // Charger le repository existant
       await PronosticResultatsRepository.instance.charger();
@@ -677,7 +851,10 @@ class QuasiGrosParisService {
     const nom = 'migrerStatsParTypesSiBesoin';
     try {
       final prefs = await SharedPreferences.getInstance();
-      final migrationFaite = prefs.getBool(migrationTypesDerivesKey) ?? false;
+      // ★ A38 (D2) — lecture DURABLE du drapeau : un refus antérieur a pu
+      //   laisser `true` dans le CACHE du greffon alors que le disque n'a
+      //   rien reçu. `_drapeauDejaPose` réaligne alors sur le magasin.
+      final migrationFaite = await _drapeauDejaPose(prefs, migrationTypesDerivesKey);
       if (migrationFaite) {
         if (kDebugMode) {
           debugPrint('[GROS_PARIS_TYPES_DERIVES] déjà effectuée — skip');
@@ -691,6 +868,39 @@ class QuasiGrosParisService {
       if (kDebugMode) debugPrint('[GROS_PARIS_TYPES_DERIVES] START');
 
       await charger();
+
+      // ★ A38 (D1) — garde de source AVANT toute lecture dépendante.
+      final Object? erreurLectureGrosParis = _derniereErreurLecture;
+      if (erreurLectureGrosParis != null) {
+        if (kDebugMode) {
+          debugPrint('[GROS_PARIS_TYPES_DERIVES] lecture Gros Paris impossible : '
+              '$erreurLectureGrosParis — drapeau NON posé');
+        }
+        return ResultatMigrationDemarrage(
+          nom: nom,
+          etat: EtatMigrationDemarrage.echec,
+          detail: 'lecture Gros Paris impossible : $erreurLectureGrosParis '
+              '— drapeau NON posé',
+        );
+      }
+
+      // ★ A38 (D3) — contrôle de lecture du DÉPÔT CIBLE avant le recalcul.
+      final Object? depotInexploitable = await PronosticResultatsRepository
+          .instance
+          .causeDepotInexploitable();
+      if (depotInexploitable != null) {
+        if (kDebugMode) {
+          debugPrint('[GROS_PARIS_TYPES_DERIVES] dépôt des résultats '
+              'inexploitable : $depotInexploitable — drapeau NON posé');
+        }
+        return ResultatMigrationDemarrage(
+          nom: nom,
+          etat: EtatMigrationDemarrage.echec,
+          detail: 'dépôt des résultats illisible : $depotInexploitable '
+              '— drapeau NON posé, blob original préservé',
+        );
+      }
+
       await PronosticResultatsRepository.instance.charger();
 
       final debut = DateTime(2026, 5, 21);
@@ -828,6 +1038,26 @@ class QuasiGrosParisService {
     try {
       await charger();
 
+      // ★ A38 (D1) — GARDE DE SOURCE AVANT TOUTE LECTURE DÉPENDANTE, MUTATION
+      //   RAM OU ÉCRITURE. C'est le chemin PARTAGÉ par les trois migrations
+      //   QGP : une source illisible ne doit jamais produire `rienAMigrer`
+      //   (ce qui ferait poser le drapeau), ni une écriture sur des données
+      //   amputées.
+      final Object? erreurLecture = _derniereErreurLecture;
+      if (erreurLecture != null) {
+        if (kDebugMode) {
+          debugPrint('[QuasiGros] recalculerHistorique : lecture Gros Paris '
+              'impossible ($erreurLecture) — aucun recalcul, aucune écriture');
+        }
+        return MigrationGrosParisResult(
+          signauxAnalyses:  0,
+          gagnantsDesordre: 0,
+          quasiSupprimes:   0,
+          issue:            IssueRecalculGrosParis.echec,
+          detailIssue:      'lecture Gros Paris impossible : $erreurLecture',
+        );
+      }
+
       // Accès sans dépendance circulaire via IaMemoryPronosticsAccessor
       final iaMemory = IaMemoryPronosticsAccessor.getArriveesPMU();
       if (iaMemory == null) {
@@ -844,6 +1074,29 @@ class QuasiGrosParisService {
           quasiSupprimes:   0,
           issue:            IssueRecalculGrosParis.echec,
           detailIssue:      'fournisseur d\'arrivées PMU indisponible',
+        );
+      }
+
+      // ★ A38 (D3) — contrôle de lecture du DÉPÔT CIBLE avant toute mutation
+      //   RAM ou écriture. Un dépôt illisible serait réécrit par
+      //   `ajouterOuRemplacer()` : la valeur brute originale, seule copie des
+      //   résultats de l'utilisateur, serait définitivement perdue. Ici, la
+      //   garde précède la première mutation et l'issue le DIT (`echec`), pour
+      //   que la migration ne consomme aucun drapeau.
+      final Object? depotInexploitable =
+          await PronosticResultatsRepository.instance.causeDepotInexploitable();
+      if (depotInexploitable != null) {
+        if (kDebugMode) {
+          debugPrint('[QuasiGros] recalculerHistorique : dépôt des résultats '
+              'inexploitable ($depotInexploitable) — aucun recalcul, aucune '
+              'écriture, blob original préservé');
+        }
+        return MigrationGrosParisResult(
+          signauxAnalyses:  0,
+          gagnantsDesordre: 0,
+          quasiSupprimes:   0,
+          issue:            IssueRecalculGrosParis.echec,
+          detailIssue:      'dépôt des résultats illisible : $depotInexploitable',
         );
       }
 
@@ -2291,6 +2544,9 @@ class QuasiGrosParisService {
     _grosParisGagnants.clear();
     _charge = false;
     _derniereErreurLecture = null; // ★ A38 : état de lecture remis à zéro
+    // ★ A38 (D2) : comme un vrai redémarrage, la mémoire « drapeau refusé non
+    //   confirmé » est un état de PROCESSUS. Un cache neuf relira le magasin.
+    _drapeauxNonConfirmes.clear();
     if (kDebugMode) {
       debugPrint('[QuasiGros] 🧹 Caches vidés '
           '(reset complet, disque non réécrit)');
