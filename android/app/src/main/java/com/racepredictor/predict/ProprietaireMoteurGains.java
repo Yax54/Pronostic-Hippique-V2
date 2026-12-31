@@ -15,27 +15,27 @@ public final class ProprietaireMoteurGains {
     private ProprietaireMoteurGains() {}
     private static final Set<Object> premiersPlans =
         Collections.newSetFromMap(new IdentityHashMap<>());
-    // Une destruction Flutter n'atteste pas que la TaskQueue native du
-    // greffon SharedPreferences a drainé toutes ses écritures. Après un
-    // premier plan détruit, différer le Worker jusqu'au prochain processus
-    // plutôt que prendre un verrou sur une clôture non prouvée.
-    private static boolean premierPlanConnu;
+    // La preuve de fin est maintenant fournie par MoteurProtegeGains :
+    // destruction retournée ET opérations natives acquittées.
     private static Object proprietaire;
     private static RandomAccessFile fichier;
     private static FileLock verrou;
 
     public static synchronized void inscrire(Object moteur) {
         premiersPlans.add(moteur);
-        premierPlanConnu = true;
     }
 
     public static synchronized boolean inscrit(Object moteur) {
         return premiersPlans.contains(moteur);
     }
 
+    public static synchronized boolean estProprietaire(Object moteur) {
+        return proprietaire != null && proprietaire == moteur;
+    }
+
     public static synchronized boolean essayer(File racine, Object moteur,
                                                  boolean premierPlan) throws IOException {
-        if (premierPlan ? !premiersPlans.contains(moteur) : premierPlanConnu)
+        if (premierPlan ? !premiersPlans.contains(moteur) : !premiersPlans.isEmpty())
             return false;
         if (proprietaire != null) return proprietaire == moteur;
         RandomAccessFile candidat = new RandomAccessFile(

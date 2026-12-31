@@ -129,19 +129,19 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // Le moteur fourni conserve les arguments de lancement et la restauration
+    // de FlutterActivity. Il est détruit avec l'Activity comme auparavant.
+    override fun provideFlutterEngine(context: Context): FlutterEngine =
+        MoteurProtegeGains(context, getFlutterShellArgs().toArray(),
+            shouldRestoreAndSaveState(), null)
+
+    override fun shouldDestroyEngineWithHost(): Boolean = true
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        ProprietaireMoteurGains.inscrire(flutterEngine)
-        flutterEngine.addEngineLifecycleListener(object : FlutterEngine.EngineLifecycleListener {
-            override fun onPreEngineRestart() {}
-            override fun onEngineWillDestroy() {
-                // Le callback précède destroy(). Relâcher seulement après le
-                // retour sur la boucle principale, donc après destruction.
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    ProprietaireMoteurGains.terminer(flutterEngine)
-                }
-            }
-        })
+        val moteurProtege = flutterEngine as? MoteurProtegeGains
+            ?: error("Moteur de stockage non protégé")
+        ProprietaireMoteurGains.inscrire(moteurProtege)
 
         // ── Canal Widget ────────────────────────────────────────────────────
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WIDGET_CHANNEL)
@@ -280,7 +280,8 @@ class MainActivity : FlutterActivity() {
                         val h = android.os.Handler(android.os.Looper.getMainLooper())
                         val attente = object : Runnable {
                             override fun run() {
-                                if (!ProprietaireMoteurGains.inscrit(flutterEngine)) return
+                                if (!ProprietaireMoteurGains.inscrit(flutterEngine) ||
+                                    moteurProtege.estEnFermeture()) return
                                 try {
                                     if (ProprietaireMoteurGains.essayer(
                                             applicationContext.filesDir, flutterEngine, true)) {

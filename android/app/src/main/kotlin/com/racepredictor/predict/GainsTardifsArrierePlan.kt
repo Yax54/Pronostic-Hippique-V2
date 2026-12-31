@@ -33,7 +33,7 @@ object GainsTardifsArrierePlan {
                 val loader = FlutterInjector.instance().flutterLoader()
                 loader.startInitialization(app)
                 loader.ensureInitializationComplete(app, null)
-                val engine = FlutterEngine(app)
+                val engine = MoteurProtegeGains(app, null, false, identite)
                 moteur = engine
                 MainActivity.installerCanalFile(app, engine)
                 val canal = MethodChannel(engine.dartExecutor.binaryMessenger, CANAL)
@@ -82,8 +82,11 @@ object GainsTardifsArrierePlan {
             } finally {
                 // Si destroy lève, garder le propriétaire : pas de deuxième
                 // moteur sur une destruction non prouvée.
-                moteur?.destroy()
-                ProprietaireMoteurGains.terminer(identite)
+                // MoteurProtegeGains atteste lui-même destruction + vidange.
+                // Si la construction a échoué avant tout point d'entrée,
+                // aucune opération Dart n'a pu être lancée.
+                if (moteur == null) ProprietaireMoteurGains.terminer(identite)
+                else moteur.destroy()
             }
         }
 }
