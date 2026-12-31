@@ -40,7 +40,8 @@ object NotifCodec {
          * entrée, entrée héritée, producteur sans provenance) : le lecteur
          * applique alors le comportement HISTORIQUE et ne devine rien.
          */
-        val src: String? = null
+        val src: String? = null,
+        val cible: String? = null
     )
 
     /** Décodage tolérant : `null` si l'entrée est illisible (elle est gardée). */
@@ -65,7 +66,11 @@ object NotifCodec {
             //   provenance. `optString` CONVERTIT (123 → "123", `true` →
             //   "true") : ce n'est pas ce que Dart écrit, et cela inventerait
             //   une origine. On lit donc la valeur brute.
-            src = (o.opt("src") as? String)?.takeIf { it.isNotEmpty() }
+            src = (o.opt("src") as? String)?.takeIf { it.isNotEmpty() },
+            cible = (o.opt("cible") as? String)?.takeIf {
+                o.optString("cat") == "gainTardif" &&
+                    it.startsWith("gainTardif_") && it.length > "gainTardif_".length
+            }
         )
     }
 

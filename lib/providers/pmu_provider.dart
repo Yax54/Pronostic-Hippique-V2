@@ -152,9 +152,11 @@ class PmuProvider extends ChangeNotifier {
   /// acquisition en vol).
   bool _dispose = false;
 
-  PmuProvider() {
+  PmuProvider({bool chargerProgramme = true}) {
     _dateStr = _todayDateStr();
-    _loadSavedPredictions().then((_) => loadProgramme());
+    if (chargerProgramme) {
+      _loadSavedPredictions().then((_) => loadProgramme());
+    }
   }
 
   /// ★ A37 — rebascule le contexte journalier. Idempotent.
@@ -901,6 +903,32 @@ class PmuProvider extends ChangeNotifier {
 
   /// Méthode publique pour recharger les prédictions depuis le stockage local
   Future<void> reloadPredictions() => _loadSavedPredictions();
+
+  // A36 : la sauvegarde porte la LISTE entière. Contrôler chacun des tickets,
+  // y compris les suppressions, les modifications non-null -> non-null et
+  // la mise. Ne jamais recharger la RAM par-dessus une action utilisateur.
+  Future<bool> photographiePersistantePourGainsTardifs() async {
+    try {
+      await sauvegardeTerminee();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      if (_ecritureEnCours || _etatFinancierDivergent.isNotEmpty) return false;
+      final raw = prefs.getStringList(_prefsKey) ?? const <String>[];
+      if (raw.length != _predictions.length) return false;
+      final disque = <String, String>{};
+      for (final ligne in raw) {
+        final pred = UserPrediction.fromJson(
+            jsonDecode(ligne) as Map<String, dynamic>);
+        if (disque.containsKey(pred.id)) return false;
+        disque[pred.id] = jsonEncode(pred.toJson());
+      }
+      return _predictions.every(
+          (p) => disque[p.id] == jsonEncode(p.toJson()));
+    } catch (e) {
+      debugPrint('[A36] photographie non vérifiable : $e');
+      return false;
+    }
+  }
 
   /// Charge les sélections sauvegardées localement
   Future<void> _loadSavedPredictions() async {

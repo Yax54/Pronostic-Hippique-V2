@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kDebugMode; // ★ ARB-33
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb, defaultTargetPlatform, TargetPlatform; // ★ ARB-33
 import 'package:flutter/services.dart'; // ★ v9.84 : MethodChannel deep link
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -34,6 +34,7 @@ import 'services/ia_archive_service.dart';      // ★ A1/R1 — archive des pro
 import 'services/arrivee_officielle_service.dart'; // ★ L2-1 — arrivées officielles complètes (L0)
 import 'data/connaissances/_services/purge_pronostics_sqlite.dart'; // ★ CHANTIER 56 / É1-C — purge (accroche désactivée par défaut)
 import 'services/quasi_gros_paris_service.dart' show QuasiGrosParisService; // ★ v10.75b
+import 'arriere_plan/raccordement_gains_tardifs.dart'; // ★ LOT 4 — moteur d'arrière-plan
 import 'services/planificateur_gains_tardifs.dart'; // ★ CHANTIER 2/3 — déclencheurs du rattrapage
 import 'services/service_gains_tardifs.dart';        // ★ CHANTIER 2/3 — orchestrateur du rattrapage
 import 'services/gains_tardifs_en_attente.dart'
@@ -137,8 +138,58 @@ class NavigationNotifier extends ChangeNotifier {
   }
 }
 
+// ══════════════════════════════════════════════════════════════════════════
+//  ★ LOT 4 — POINT D'ENTRÉE SECONDAIRE DU MOTEUR D'ARRIÈRE-PLAN
+//
+//  Appelé par `HippiqueWorker` (Kotlin) via
+//  `DartExecutor.DartEntrypoint(bundlePath, "entreeArrierePlan")` : le moteur
+//  secondaire exécute CE point d'entrée et NON `main()` — donc aucune
+//  interface n'est construite.
+//
+//  ⚠️ IL DOIT VIVRE DANS `main.dart` : `DartEntrypoint` nommé résout la
+//     fonction dans la bibliothèque RACINE du bundle. Un point d'entrée placé
+//     dans un fichier non importé par `main.dart` n'est pas résoluble de
+//     façon garantie (le prototype précédent vivait dans un fichier isolé,
+//     précisément parce qu'il n'était pas raccordé).
+//
+//  Ce point d'entrée ne fait qu'UNE chose : exécuter le cycle de rattrapage
+//  et rendre son rapport. Aucune autre tâche, aucune planification.
+// ══════════════════════════════════════════════════════════════════════════
+@pragma('vm:entry-point')
+void entreeArrierePlan() {
+  WidgetsFlutterBinding.ensureInitialized();
+  const MethodChannel canal =
+      MethodChannel('com.racepredictor.predict/gains_tardifs_arriere_plan');
+  canal.setMethodCallHandler((MethodCall appel) async {
+    if (appel.method != 'executerCycle') return null;
+    final RapportCycleArrierePlan rapport = await executerCycleArrierePlan();
+    return rapport.toJson();
+  });
+  // ★ POIGNÉE DE MAIN : le handler est posé, on le dit à Kotlin. C'est Kotlin
+  //   qui envoie alors « executerCycle ». Sans cette poignée, un ordre envoyé
+  //   trop tôt (avant l'exécution du point d'entrée) serait perdu.
+  canal
+      .invokeMethod<void>('pret')
+      .catchError((Object _) {});
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // A36 : aucun consommateur de données avant admission exclusive du moteur.
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    try {
+      final autorise = await const MethodChannel(
+              'com.racepredictor.predict/permissions')
+          .invokeMethod<bool>('attendreMoteurGains');
+      if (autorise != true) throw StateError('Moteur non autorisé');
+    } catch (e) {
+      debugPrint('[A36] démarrage refusé : $e');
+      runApp(const MaterialApp(home: Scaffold(body: Center(
+          child: Text('Stockage indisponible. Fermez puis rouvrez l’application.')))));
+      return;
+    }
+  }
 
   // ══════════════════════════════════════════════════════════════════════
   //  ★ CHANTIER 56 / É4-B4 — LA REPRISE DÉCIDE DU DÉMARRAGE (ARB-19).
@@ -1372,6 +1423,15 @@ class _MainNavigationState extends State<MainNavigation>
         }
       }
     });
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      // Ne demander l'identité native en attente qu'une fois le véritable
+      // consommateur installé. Le reset/la restauration ont déjà fini.
+      const MethodChannel('com.racepredictor.predict/permissions')
+          .invokeMethod<bool>('deepLinkGainPret')
+          .then<void>((_) {}, onError: (Object e) {
+        debugPrint('[A36] canal deep link indisponible : $e');
+      });
+    }
   }
 
   // ★ v10.26 : Onglets reordonnés + couleurs uniques par destination

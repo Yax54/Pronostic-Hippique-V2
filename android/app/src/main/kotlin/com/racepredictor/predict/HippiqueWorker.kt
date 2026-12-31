@@ -167,13 +167,28 @@ class HippiqueWorker(
             rapport.executer("rappelAnalyse") { rappelerAnalyseJournee() }
             // 6. ★ v9.85 : Résumé du soir enrichi (21h)
             rapport.executer("resumeSoir") { envoyerResumeSoir() }
+            // A36 : le seul moteur autorisé termine avant la vidange native.
+            // Le rapport explicite ne transforme ni un refus ni une erreur en succès.
+            var fileVidangee = false
+            try {
+                rapport.enregistrerGains(GainsTardifsArrierePlan.executerCycle(context) {
+                    rapport.executerAvecCompte("pendingFlutter") {
+                        envoyerNotificationsPendingFlutter()
+                    }
+                    fileVidangee = true
+                })
+            } catch (e: Exception) {
+                rapport.enregistrerGains("ERREUR(${e.javaClass.simpleName})")
+            }
             // 8. ★ v9.6 Fix arrière-plan : envoyer les notifications Flutter en attente
             //    Celle-ci expose un compte rendu détaillé (file lue / émises /
             //    conservées / illisibles) : c'est la tâche où la confusion
             //    « succès WorkManager » vs « succès métier » était la plus grave,
             //    puisque c'est elle qui vidange la file écrite par le Dart.
-            rapport.executerAvecCompte("pendingFlutter") {
-                envoyerNotificationsPendingFlutter()
+            if (!fileVidangee) {
+                rapport.executerAvecCompte("pendingFlutter") {
+                    envoyerNotificationsPendingFlutter()
+                }
             }
             // 9. ★ v9.86 : Rapport hebdomadaire (lundi matin 8h-10h)
             rapport.executer("rapportHebdo") { envoyerRapportHebdomadaire() }
@@ -274,6 +289,10 @@ class HippiqueWorker(
             } catch (e: Exception) {
                 etats[nom] = "ERREUR_ECRITURE(${e.javaClass.simpleName})"
             }
+        }
+
+        fun enregistrerGains(etat: String) {
+            etats["gainsTardifsArrierePlan"] = etat
         }
 
         fun marquerIntercepte(e: Exception) {
@@ -580,7 +599,11 @@ class HippiqueWorker(
                 }
 
                 try {
-                    envoyerNotification(n.id, n.titre, n.message, canalPour(n.cat))
+                    if (n.cible == null) {
+                        envoyerNotification(n.id, n.titre, n.message, canalPour(n.cat))
+                    } else {
+                        envoyerNotification(n.id, n.titre, n.message, canalPour(n.cat), n.cible)
+                    }
                     aSupprimer.add(entry)
                     emises++
                     Log.d(TAG, "✅ Notif Flutter envoyée: ${n.titre}")
@@ -1112,9 +1135,13 @@ class HippiqueWorker(
         return false
     }
 
-    private fun envoyerNotification(id: Int, title: String, body: String, channel: String) {
+    private fun envoyerNotification(id: Int, title: String, body: String, channel: String, cible: String? = null) {
         val tapIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            if (cible != null) {
+                putExtra("deep_link_course_key", cible)
+                putExtra("deep_link_tab", "mes_paris")
+            }
         }
         val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

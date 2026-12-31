@@ -2899,6 +2899,7 @@ class AlertService extends ChangeNotifier {
       //   `null` quand l'alerte n'en porte pas ⇒ l'entrée reste, au caractère
       //   près, l'ancien format (rétrocompatibilité totale).
       src: alert.provenance,
+      cible: alert.type == AlertType.gainTardif ? alert.id : null,
     ).encoder();
 
     // ★ R21 §3/§5 — L'ENFILEMENT PASSE PAR LE PROPRIÉTAIRE NATIF UNIQUE.
@@ -3529,6 +3530,7 @@ class AlertService extends ChangeNotifier {
     required int numCourse,
     String? dateStrCourse,
     String? jourProgramme,
+    bool confirmerPriseEnChargeNative = false,
   }) async {
     // Le filtre de configuration le plus proche du sens métier : un
     // utilisateur qui coupe les alertes de résultats ne veut pas non plus
@@ -3566,6 +3568,10 @@ class AlertService extends ChangeNotifier {
     //    est déjà transformé en `false` par `_save` (capture des six retours).
     final persiste = await _save();
     if (!persiste) return false;
+    if (confirmerPriseEnChargeNative) {
+      await attendreFinEmissions();
+      if (!_sentAlertIds.contains(id)) return false;
+    }
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
@@ -3631,7 +3637,10 @@ class AlertService extends ChangeNotifier {
   /// Elle est donc une simple barrière d'observation, ce qui est exactement ce
   /// que le §5 autorise.
   @visibleForTesting
-  Future<void> attendreEmissionsEnVolPourTest() async {
+  Future<void> attendreEmissionsEnVolPourTest() => attendreFinEmissions();
+
+  /// Drain réel utilisé avant la destruction du moteur d'arrière-plan.
+  Future<void> attendreFinEmissions() async {
     // Boucle unique drainant DEUX registres jusqu'à ce que les deux soient
     // vides. `whenComplete` s'exécute en microtâche APRÈS la complétion, donc
     // un `Future.wait` unique peut se résoudre alors que le `remove` du

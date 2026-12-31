@@ -55,11 +55,13 @@
 //     parfaitement rattrapable des jours plus tard.
 // ═══════════════════════════════════════════════════════════════════════════
 
+
 import 'package:flutter/foundation.dart';
 
 import '../models/pmu_models.dart' show UserPrediction;
 import '../providers/pmu_provider.dart';
 import '../services/alert_service.dart' show AlertService;
+import '../services/coordination_gains_tardifs.dart';
 import '../services/detection_gains_tardifs.dart';
 import '../services/gains_tardifs_notifies_store.dart';
 import '../services/gains_tardifs_regles.dart';
@@ -187,6 +189,35 @@ class ServiceGainsTardifs {
   /// Un cycle est-il déjà en cours ? Garantit qu'aucun cycle ne s'empile.
   bool _cycleEnCours = false;
 
+  // Un seul cycle par isolate, même si plusieurs instances sont créées.
+  final _coordination = CoordinationGainsTardifs.instance;
+  final int _generationNaissance = CoordinationGainsTardifs.instance.generation;
+  int cyclesRefusesParBail = 0;
+  int ecrituresRefuseesObsoletes = 0;
+  int ecrasementsEvites = 0;
+
+  bool _traitementObsolete() =>
+      _coordination.obsolete(_generationNaissance);
+
+  // Comparaison de la photographie ENTIÈRE, pas uniquement du ticket traité.
+  // Un autre ticket modifié ou effacé suffirait à rendre une réécriture
+  // globale dangereuse. Aucun reload qui écraserait la RAM de l'utilisateur.
+  Future<bool> _photographieUtilisable() async {
+    if (_traitementObsolete()) {
+      ecrituresRefuseesObsoletes++;
+      return false;
+    }
+    if (!await provider.photographiePersistantePourGainsTardifs()) {
+      ecrasementsEvites++;
+      return false;
+    }
+    if (_traitementObsolete()) {
+      ecrituresRefuseesObsoletes++;
+      return false;
+    }
+    return true;
+  }
+
   /// Nombre de cycles terminés, pour l'observabilité (jamais une preuve).
   int cyclesTermines = 0;
 
@@ -214,6 +245,7 @@ class ServiceGainsTardifs {
   /// ⚠️ Le refus n'annule PAS l'effet métier : le marqueur reste vu en RAM,
   ///    donc aucune notification n'est réémise. Il est seulement SIGNALÉ.
   Future<bool> _marquer(String cleIdempotence) async {
+    if (_traitementObsolete()) return false;
     final bool ok = await memoire.marquer(cleIdempotence, quand: horloge());
     if (!ok) {
       marqueursNonPersistes++;
@@ -234,6 +266,7 @@ class ServiceGainsTardifs {
     required this.memoire,
     DateTime Function()? horloge,
     ChargeurResultatOfficielCourse? chargeurResultat,
+    this.confirmerPriseEnChargeNative = false,
   })  : horloge = horloge ?? DateTime.now,
         _chargeurResultat = chargeurResultat ?? chargerResultatOfficielCourse;
 
@@ -258,17 +291,20 @@ class ServiceGainsTardifs {
   ///     • aucune branche conditionnelle « si test » n'existe dans le code
   ///       métier : le même corps de méthode s'exécute dans les deux cas.
   final ChargeurResultatOfficielCourse _chargeurResultat;
+  final bool confirmerPriseEnChargeNative;
 
   bool get cycleEnCours => _cycleEnCours;
 
   /// Construit le service en production, avec les vrais composants.
-  static Future<ServiceGainsTardifs> creer(PmuProvider provider) async {
+  static Future<ServiceGainsTardifs> creer(PmuProvider provider,
+      {bool confirmerPriseEnChargeNative = false}) async {
     final backoff = await BackoffTardifStore.ouvrir();
     final notifies = await MemoireGainsTardifsNotifies.ouvrir();
     return ServiceGainsTardifs(
       provider: provider,
       detecteur: DetecteurGainsTardifs(store: backoff),
       memoire: notifies,
+      confirmerPriseEnChargeNative: confirmerPriseEnChargeNative,
     );
   }
 
@@ -376,15 +412,26 @@ class ServiceGainsTardifs {
         tickets: <ResultatRattrapageTicket>[],
       );
     }
+    if (!_coordination.commencer(_generationNaissance)) {
+      cyclesRefusesParBail++;
+      return const BilanRattrapage(detections: [], tickets: []);
+    }
     _cycleEnCours = true;
     try {
+      if (!await _photographieUtilisable()) {
+        return const BilanRattrapage(detections: [], tickets: []);
+      }
       final tickets = <ResultatRattrapageTicket>[];
       tickets.addAll(await reprendreNotifications());
 
+      if (_traitementObsolete()) {
+        return BilanRattrapage(detections: const [], tickets: tickets);
+      }
       final candidates = coursesCandidates();
       final detections = await detecteur.executerCycle(candidates);
 
       for (final d in detections) {
+        if (_traitementObsolete()) break;
         // Le détecteur est le SEUL juge de l'exploitabilité : une arrivée
         // provisoire, des rapports absents ou une panne réseau ne produisent
         // donc AUCUNE écriture et AUCUNE notification. On n'invente rien.
@@ -398,6 +445,7 @@ class ServiceGainsTardifs {
         tickets: List<ResultatRattrapageTicket>.unmodifiable(tickets),
       );
     } finally {
+      _coordination.terminer();
       _cycleEnCours = false;
     }
   }
@@ -420,7 +468,14 @@ class ServiceGainsTardifs {
   ///    consulté AVANT toute émission.
   Future<List<ResultatRattrapageTicket>> reprendreNotifications() async {
     final out = <ResultatRattrapageTicket>[];
-    for (final p in provider.predictions) {
+    for (final ancien in provider.predictions) {
+      // La relecture peut attendre une écriture manuelle. Décider ensuite
+      // sur le ticket FRAIS, jamais sur la photo antérieure à cette attente.
+      if (ancien.etatGain == null) continue;
+      if (!await _photographieUtilisable()) break;
+      final frais = provider.predictions.where((p) => p.id == ancien.id);
+      if (frais.length != 1) continue;
+      final p = frais.single;
       // L'écriture doit être faite : sinon c'est le cycle normal qui s'en
       // charge, avec le réseau.
       if (p.etatGain == null) continue;
@@ -503,7 +558,9 @@ class ServiceGainsTardifs {
     );
     // Aucun résultat officiel : on ne fabrique ni perte ni remboursement.
     // Les tickets restent éligibles au cycle suivant (backoff du détecteur).
-    if (resultat == null) return const <ResultatRattrapageTicket>[];
+    if (resultat == null || !await _photographieUtilisable()) {
+      return const <ResultatRattrapageTicket>[];
+    }
 
     // ── CHANTIER 56 / É1-B — conservation du pronostic, AVANT le financier ─
     //    L'ordre est délibéré : si le financier échoue, la conservation a déjà
@@ -653,6 +710,14 @@ class ServiceGainsTardifs {
 
     // ② ── ÉCRITURE, SEULEMENT SI NÉCESSAIRE ──────────────────────────────
     if (etapesAvant.ecriture) {
+      if (!await _photographieUtilisable()) {
+        return ResultatRattrapageTicket(
+          idTicket: ticket.id,
+          issue: IssueRattrapage.echecEcriture,
+          gainManuel: ticket.montantGainManuel,
+          gainOfficiel: ticket.montantOfficielPmu,
+        );
+      }
       // ★ MANDAT 23/12 — RÉSOLUTION AVANT ÉCRITURE, SUR L'ÉTAT FRAIS.
       //   Un verdict `nonDetermine` est une réponse VALIDE du moteur, mais il
       //   ne justifie AUCUNE écriture de règlement. L'écrire graverait le
@@ -690,7 +755,7 @@ class ServiceGainsTardifs {
         enregistrerMontantOfficiel: true,
         intent: IntentEcritureVerdict.actualisationOfficielle,
       );
-      if (issue != IssueEcritureGain.confirme) {
+      if (issue != IssueEcritureGain.confirme || _traitementObsolete()) {
         return ResultatRattrapageTicket(
           idTicket: ticket.id,
           issue: IssueRattrapage.echecEcriture,
@@ -705,6 +770,14 @@ class ServiceGainsTardifs {
     }
 
     // ③ ── LECTURE DES MONTANTS RÉELLEMENT PERSISTÉS ──────────────────────
+    if (!await _photographieUtilisable()) {
+      return ResultatRattrapageTicket(
+        idTicket: ticket.id,
+        issue: IssueRattrapage.echecEcriture,
+        gainManuel: ticket.montantGainManuel,
+        gainOfficiel: ticket.montantOfficielPmu,
+      );
+    }
     final apres = provider.predictions.firstWhere(
       (p) => p.id == ticket.id,
       orElse: () => ticket,
@@ -740,7 +813,7 @@ class ServiceGainsTardifs {
     }
 
     final notifie = await _notifier(apres, decision);
-    if (notifie) {
+    if (notifie && !_traitementObsolete()) {
       // ★ TG86-c : le booleen est CONSOMME (avant : jete).
       await _marquer(cleIdempotenceNotification(ticket.id));
     }
@@ -810,6 +883,7 @@ class ServiceGainsTardifs {
         numReunion: ticket.numReunion,
         numCourse: ticket.numCourse,
         dateStrCourse: ticket.dateStr,
+        confirmerPriseEnChargeNative: confirmerPriseEnChargeNative,
       );
     } catch (_) {
       // Une panne de notification ne doit jamais faire échouer l'écriture

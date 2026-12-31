@@ -233,6 +233,9 @@ class EntreeNotifV2 {
   /// (ancienne entrée, entrée héritée, ou producteur sans provenance).
   final String? src;
 
+  /// Identité exacte du gain tardif pour le tap après reprise native.
+  final String? cible;
+
   const EntreeNotifV2({
     required this.id,
     required this.cat,
@@ -240,6 +243,7 @@ class EntreeNotifV2 {
     required this.message,
     required this.timestampMs,
     this.src,
+    this.cible,
   });
 
   Map<String, dynamic> toMap() => {
@@ -253,6 +257,7 @@ class EntreeNotifV2 {
         //    provenance reste, au caractère près, l'ancien format — donc
         //    lisible par un ancien décodeur sans rien ignorer.
         if (src != null) 'src': src,
+        if (cible != null) 'cible': cible,
       };
 
   String encoder() => jsonEncode(toMap());
@@ -277,6 +282,12 @@ class EntreeNotifV2 {
           //   `null` (= provenance INCONNUE). On ne devine jamais une origine.
           src: (m['src'] is String && (m['src'] as String).isNotEmpty)
               ? m['src'] as String
+              : null,
+          cible: (catNom == 'gainTardif' &&
+                  m['cible'] is String &&
+                  (m['cible'] as String).startsWith('gainTardif_') &&
+                  (m['cible'] as String).length > 'gainTardif_'.length)
+              ? m['cible'] as String
               : null,
         );
       } catch (_) {

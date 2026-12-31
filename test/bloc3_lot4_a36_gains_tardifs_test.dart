@@ -60,13 +60,12 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
-import 'package:shared_preferences_platform_interface/types.dart';
 
 import 'package:pronostic_hippique/main.dart' show NavigationNotifier;
 import 'package:pronostic_hippique/models/decision_gain_pmu.dart'
     show DecisionGainPmu;
 import 'package:pronostic_hippique/models/pmu_models.dart'
-    show UserPrediction, TrackedCourse;
+    show UserPrediction;
 import 'package:pronostic_hippique/models/zt_models.dart' show ResultatCourse;
 import 'package:pronostic_hippique/services/gain_calculator.dart'
     show RapportPmu;
@@ -103,6 +102,11 @@ import 'package:pronostic_hippique/widgets/bloc_decision_gain_tardif.dart';
 import 'package:pronostic_hippique/widgets/paris/alert_widgets.dart';
 
 import 'support/double_emission_notifs.dart';
+import 'support/double_canal_file_notifs.dart';
+import 'v24_b5c_reset_alertes_test.dart' show StoreSuspensible;
+import 'package:pronostic_hippique/services/backup_service.dart';
+import 'package:pronostic_hippique/services/notif_file_v2.dart';
+
 import 'support/harnais_pmu_officiel.dart';
 
 // ──────────────────────────── Constantes de capture ─────────────────────────
@@ -414,6 +418,35 @@ Future<void> _monterTuile(
       await tester.pump();
     }, _clientVide);
 
+// Magasin réel de test : signale l'ENTRÉE de l'écriture avant de la suspendre.
+class _StoreA36 extends StoreSuspensible {
+  _StoreA36(Map<String, Object> data) : super(data: data);
+  final ecritureTicket = Completer<void>();
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) {
+    if (key == 'flutter.user_predictions_v2' && !ecritureTicket.isCompleted) {
+      ecritureTicket.complete();
+    }
+    return super.setValue(valueType, key, value);
+  }
+}
+
+Future<ServiceGainsTardifs> _serviceConcurrent(PmuProvider pmu,
+    {SourceRapports? sourceRapports}) async {
+  await pmu.reloadPredictions();
+  final prefs = await SharedPreferences.getInstance();
+  return ServiceGainsTardifs(
+    provider: pmu,
+    detecteur: DetecteurGainsTardifs(
+      store: BackoffTardifStore(prefs),
+      horloge: () => DateTime(2026, 11, 17, 10),
+      sourceRapports: sourceRapports,
+    ),
+    memoire: MemoireGainsTardifsNotifies(prefs),
+    horloge: () => DateTime(2026, 11, 17, 10),
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -676,7 +709,7 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   group('A36/② classification, plafond et délai entre tentatives', () {
     /// Résultat d'arrivée contrôlé (mêmes types que la source réelle).
-    ResultatCourse _arrivee({
+    ResultatCourse arriveeDeTest({
       required List<List<int>> groupes,
       bool? definitive = true,
     }) =>
@@ -688,7 +721,7 @@ void main() {
         );
 
     /// Diagnostic de rapports contrôlé.
-    DiagnosticRapports _diag(CauseAbsenceRapports cause) => DiagnosticRapports(
+    DiagnosticRapports diagDeTest(CauseAbsenceRapports cause) => DiagnosticRapports(
           rapports: const <RapportPmu>[],
           cause: cause,
         );
@@ -717,7 +750,7 @@ void main() {
                     rapportsAuthentiques(kJour, 1, 6)!),
                 cause: CauseAbsenceRapports.aucune,
               )
-            : _diag(CauseAbsenceRapports.aucunRapportPublie),
+            : diagDeTest(CauseAbsenceRapports.aucunRapportPublie),
       );
 
       // ① Aucune écriture, aucune notification : la course est simplement classée.
@@ -798,7 +831,7 @@ void main() {
           required int numCourse,
           String? dateStrProgramme,
         }) async =>
-            _arrivee(groupes: <List<int>>[
+            arriveeDeTest(groupes: <List<int>>[
               <int>[9],
               <int>[4],
               <int>[15]
@@ -827,7 +860,7 @@ void main() {
           required int numCourse,
           String? dateStrProgramme,
         }) async =>
-            _arrivee(groupes: <List<int>>[
+            arriveeDeTest(groupes: <List<int>>[
               <int>[9],
               <int>[4],
               <int>[15]
@@ -890,7 +923,7 @@ void main() {
           required int numCourse,
           String? dateStrProgramme,
         }) async =>
-            _arrivee(groupes: <List<int>>[
+            arriveeDeTest(groupes: <List<int>>[
               <int>[9],
               <int>[4],
               <int>[15]
@@ -920,14 +953,14 @@ void main() {
         reseau,
         horloge: () => DateTime(2026, 11, 17, 10, 0),
         sourceRapports: (String d, int r, int c) async =>
-            _diag(CauseAbsenceRapports.aucunRapportPublie),
+            diagDeTest(CauseAbsenceRapports.aucunRapportPublie),
         sourceArrivee: ({
           required DateTime heureDepart,
           required int numReunion,
           required int numCourse,
           String? dateStrProgramme,
         }) async =>
-            _arrivee(groupes: <List<int>>[
+            arriveeDeTest(groupes: <List<int>>[
               <int>[9],
               <int>[4],
               <int>[15]
@@ -954,7 +987,7 @@ void main() {
           required int numCourse,
           String? dateStrProgramme,
         }) async =>
-            _arrivee(groupes: <List<int>>[
+            arriveeDeTest(groupes: <List<int>>[
               <int>[9],
               <int>[4],
               <int>[15]
@@ -1081,7 +1114,7 @@ void main() {
           required int numCourse,
           String? dateStrProgramme,
         }) async =>
-            _arrivee(groupes: <List<int>>[
+            arriveeDeTest(groupes: <List<int>>[
               <int>[12],
               <int>[8],
               <int>[6]
@@ -1635,7 +1668,7 @@ void main() {
       // ★ LES MARQUEURS SONT INTACTS — ni perdus, ni dupliqués.
       final Map<String, dynamic> m2 = await _marqueurs();
       expect(m2.keys.toSet(), m1.keys.toSet(),
-          reason: '★ exactement les mêmes clés de marqueur après le 2e cycle ' +
+          reason: '★ exactement les mêmes clés de marqueur après le 2e cycle '
               '(aucune clé nouvelle, aucune perdue)');
       expect(m2[cleIdempotenceEcriture('a36_d1')],
           m1[cleIdempotenceEcriture('a36_d1')],
@@ -1690,6 +1723,7 @@ void main() {
       await _drainerEmissionsEnVol();
 
       // UNE seule requête pour les DEUX tickets (mutualisation).
+      expect(b.tickets, hasLength(2));
       expect(reseau.coursesDemandees.length, 1,
           reason: 'TÉMOIN : une seule course interrogée pour deux tickets');
 
@@ -1994,4 +2028,193 @@ void main() {
       expect(_alertesGainTardif().length, 1);
     });
   });
+  group('A36/⑤ coordination et reset réel', () {
+    test('C1 deux services vivants : le deuxième ne lance aucune acquisition',
+        () async {
+      final t = _ticket(id:'coord1', dateStr:kJour, numReunion:1,
+          numCourse:6, cheval:9, gainManuel:20);
+      await _amorcer(tickets:[t]);
+      final entre = Completer<void>();
+      final liberer = Completer<void>();
+      int lectures2 = 0;
+      final reseau = _Reseau();
+      await http.runWithClient(() async {
+        final a = await _serviceConcurrent(PmuProvider(), sourceRapports:
+            (d,r,c) async {
+          entre.complete();
+          await liberer.future;
+          return DiagnosticRapports(
+              rapports: PmuApiService.decoderRapportsDefinitifsPublic(
+                  rapportsAuthentiques(kJour, 1, 6)!),
+              cause: CauseAbsenceRapports.aucune);
+        });
+        final b = await _serviceConcurrent(PmuProvider(), sourceRapports:
+            (d,r,c) async {
+          lectures2++;
+          return DiagnosticRapports(rapports: const [],
+              cause: CauseAbsenceRapports.aucunRapportPublie);
+        });
+        final cycle = a.executerCycle();
+        try {
+          await entre.future.timeout(const Duration(seconds: 10));
+          final refuse = await b.executerCycle();
+          expect(refuse.detections, isEmpty);
+          expect(lectures2, 0);
+        } finally {
+          liberer.complete();
+          await cycle;
+        }
+        expect((await _ticketDisque(t.id))['montantOfficielPmu'], 75.0);
+        expect((await _ticketDisque(t.id))['montantGainManuel'], 20.0);
+        // Le provider B n'a pas relu la nouvelle photographie : ne pas écraser.
+        final reprise = await b.executerCycle();
+        expect(reprise.detections, isEmpty);
+        expect(lectures2, 0);
+      }, reseau.client);
+    });
+
+    test('C2 modification non-null → non-null sur un AUTRE ticket', () async {
+      final a = _ticket(id:'coord2_a', dateStr:kJour, numReunion:1,
+          numCourse:6, cheval:9, gainManuel:20);
+      final b = _ticket(id:'coord2_b', dateStr:kJourAutre, numReunion:1,
+          numCourse:6, cheval:12, gainManuel:20);
+      await _amorcer(tickets:[a,b]);
+      int lectures = 0;
+      await http.runWithClient(() async {
+        final stale = await _serviceConcurrent(PmuProvider(), sourceRapports:
+            (d,r,c) async {
+          lectures++;
+          return DiagnosticRapports(
+              rapports: PmuApiService.decoderRapportsDefinitifsPublic(
+                  rapportsAuthentiques(d, r, c)!),
+              cause: CauseAbsenceRapports.aucune);
+        });
+        final autre = PmuProvider();
+        await autre.reloadPredictions();
+        expect(await autre.enregistrerGainManuelPrediction(b.id, 75.0),
+            IssueEcritureGain.confirme);
+        final bilan = await stale.executerCycle();
+        final persiste = (await _ticketDisque(b.id))['montantGainManuel'];
+        debugPrint('[A36/C2] montant du second ticket=$persiste lectures=$lectures');
+        expect(persiste, 75.0,
+            reason: 'une écriture de la liste complète ne doit pas écraser 75 par 20');
+        expect(bilan.tickets, isEmpty);
+        expect(lectures, 0);
+        expect((await _ticketDisque(a.id))['montantGainManuel'], 20.0);
+        expect(stale.provider.predictions.firstWhere((p)=>p.id==b.id)
+            .montantGainManuel, 20.0);
+      }, _Reseau().client);
+    });
+
+    test('C3 écriture financière suspendue → reset attend → aucun retour', () async {
+      final emission = DoubleEmissionNotifs();
+      emission.installer();
+      final t = _ticket(id:'coord3', dateStr:kJour, numReunion:1,
+          numCourse:6, cheval:9, gainManuel:20);
+      await _amorcer(tickets:[t]);
+      final ancienStore = SharedPreferencesStorePlatform.instance;
+      final store = _StoreA36(_prefs(tickets:[t]));
+      SharedPreferencesStorePlatform.instance = store;
+      SharedPreferences.resetStatic();
+      await AlertService.instance.recharger();
+      await http.runWithClient(() async {
+        final svc = await _serviceConcurrent(PmuProvider());
+        store.suspendre('user_predictions_v2');
+        final cycle = svc.executerCycle();
+        Future<void>? reset;
+        bool termine = false;
+        try {
+          await store.ecritureTicket.future.timeout(const Duration(seconds:10));
+          reset = BackupService.instance.reinitialiserComplet()
+              .whenComplete(() => termine = true);
+          // La barrière est fermée ; le reset ne doit pas passer l'écriture.
+          await Future<void>.delayed(Duration.zero);
+          expect(termine, isFalse);
+          expect(store.journal.where((s)=>s.startsWith('REM ')), isEmpty);
+        } finally {
+          store.relacherTout();
+          await cycle;
+          if (reset != null) await reset;
+          await AlertService.instance.attendreEmissionsEnVolPourTest();
+        }
+        final disque = await store.getAll();
+        expect(disque['flutter.user_predictions_v2'], isNull);
+        expect(disque['flutter.gains_tardifs_notifies_v1'], isNull);
+        expect(await _ticketsDisque(), isEmpty);
+        expect((await _marqueurs()).containsKey(cleIdempotenceDecision(t.id)), isFalse);
+        expect(_alertesGainTardif(), isEmpty);
+        expect(emission.bilan.appels, isEmpty,
+            reason: 'une continuation financière invalidée ne doit pas notifier');
+        expect(store.journal.where((s) =>
+            s == 'SET flutter.gains_tardifs_notifies_v1'), isEmpty,
+            reason: 'aucun marqueur d’un traitement invalidé, même avant effacement');
+        // L'instance d'avant reset ne peut pas ressusciter le ticket.
+        await svc.executerCycle();
+        expect((await store.getAll())['flutter.user_predictions_v2'], isNull);
+      }, _Reseau().client).whenComplete(() {
+        SharedPreferencesStorePlatform.instance = ancienStore;
+        SharedPreferences.resetStatic();
+      });
+    });
+
+    test('C5 la vraie alerte atteint la file native simulée avec la cible', () async {
+      final emission = DoubleEmissionNotifs(reponse:false);
+      emission.installer();
+      installerDoubleCanalFileNotifs(null, refleterLeStockage:true);
+      await _amorcer(tickets:[
+        _ticket(id:'coord5',dateStr:kJour,numReunion:1,numCourse:6,cheval:9),
+        _ticket(id:'voisin5',dateStr:kJour,numReunion:1,numCourse:6,cheval:9),
+      ], tracked:[
+        _suivi(storageKey:'R1C6_${kJour}_coord5',jourProgramme:kJour,idTicketLie:'coord5'),
+        _suivi(storageKey:'R1C6_${kJour}_voisin5',jourProgramme:kJour,idTicketLie:'voisin5'),
+      ]);
+      final ok = await AlertService.instance.emettreAlerteGainTardif(
+          idTicket:'coord5', titre:'Gain officiel', message:'PMU : 75.00 €',
+          numReunion:1, numCourse:6, dateStrCourse:kJour,
+          confirmerPriseEnChargeNative:true);
+      expect(ok, isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final lot = jsonDecode(prefs.getString(kCleLogiqueFileNotifs)!) as List;
+      expect(lot, hasLength(1));
+      final entree = EntreeNotifV2.decoder(lot.single as String)!;
+      expect(entree.cible, 'gainTardif_coord5');
+      expect(entree.src, ProvenanceNotif.gainTardif);
+      expect(emission.bilan.appels.single.courseKey, entree.cible);
+      expect(emission.bilan.refusees, 1);
+      final cible = AlertService.instance.resoudreCibleDeepLink(
+          entree.cible!, depuisNotification:true);
+      expect(cible.idTicketGain, 'coord5');
+      expect(cible.ticketExclusif, isTrue);
+      expect(cible.storageKey, 'R1C6_${kJour}_coord5');
+    });
+
+    test('C6 canal et file absents : aucune prise en charge annoncée', () async {
+      final emission = DoubleEmissionNotifs(reponse:false);
+      emission.installer();
+      await _amorcer(tickets:[]);
+      final ok = await AlertService.instance.emettreAlerteGainTardif(
+          idTicket:'coord6', titre:'Gain officiel', message:'PMU : 75.00 €',
+          numReunion:1, numCourse:6, dateStrCourse:kJour,
+          confirmerPriseEnChargeNative:true);
+      expect(ok, isFalse);
+      expect(emission.bilan.refusees, 1);
+    });
+
+    test('C4 transport exact du ticket gain, ancien format inchangé', () {
+      const entree = EntreeNotifV2(id:42, cat:CatNotif.gainTardif,
+          titre:'gain', message:'message', timestampMs:123,
+          src:ProvenanceNotif.gainTardif, cible:'gainTardif_coord3');
+      final relecture = EntreeNotifV2.decoder(entree.encoder())!;
+      expect(relecture.cible, 'gainTardif_coord3');
+      expect(relecture.encoder(), entree.encoder());
+      expect(EntreeNotifV2.decoder(
+          '{"v":2,"id":42,"cat":"gainTardif","t":"t","m":"m","ts":123}')!.cible,
+          isNull);
+      expect(EntreeNotifV2.decoder(
+          '{"v":2,"id":42,"cat":"gainTardif","t":"t","m":"m","ts":123,"cible":42}')!.cible,
+          isNull);
+    });
+  });
+
 }

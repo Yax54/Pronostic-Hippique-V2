@@ -148,6 +148,7 @@ import 'ia_user_prefs_service.dart'; // ★ B5c
 import 'data_refresh_service.dart'; // ★ B5c-RDR-01-b
 import 'source_projections.dart';
 import 'zone_turf_service.dart'; // ★ B5c-RDR-01-b
+import 'coordination_gains_tardifs.dart'; // ★ LOT 4 — fencage inter-moteurs
 import 'raccordement_cycle_t0.dart'; // ★ AUD5-A02 — génération de données
 import '../data/connaissances/_adapters/depot_sqlite.dart';
 
@@ -3933,7 +3934,10 @@ class BackupService {
   static bool get declencheurTCable =>
       _suspendreDeclencheurT10 != null && _rearmerDeclencheurT10 != null;
 
-  Future<void> reinitialiserComplet() async {
+  Future<void> reinitialiserComplet() =>
+      CoordinationGainsTardifs.instance.executerReset(_reinitialiserComplet);
+
+  Future<void> _reinitialiserComplet() async {
     final prefs = await SharedPreferences.getInstance();
 
     // ══════════════════════════════════════════════════════════════════════

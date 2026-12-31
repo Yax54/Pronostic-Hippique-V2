@@ -28,7 +28,6 @@ class MainActivity : FlutterActivity() {
     private val PERMISSIONS_CHANNEL = "com.racepredictor.predict/permissions"
 
     /** Canal du propriétaire natif de la file de notifications (R21 §3). */
-    private val FILE_NOTIFS_CHANNEL = "com.racepredictor.predict/file_notifs"
     private val PREFS_NAME = "RacePredictorWidgetData"
     private val NOTIFICATION_PERMISSION_REQUEST_CODE = 1001
     private val NOTIFICATION_CHANNEL_ID = "race_predictor_alerts"
@@ -39,6 +38,7 @@ class MainActivity : FlutterActivity() {
     // ★ v9.98 : stocke le deep link reçu avant que Flutter soit prêt
     private var pendingCourseKey: String? = null
     private var pendingTab: String? = null
+    private var deepLinkGainPret = false
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -103,6 +103,12 @@ class MainActivity : FlutterActivity() {
     private fun _handleDeepLinkIntent(intent: Intent) {
         val courseKey = intent.getStringExtra("deep_link_course_key") ?: return
         val tab       = intent.getStringExtra("deep_link_tab") ?: "mes_paris"
+        // A36 : pendant l'attente de propriété le handler Dart n'existe pas.
+        if (courseKey.startsWith("gainTardif_") && !deepLinkGainPret) {
+            pendingCourseKey = courseKey
+            pendingTab = tab
+            return
+        }
         // Envoyer au Flutter via le canal deep link
         flutterEngine?.dartExecutor?.binaryMessenger?.let { messenger ->
             MethodChannel(messenger, "com.racepredictor.predict/deep_link")
@@ -113,6 +119,7 @@ class MainActivity : FlutterActivity() {
     // ★ v9.98 : appelé par Flutter quand il est prêt — envoie le deep link en attente
     private fun _flushPendingDeepLink() {
         val courseKey = pendingCourseKey ?: return
+        if (courseKey.startsWith("gainTardif_") && !deepLinkGainPret) return
         val tab       = pendingTab ?: "mes_paris"
         pendingCourseKey = null
         pendingTab = null
@@ -124,6 +131,17 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        ProprietaireMoteurGains.inscrire(flutterEngine)
+        flutterEngine.addEngineLifecycleListener(object : FlutterEngine.EngineLifecycleListener {
+            override fun onPreEngineRestart() {}
+            override fun onEngineWillDestroy() {
+                // Le callback précède destroy(). Relâcher seulement après le
+                // retour sur la boucle principale, donc après destruction.
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    ProprietaireMoteurGains.terminer(flutterEngine)
+                }
+            }
+        })
 
         // ── Canal Widget ────────────────────────────────────────────────────
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WIDGET_CHANNEL)
@@ -247,102 +265,36 @@ class MainActivity : FlutterActivity() {
         //  Aucune règle métier n'est décidée ici : `FileNotifsNative` reproduit
         //  à l'identique les règles existantes et rend toujours l'état ACTUEL
         //  de la file, que Dart réinjecte dans son cache (voir `FileNotifsDart`).
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, FILE_NOTIFS_CHANNEL)
-            .setMethodCallHandler { call, result ->
-                try {
-                    when (call.method) {
-                        "lire" -> {
-                            val r = FileNotifsNative.lire(applicationContext)
-                            result.success(versMap(r))
-                        }
-                        "ajouter" -> {
-                            val entree = call.argument<String>("entree")
-                            if (entree == null) {
-                                result.error("ARG", "entree manquante", null)
-                            } else {
-                                result.success(versMap(FileNotifsNative.ajouter(applicationContext, entree)))
-                            }
-                        }
-                        "retirer" -> {
-                            val entree = call.argument<String>("entree")
-                            if (entree == null) {
-                                result.error("ARG", "entree manquante", null)
-                            } else {
-                                result.success(versMap(FileNotifsNative.retirer(applicationContext, entree)))
-                            }
-                        }
-                        "retirerLot" -> {
-                            val lot = call.argument<List<String>>("entrees")
-                            result.success(
-                                versMap(FileNotifsNative.retirerLot(applicationContext, lot?.toSet() ?: emptySet()))
-                            )
-                        }
-                        "migrer" -> {
-                            result.success(versMap(FileNotifsNative.migrer(applicationContext)))
-                        }
-                        "remplacer" -> {
-                            val lot = call.argument<List<String>>("entrees")
-                            result.success(
-                                versMap(FileNotifsNative.remplacer(applicationContext, lot ?: emptyList()))
-                            )
-                        }
-                        "effacer" -> {
-                            result.success(versMap(FileNotifsNative.effacer(applicationContext)))
-                        }
-                        "nettoyerPerimees" -> {
-                            result.success(
-                                versMap(FileNotifsNative.nettoyerPerimees(applicationContext, System.currentTimeMillis()))
-                            )
-                        }
-                        // ★ R21 §6/§8 — état de persistance INCERTAIN.
-                        //
-                        //   `resynchroniserDepuisDisque` a été SUPPRIMÉE : elle
-                        //   s'appuyait sur `SharedPreferences.reload()`, méthode
-                        //   qui n'existe pas dans l'API Android. Compilée contre
-                        //   le vrai android.jar, elle rendait
-                        //   `error: unresolved reference 'reload'`.
-                        //
-                        //   Ces deux opérations n'utilisent que l'API publique
-                        //   réellement disponible.
-                        "etatPersistance" -> {
-                            result.success(
-                                versMap(FileNotifsNative.etatPersistance(applicationContext))
-                            )
-                        }
-                        "reparerApresRefus" -> {
-                            val lot = call.argument<List<String>>("entrees")
-                            result.success(
-                                versMap(
-                                    FileNotifsNative.reparerApresRefus(
-                                        applicationContext, lot ?: emptyList()
-                                    )
-                                )
-                            )
-                        }
-                        // ★ R21 §6/§8 — BRANCHE `etatPersiste` SUPPRIMÉE (G.63).
-                        //
-                        //   Elle appelait `FileNotifsNative.etatPersisteSousVerrou`,
-                        //   que `dbadada` avait retirée en la remplaçant par
-                        //   `reparerApresRefus` — sans retirer cet appel, ce qui
-                        //   laissait `Unresolved reference 'etatPersisteSousVerrou'`
-                        //   à la compilation. La méthode n'a JAMAIS été rétablie :
-                        //   elle rendait un encodage issu de `mMap` (carte mémoire),
-                        //   qui n'est pas une preuve de persistance et contredit
-                        //   l'arbitrage §6/§8. Aucun consommateur Dart ne
-                        //   l'appelait plus. La donnée est supprimée des deux côtés ;
-                        //   la lecture de l'état réel reste `etatPersistance`
-                        //   (`ok` toujours `false`) et la réparation `reparerApresRefus`.
-                        else -> result.notImplemented()
-                    }
-                } catch (e: Exception) {
-                    result.error("ERREUR_NATIF", e.message, e.javaClass.simpleName)
-                }
-            }
+        installerCanalFile(applicationContext, flutterEngine)
 
         // ── Canal Permissions Notifications ────────────────────────────────
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PERMISSIONS_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "deepLinkGainPret" -> {
+                        deepLinkGainPret = true
+                        _flushPendingDeepLink()
+                        result.success(true)
+                    }
+                    "attendreMoteurGains" -> {
+                        val h = android.os.Handler(android.os.Looper.getMainLooper())
+                        val attente = object : Runnable {
+                            override fun run() {
+                                if (!ProprietaireMoteurGains.inscrit(flutterEngine)) return
+                                try {
+                                    if (ProprietaireMoteurGains.essayer(
+                                            applicationContext.filesDir, flutterEngine, true)) {
+                                        result.success(true)
+                                    } else {
+                                        h.postDelayed(this, 100L)
+                                    }
+                                } catch (e: Exception) {
+                                    result.error("PROPRIETAIRE_GAINS", e.message, null)
+                                }
+                            }
+                        }
+                        attente.run()
+                    }
                     "checkNotificationPermission" -> {
                         result.success(isNotificationPermissionGranted())
                     }
@@ -489,11 +441,112 @@ class MainActivity : FlutterActivity() {
      * file, que Dart réinjecte dans son cache : c'est cette valeur-là qui est
      * la source de référence, jamais l'ancien instantané Dart.
      */
-    private fun versMap(r: FileNotifsNative.Resultat): Map<String, Any> = mapOf(
+    companion object {
+        private const val FILE_NOTIFS_CHANNEL = "com.racepredictor.predict/file_notifs"
+
+        // Même adaptateur, même propriétaire natif, que le moteur ait une Activity ou non.
+        fun installerCanalFile(applicationContext: Context, flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, FILE_NOTIFS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "lire" -> {
+                            val r = FileNotifsNative.lire(applicationContext)
+                            result.success(versMap(r))
+                        }
+                        "ajouter" -> {
+                            val entree = call.argument<String>("entree")
+                            if (entree == null) {
+                                result.error("ARG", "entree manquante", null)
+                            } else {
+                                result.success(versMap(FileNotifsNative.ajouter(applicationContext, entree)))
+                            }
+                        }
+                        "retirer" -> {
+                            val entree = call.argument<String>("entree")
+                            if (entree == null) {
+                                result.error("ARG", "entree manquante", null)
+                            } else {
+                                result.success(versMap(FileNotifsNative.retirer(applicationContext, entree)))
+                            }
+                        }
+                        "retirerLot" -> {
+                            val lot = call.argument<List<String>>("entrees")
+                            result.success(
+                                versMap(FileNotifsNative.retirerLot(applicationContext, lot?.toSet() ?: emptySet()))
+                            )
+                        }
+                        "migrer" -> {
+                            result.success(versMap(FileNotifsNative.migrer(applicationContext)))
+                        }
+                        "remplacer" -> {
+                            val lot = call.argument<List<String>>("entrees")
+                            result.success(
+                                versMap(FileNotifsNative.remplacer(applicationContext, lot ?: emptyList()))
+                            )
+                        }
+                        "effacer" -> {
+                            result.success(versMap(FileNotifsNative.effacer(applicationContext)))
+                        }
+                        "nettoyerPerimees" -> {
+                            result.success(
+                                versMap(FileNotifsNative.nettoyerPerimees(applicationContext, System.currentTimeMillis()))
+                            )
+                        }
+                        // ★ R21 §6/§8 — état de persistance INCERTAIN.
+                        //
+                        //   `resynchroniserDepuisDisque` a été SUPPRIMÉE : elle
+                        //   s'appuyait sur `SharedPreferences.reload()`, méthode
+                        //   qui n'existe pas dans l'API Android. Compilée contre
+                        //   le vrai android.jar, elle rendait
+                        //   `error: unresolved reference 'reload'`.
+                        //
+                        //   Ces deux opérations n'utilisent que l'API publique
+                        //   réellement disponible.
+                        "etatPersistance" -> {
+                            result.success(
+                                versMap(FileNotifsNative.etatPersistance(applicationContext))
+                            )
+                        }
+                        "reparerApresRefus" -> {
+                            val lot = call.argument<List<String>>("entrees")
+                            result.success(
+                                versMap(
+                                    FileNotifsNative.reparerApresRefus(
+                                        applicationContext, lot ?: emptyList()
+                                    )
+                                )
+                            )
+                        }
+                        // ★ R21 §6/§8 — BRANCHE `etatPersiste` SUPPRIMÉE (G.63).
+                        //
+                        //   Elle appelait `FileNotifsNative.etatPersisteSousVerrou`,
+                        //   que `dbadada` avait retirée en la remplaçant par
+                        //   `reparerApresRefus` — sans retirer cet appel, ce qui
+                        //   laissait `Unresolved reference 'etatPersisteSousVerrou'`
+                        //   à la compilation. La méthode n'a JAMAIS été rétablie :
+                        //   elle rendait un encodage issu de `mMap` (carte mémoire),
+                        //   qui n'est pas une preuve de persistance et contredit
+                        //   l'arbitrage §6/§8. Aucun consommateur Dart ne
+                        //   l'appelait plus. La donnée est supprimée des deux côtés ;
+                        //   la lecture de l'état réel reste `etatPersistance`
+                        //   (`ok` toujours `false`) et la réparation `reparerApresRefus`.
+                        else -> result.notImplemented()
+                    }
+                } catch (e: Exception) {
+                    result.error("ERREUR_NATIF", e.message, e.javaClass.simpleName)
+                }
+            }
+
+        }
+
+        private fun versMap(r: FileNotifsNative.Resultat): Map<String, Any> = mapOf(
         "ok" to r.ok,
         "entrees" to r.entrees,
         "motif" to r.motif
     )
+
+    }
 
     private fun isNotificationPermissionGranted(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
