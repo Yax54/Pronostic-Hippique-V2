@@ -6627,3 +6627,43 @@ Journal : 12 964 336 o, SHA-256 `d9132aa9…5624789a`.
 **A10, A11, A26 restent dues en validation physique. Aucun APK. LOT 4 non
 engagé.** Détail : `docs/BLOC3_LOT2_ETAT_AVANCEMENT_20261226.md`
 **§12nonies.bis**.
+
+
+---
+
+## §50 — LOT 6 · A38 (démarrage réel par isolats), A48 `proguard-rules`, A27/A49 archivés (31 décembre 2026)
+
+**Base** `5ccc28c` · **SHA fonctionnel** `ce6bc955776fa2bd2bdf36e952a4dde77dd6ea11`
+(TREE `43ed1a2161a33764bfc50b6bdc6c80fa90f67fc3`).
+
+A38 : les 4 migrations de démarrage rendent `ResultatMigrationDemarrage` (état, écritures
+confirmées, relecture) ; le succès n'est armé que si les 4 aboutissent. Harnais découpé en
+**isolats neufs** (R.1/R.2, R.3, R.4/R.5, R.5b, R.6) + support mutualisé — 4 causes mesurées :
+variables de module partagées entre `testWidgets` d'un même fichier, `Completer` hors zone
+`runAsync`, condition d'attente d'un 2ᵉ `main()` déjà vraie, compteur global trop large.
+**25 tests visibles** (20 F1–F6 + 5 comportementaux).
+
+E10 : cause mesurée du `'!timersPending'` = **chien de garde de verrou sqflite** armé pendant
+la lecture SQLite de `LigneDoubleCompacte`. Attente bornée sur la terminaison effective
+(`SourceProjections.lecturesTerminees` / `aDesLecturesEnVol`) + drainage du temps simulé
+placé **après** la preuve. Q.1–Q.8 inchangées.
+
+A48 : `android/app/proguard-rules.pro` (107 l., 18 `-keep` nommées, **aucune règle globale**,
+**aucun `abiFilters`/`splits`**). A27/A49 archivés (`.bak` hors index, `.gitignore`).
+
+**Suite globale unique** `ce6bc95` : **707 suites / 9 694 `testDone` / 8 727 visibles /
+257 hidden / 707 chargements / 3 ignorés / 0 échec / 0 erreur / `EXIT=0` /
+`done.success=true`**, 951 s, journal 11 958 080 o, SHA-256
+`3a95a064f8c840ddc0e0df28a895280064d9caa4deb40e0bb6adb273c0876766`.
+Écart vs LOT 4 (`2df177b`, 701/9 653) : **+6 suites / +41 `testDone`**, intégralement
+expliqué par les **6 nouveaux fichiers de test A38** (21+4+4+4+4+4 = 41) ; aucune suite
+perdue, aucun ignoré nouveau (3 → 3). Analyse : **87 / 0 / 0**. Fichiers gelés : **0 diff**.
+
+**A48 comporte DEUX réserves distinctes, toutes deux `[NON MESURABLE ICI]` :**
+**A48-1** configuration Gradle **résolue** non mesurée (3 tentatives consignées : `--offline`
+⇒ plugin `kotlin-dsl 5.1.2` irrésoluble ; en ligne ⇒ disque à 960 M libres / 98 %) ;
+**A48-2** **validation physique de l'APK** encore **DUE**. Aucun APK produit.
+
+**A10, A11, A26, A32, A34, A36 (7 scénarios), BT-0 restent dues en validation physique.
+Registre des réserves des LOTS 3 et 4 inchangé. Aucun LOT 7/8/9 engagé.**
+Détail : `docs/BLOC3_LOT6_CLOTURE_LOGICIELLE_REGISTRE_20261231.md`.
