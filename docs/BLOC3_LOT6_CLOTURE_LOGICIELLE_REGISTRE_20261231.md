@@ -33,7 +33,7 @@ depuis des mesures · `[DÉCLARÉ]` · `[DÉMONTRÉ]` établi par une contre-ép
 | **échecs** | **0** |
 | **erreurs** | **0** |
 | durée | 951 s |
-| journal | 11 958 080 octets |
+| journal | 13 423 146 octets |
 | **SHA-256 du journal** | `3a95a064f8c840ddc0e0df28a895280064d9caa4deb40e0bb6adb273c0876766` |
 
 Somme des quatre catégories = 9 694 = `testDone` (le contrôle de l'outil conclut « OUI »).

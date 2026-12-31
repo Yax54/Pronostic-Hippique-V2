@@ -6653,7 +6653,7 @@ A48 : `android/app/proguard-rules.pro` (107 l., 18 `-keep` nommées, **aucune r�
 
 **Suite globale unique** `ce6bc95` : **707 suites / 9 694 `testDone` / 8 727 visibles /
 257 hidden / 707 chargements / 3 ignorés / 0 échec / 0 erreur / `EXIT=0` /
-`done.success=true`**, 951 s, journal 11 958 080 o, SHA-256
+`done.success=true`**, 951 s, journal 13 423 146 o, SHA-256
 `3a95a064f8c840ddc0e0df28a895280064d9caa4deb40e0bb6adb273c0876766`.
 Écart vs LOT 4 (`2df177b`, 701/9 653) : **+6 suites / +41 `testDone`**, intégralement
 expliqué par les **6 nouveaux fichiers de test A38** (21+4+4+4+4+4 = 41) ; aucune suite
