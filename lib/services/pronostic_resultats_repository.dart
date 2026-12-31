@@ -110,6 +110,7 @@ class PronosticResultatsRepository {
         // VRAI dépôt vide : aucune clé, ou clé vide. C'est le seul cas où un
         // ajout ultérieur n'écrase rien — et il doit être DISTINGUÉ d'une
         // lecture impossible (D3).
+        _items.clear();
         _issueLecture = IssueLectureRepository.vide;
         _erreurLecture = null;
         if (kDebugMode) {
@@ -119,7 +120,7 @@ class PronosticResultatsRepository {
         return;
       }
 
-      final list = json.decode(raw) as List? ?? [];
+      final list = json.decode(raw) as List; // JSON null n’est pas une liste.
       _items.clear();
 
       final illisibles = <String>[];

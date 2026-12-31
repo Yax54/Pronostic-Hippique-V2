@@ -1300,17 +1300,46 @@ class IaMemoryService extends ChangeNotifier {
   ///    figé, source `suiteIAClassique`, `utilisableApprentissage = false`.
   Future<ResultatMigrationDemarrage> migrerSuiteIAClassiqueSiBesoin() async {
     const nom = 'migrerSuiteIAClassiqueSiBesoin';
+    final repriseHistorique = _loaded && !lectureHistoriqueUtilisable;
     await _load();
     final prefs = await SharedPreferences.getInstance();
     // ★ A38 (D2) — lecture DURABLE du drapeau : un refus antérieur a pu laisser
     //   `true` dans le CACHE du greffon alors que le disque n'a rien reçu.
-    if (await _drapeauDejaPose(
-            prefs, _migrationSuiteIAClassiqueKey, nom) ==
-        true) {
+    final migrationFaite = await _drapeauDejaPose(
+        prefs, _migrationSuiteIAClassiqueKey, nom);
+    if (migrationFaite == null) {
+      return const ResultatMigrationDemarrage(
+        nom: nom,
+        etat: EtatMigrationDemarrage.echec,
+        detail: 'drapeau non confirmé : relecture du magasin impossible',
+      );
+    }
+    if (migrationFaite) {
       return const ResultatMigrationDemarrage(
         nom: nom,
         etat: EtatMigrationDemarrage.dejaTerminee,
       );
+    }
+
+    // Retenter uniquement l'historique en erreur, sans recharger les poids,
+    // les statistiques ni les autres services. Ne pas franchir un reset.
+    if (repriseHistorique && !lectureHistoriqueUtilisable &&
+        _loaded && !_resetEnCours) {
+      final revision = _revisionEtatV6;
+      try {
+        await prefs.reload();
+        if (_resetEnCours || !_loaded || revision != _revisionEtatV6) {
+          return const ResultatMigrationDemarrage(
+            nom: nom,
+            etat: EtatMigrationDemarrage.echec,
+            detail: 'relecture interrompue par une modification concurrente',
+          );
+        }
+        _lireHistoriquePronostics(prefs);
+      } catch (e) {
+        _issueLectureHistorique = IssueLectureHistoriqueIA.echec;
+        _erreurLectureHistorique = e;
+      }
     }
 
     // ★ A38 (D1) — GARDE DE SOURCE, AVANT l'alimentation du repository et AVANT
@@ -3432,7 +3461,7 @@ class IaMemoryService extends ChangeNotifier {
   /// réaligné sur le magasin par `reload()` (la resynchronisation qui existe
   /// déjà : `_resynchroniserCachePrefs`, TG79). Aucun `resetStatic()`,
   /// aucune clé recréée à `false`, aucun marqueur persisté effacé.
-  Future<bool> _drapeauDejaPose(
+  Future<bool?> _drapeauDejaPose(
       SharedPreferences prefs, String cle, String operation) async {
     if (_drapeauxNonConfirmes.contains(cle)) {
       try {
@@ -3443,17 +3472,96 @@ class IaMemoryService extends ChangeNotifier {
           debugPrint('[IaMemory] ⚠️ resynchronisation du cache impossible '
               'après refus de « $cle » ($operation) : $e');
         }
+        return null; // persistance NON vérifiable : jamais de succès
       }
     }
     return prefs.getBool(cle) ?? false;
   }
 
-  Future<void> _load() async {
-    // ★ A38 (D1) — l'issue de lecture de l'historique est un état de CETTE
-    //   lecture : elle est reposée à chaque chargement (jamais héritée du
-    //   précédent, comme les traces d'anomalies ci-dessous).
+  /// Lecture unique de l'historique : utilisée au chargement comme à la
+  /// reprise après réparation. Aucune écriture ni modification des poids.
+  void _lireHistoriquePronostics(SharedPreferences prefs) {
     _issueLectureHistorique = IssueLectureHistoriqueIA.vide;
     _erreurLectureHistorique = null;
+    try {
+      // ★ Lot 4 : Tenter de charger la version compressée en premier
+      // ★ A38 (D1) : l'issue de CETTE lecture est désormais établie, sans
+      //   réinterpréter aucun autre champ. Un fallback légitime et entièrement
+      //   disponible reste utilisable ; une source illisible/incomplète n'est
+      //   PAS une vraie liste vide.
+      int pronosticsIllisibles = 0;
+      final b64Gz = prefs.getString(_compressionKey);
+      if (b64Gz != null && b64Gz.isNotEmpty) {
+        try {
+          final gzipped   = base64Decode(b64Gz);
+          final bytes     = GZipCodec().decode(gzipped);
+          final jsonStr   = utf8.decode(bytes);
+          final List<dynamic> rawList = json.decode(jsonStr) as List<dynamic>;
+          _pronostics.clear();
+          for (final item in rawList) {
+            try {
+              _pronostics.add(IaPronostic.fromJson(item as Map<String, dynamic>));
+            } catch (_) {
+              pronosticsIllisibles++;
+            }
+          }
+          debugPrint('[IaMemory] ✅ ${_pronostics.length} pronostics chargés (compressés)');
+        } catch (e) {
+          debugPrint('[IaMemory] ⚠️ Décompression échouée, fallback : $e');
+          // Fallback vers ancienne clé non compressée
+          final raw = prefs.getStringList(_pronosticsKey) ?? [];
+          _pronostics.clear();
+          for (final s in raw) {
+            try {
+              _pronostics.add(IaPronostic.fromJson(json.decode(s) as Map<String, dynamic>));
+            } catch (_) {
+              pronosticsIllisibles++;
+            }
+          }
+          // Le fallback n'est utilisable que s'il porte réellement des données
+          // ET qu'aucune entrée n'y est illisible.
+          if (_pronostics.isEmpty) {
+            _issueLectureHistorique = IssueLectureHistoriqueIA.echec;
+            _erreurLectureHistorique = e;
+          }
+        }
+      } else {
+        // Ancienne clé non compressée (migration depuis version antérieure)
+        final raw = prefs.getStringList(_pronosticsKey) ?? [];
+        _pronostics.clear();
+        for (final s in raw) {
+          try {
+            _pronostics.add(IaPronostic.fromJson(json.decode(s) as Map<String, dynamic>));
+          } catch (_) {
+            pronosticsIllisibles++;
+          }
+        }
+      }
+
+      // Issue finale de la lecture de l'historique (inchangée si le fallback a
+      // déjà conclu à un échec).
+      if (_issueLectureHistorique != IssueLectureHistoriqueIA.echec) {
+        if (pronosticsIllisibles > 0) {
+          _issueLectureHistorique = IssueLectureHistoriqueIA.partielle;
+          _erreurLectureHistorique = StateError(
+              '$pronosticsIllisibles entrée(s) illisible(s) de l\'historique '
+              'des pronostics');
+        } else {
+          _issueLectureHistorique = _pronostics.isEmpty
+              ? IssueLectureHistoriqueIA.vide
+              : IssueLectureHistoriqueIA.valide;
+          _erreurLectureHistorique = null;
+        }
+      }
+    } catch (e) {
+      // Un type de préférence erroné ou une lecture impossible n'est pas
+      // une absence. Conserver la clé brute et refuser le marqueur.
+      _issueLectureHistorique = IssueLectureHistoriqueIA.echec;
+      _erreurLectureHistorique = e;
+    }
+  }
+
+  Future<void> _load() async {
     // ★ B5c-P3 : pendant un reset complet, AUCUN chargement ne démarre.
     //   Le disque est en cours d'effacement : lire maintenant repeuplerait la
     //   RAM avec des données que le reset vient de jeter, ou pire, ferait
@@ -3467,6 +3575,10 @@ class IaMemoryService extends ChangeNotifier {
     if (_resetEnCours) return;
     if (_loaded) return;
     if (_loadCompleter != null) return _loadCompleter!.future;
+    // A38 — seule une lecture effective remplace son verdict. Un retour
+    // anticipé (déjà chargé, reset ou chargement en cours) ne le modifie pas.
+    _issueLectureHistorique = IssueLectureHistoriqueIA.echec;
+    _erreurLectureHistorique = StateError('historique non encore lu');
     _loadCompleter = Completer<void>();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -3620,75 +3732,7 @@ class IaMemoryService extends ChangeNotifier {
         }
       }
 
-      // ★ Lot 4 : Tenter de charger la version compressée en premier
-      // ★ A38 (D1) : l'issue de CETTE lecture est désormais établie, sans
-      //   réinterpréter aucun autre champ. Un fallback légitime et entièrement
-      //   disponible reste utilisable ; une source illisible/incomplète n'est
-      //   PAS une vraie liste vide.
-      int pronosticsIllisibles = 0;
-      final b64Gz = prefs.getString(_compressionKey);
-      if (b64Gz != null && b64Gz.isNotEmpty) {
-        try {
-          final gzipped   = base64Decode(b64Gz);
-          final bytes     = GZipCodec().decode(gzipped);
-          final jsonStr   = utf8.decode(bytes);
-          final List<dynamic> rawList = json.decode(jsonStr) as List<dynamic>;
-          _pronostics.clear();
-          for (final item in rawList) {
-            try {
-              _pronostics.add(IaPronostic.fromJson(item as Map<String, dynamic>));
-            } catch (_) {
-              pronosticsIllisibles++;
-            }
-          }
-          debugPrint('[IaMemory] ✅ ${_pronostics.length} pronostics chargés (compressés)');
-        } catch (e) {
-          debugPrint('[IaMemory] ⚠️ Décompression échouée, fallback : $e');
-          // Fallback vers ancienne clé non compressée
-          final raw = prefs.getStringList(_pronosticsKey) ?? [];
-          _pronostics.clear();
-          for (final s in raw) {
-            try {
-              _pronostics.add(IaPronostic.fromJson(json.decode(s) as Map<String, dynamic>));
-            } catch (_) {
-              pronosticsIllisibles++;
-            }
-          }
-          // Le fallback n'est utilisable que s'il porte réellement des données
-          // ET qu'aucune entrée n'y est illisible.
-          if (_pronostics.isEmpty && raw.isNotEmpty) {
-            _issueLectureHistorique = IssueLectureHistoriqueIA.echec;
-            _erreurLectureHistorique = e;
-          }
-        }
-      } else {
-        // Ancienne clé non compressée (migration depuis version antérieure)
-        final raw = prefs.getStringList(_pronosticsKey) ?? [];
-        _pronostics.clear();
-        for (final s in raw) {
-          try {
-            _pronostics.add(IaPronostic.fromJson(json.decode(s) as Map<String, dynamic>));
-          } catch (_) {
-            pronosticsIllisibles++;
-          }
-        }
-      }
-
-      // Issue finale de la lecture de l'historique (inchangée si le fallback a
-      // déjà conclu à un échec).
-      if (_issueLectureHistorique != IssueLectureHistoriqueIA.echec) {
-        if (pronosticsIllisibles > 0) {
-          _issueLectureHistorique = IssueLectureHistoriqueIA.partielle;
-          _erreurLectureHistorique = StateError(
-              '$pronosticsIllisibles entrée(s) illisible(s) de l\'historique '
-              'des pronostics');
-        } else {
-          _issueLectureHistorique = _pronostics.isEmpty
-              ? IssueLectureHistoriqueIA.vide
-              : IssueLectureHistoriqueIA.valide;
-          _erreurLectureHistorique = null;
-        }
-      }
+      _lireHistoriquePronostics(prefs);
 
       final jRaw = prefs.getStringList(_journalKey) ?? [];
       _journal.clear();

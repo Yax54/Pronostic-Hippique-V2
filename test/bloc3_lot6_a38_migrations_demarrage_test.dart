@@ -63,6 +63,8 @@ class _StoreControle extends SharedPreferencesStorePlatform {
   final Set<String> levent = <String>{};
 
   int ecrituresAcceptees = 0;
+  bool lectureBloquee = false;
+  String? bloquerLectureSurRefus;
 
   _StoreControle({Map<String, Object>? initial}) {
     if (initial != null) {
@@ -110,6 +112,7 @@ class _StoreControle extends SharedPreferencesStorePlatform {
   @override
   Future<Map<String, Object>> getAllWithParameters(
       GetAllParameters parameters) async {
+    if (lectureBloquee) throw StateError('lecture magasin indisponible');
     final String prefix = parameters.filter.prefix;
     return <String, Object>{
       for (final e in valeurs.entries)
@@ -132,7 +135,10 @@ class _StoreControle extends SharedPreferencesStorePlatform {
       if (!p.entree.isCompleted) p.entree.complete();
       await p.sortie.future;
     }
-    if (refusees.contains(key)) return false;
+    if (refusees.contains(key)) {
+      if (key == bloquerLectureSurRefus) lectureBloquee = true;
+      return false;
+    }
     valeurs[key] = value;
     ecrituresAcceptees++;
     return true;
@@ -294,6 +300,163 @@ void main() {
   tearDown(() {
     _remettreAZero();
   });
+
+  for (final (nom, cle, executer) in <(String, String, Future<ResultatMigrationDemarrage> Function(QuasiGrosParisService))>[
+    ('desordre', kDrapeauDesordre, (s) => s.migrerGrosParisDesordreSiBesoin()),
+    ('stats', kDrapeauStats, (s) => s.migrerGrosParisStatsSiBesoin()),
+    ('types', kDrapeauTypes, (s) => s.migrerStatsParTypesSiBesoin()),
+  ]) {
+    test('CONTROLE FINAL H5 $nom — refus du drapeau puis relecture indisponible', () async {
+      _semerBase();
+      final svc = QuasiGrosParisService.instance;
+      await svc.ajouterSignauxBatch(<GrosPariSurveiller>[_signal('s1', kCourseGagnante)]);
+      _store.refuser(<String>[cle]);
+      _store.bloquerLectureSurRefus = 'flutter.$cle';
+      final r1 = await _termine(executer(svc), 'H5 refus $nom');
+      expect((r1.aReussi, _drapeau(cle), _store.lectureBloquee), (false, false, true));
+      final r2 = await _termine(executer(svc), 'H5 indisponible $nom');
+      // ignore: avoid_print
+      print('[H5 $nom] etat=${r2.etat.name} drapeau=${_drapeau(cle)}');
+      expect((r2.aReussi, _drapeau(cle)), (false, false));
+      _store.lectureBloquee = false;
+      _store.accepter(<String>[cle]);
+      final r3 = await _termine(executer(svc), 'H5 reprise $nom');
+      expect((r3.aReussi, _drapeau(cle)), (true, true));
+      expect(svc.grosParisGagnants.length, 1);
+    });
+  }
+
+  test('CONTROLE FINAL H6 — suite IA refus du drapeau puis relecture indisponible', () async {
+    _semerBase();
+    await _semerIaMemory(<IaPronostic>[_pronostic(kCourseGagnante, <int>[1,2,3,4,5], true)]);
+    final svc = IaMemoryService.instance;
+    _store.refuser(<String>[kDrapeauSuiteIA]);
+    _store.bloquerLectureSurRefus = 'flutter.$kDrapeauSuiteIA';
+    final r1 = await _termine(svc.migrerSuiteIAClassiqueSiBesoin(), 'H6 refus');
+    expect((r1.aReussi, _drapeau(kDrapeauSuiteIA), _store.lectureBloquee), (false, false, true));
+    final r2 = await _termine(svc.migrerSuiteIAClassiqueSiBesoin(), 'H6 indisponible');
+    // ignore: avoid_print
+    print('[H6] etat=${r2.etat.name} drapeau=${_drapeau(kDrapeauSuiteIA)}');
+    expect((r2.aReussi, _drapeau(kDrapeauSuiteIA)), (false, false));
+    _store.lectureBloquee = false;
+    _store.accepter(<String>[kDrapeauSuiteIA]);
+    final r3 = await _termine(svc.migrerSuiteIAClassiqueSiBesoin(), 'H6 reprise');
+    expect((r3.aReussi, _drapeau(kDrapeauSuiteIA)), (true, true));
+  });
+
+  test('CONTROLE FINAL H7 — réparation du disque IA sans reset ni nouveau service', () async {
+    _installerStore(initial: <String, Object>{
+      'ia_pronostics_v2_gz': 'PAS_DU_GZIP',
+    });
+    _remettreAZero();
+    final svc = IaMemoryService.instance;
+    final r1 = await _termine(svc.migrerSuiteIAClassiqueSiBesoin(), 'H7 échec');
+    expect((r1.aReussi, _drapeau(kDrapeauSuiteIA)), (false, false));
+    final sain = _prefsIaMemory(<IaPronostic>[_pronostic(kCourseGagnante, <int>[1,2,3,4,5], true)]);
+    _store.valeurs.remove('flutter.ia_pronostics_v2_gz');
+    _store.valeurs['flutter.ia_pronostics_v2'] = sain['ia_pronostics_v2']!;
+    final r2 = await _termine(svc.migrerSuiteIAClassiqueSiBesoin(), 'H7 reprise');
+    expect((r2.aReussi, _drapeau(kDrapeauSuiteIA), svc.issueLectureHistorique),
+        (true, true, IssueLectureHistoriqueIA.valide));
+    final repo = PronosticResultatsRepository.instance;
+    expect(repo.tous, isNotEmpty);
+    final blob = _store.lire(PronosticResultatsRepository.storageKey);
+    final r3 = await _termine(svc.migrerSuiteIAClassiqueSiBesoin(), 'H7 déjà fait');
+    expect(r3.etat, EtatMigrationDemarrage.dejaTerminee);
+    expect(_store.lire(PronosticResultatsRepository.storageKey), blob);
+  });
+
+  test('CONTROLE FINAL H8 — fallback non compressé réellement valide conservé', () async {
+    _installerStore(initial: <String, Object>{
+      ..._prefsIaMemory(<IaPronostic>[_pronostic(kCourseGagnante, <int>[1,2,3,4,5], true)]),
+      'ia_pronostics_v2_gz': 'PAS_DU_GZIP',
+    });
+    _remettreAZero();
+    final svc = IaMemoryService.instance;
+    final r = await _termine(svc.migrerSuiteIAClassiqueSiBesoin(), 'H8');
+    expect((r.aReussi, _drapeau(kDrapeauSuiteIA), svc.issueLectureHistorique),
+        (true, true, IssueLectureHistoriqueIA.valide));
+    expect(PronosticResultatsRepository.instance.tous, isNotEmpty);
+  });
+
+  test('CONTROLE FINAL H9 — préférence de type erroné, pas une absence', () async {
+    _installerStore(initial: <String, Object>{'ia_pronostics_v2': 123});
+    _remettreAZero();
+    final svc = IaMemoryService.instance;
+    final r = await _termine(svc.migrerSuiteIAClassiqueSiBesoin(), 'H9');
+    expect((r.aReussi, _drapeau(kDrapeauSuiteIA), _store.lire('ia_pronostics_v2')),
+        (false, false, 123));
+  });
+
+  test('CONTROLE FINAL H10 — dépôt partiel réparé par absence, RAM réalignée', () async {
+    _semerBase();
+    final svc = QuasiGrosParisService.instance;
+    await svc.ajouterSignauxBatch(<GrosPariSurveiller>[_signal('s1', kCourseGagnante)]);
+    final r = await _termine(svc.migrerGrosParisStatsSiBesoin(), 'H10 préparation');
+    expect(r.aReussi, isTrue);
+    final cle = PronosticResultatsRepository.storageKey;
+    final bon = json.decode(_store.lire(cle) as String) as List;
+    expect(bon, isNotEmpty);
+    final repo = PronosticResultatsRepository.instance;
+    repo.viderMemoirePourResetComplet();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(cle, json.encode(<dynamic>[bon.first, 123]));
+    await repo.charger();
+    expect((repo.issueLecture, repo.tous.length), (IssueLectureRepository.partielle, 1));
+    _store.valeurs.remove('flutter.$cle');
+    await repo.charger();
+    expect((repo.issueLecture, repo.tous.length), (IssueLectureRepository.vide, 0));
+    expect(_store.contient(cle), isFalse);
+  });
+
+  test('CONTROLE FINAL H1 — historique illisible conserve son issue au second appel', () async {
+    _installerStore(initial: <String, Object>{'ia_pronostics_v2': <String>['{ PAS DU JSON']});
+    _remettreAZero();
+    final svc = IaMemoryService.instance;
+    final r1 = await _termine(svc.migrerSuiteIAClassiqueSiBesoin(), 'H1 premier');
+    expect((r1.aReussi, _drapeau(kDrapeauSuiteIA)), (false, false));
+    final r2 = await _termine(svc.migrerSuiteIAClassiqueSiBesoin(), 'H1 second');
+    // ignore: avoid_print
+    print('[H1] etat=${r2.etat.name} issue=${svc.issueLectureHistorique.name} drapeau=${_drapeau(kDrapeauSuiteIA)}');
+    expect((r2.aReussi, _drapeau(kDrapeauSuiteIA)), (false, false));
+  });
+
+  test('CONTROLE FINAL H2 — historique illisible déjà chargé avant migration', () async {
+    _installerStore(initial: <String, Object>{'ia_pronostics_v2': <String>['{ PAS DU JSON']});
+    _remettreAZero();
+    final svc = IaMemoryService.instance;
+    await svc.recharger();
+    expect(svc.lectureHistoriqueUtilisable, isFalse);
+    final r = await _termine(svc.migrerSuiteIAClassiqueSiBesoin(), 'H2');
+    // ignore: avoid_print
+    print('[H2] etat=${r.etat.name} issue=${svc.issueLectureHistorique.name} drapeau=${_drapeau(kDrapeauSuiteIA)}');
+    expect((r.aReussi, _drapeau(kDrapeauSuiteIA)), (false, false));
+  });
+
+  test('CONTROLE FINAL H3 — historique compressé illisible sans fallback', () async {
+    const blob = 'PAS_DU_GZIP';
+    _installerStore(initial: <String, Object>{'ia_pronostics_v2_gz': blob});
+    _remettreAZero();
+    final svc = IaMemoryService.instance;
+    final r = await _termine(svc.migrerSuiteIAClassiqueSiBesoin(), 'H3');
+    // ignore: avoid_print
+    print('[H3] etat=${r.etat.name} issue=${svc.issueLectureHistorique.name} drapeau=${_drapeau(kDrapeauSuiteIA)}');
+    expect((r.aReussi, _drapeau(kDrapeauSuiteIA), _store.lire('ia_pronostics_v2_gz')), (false, false, blob));
+  });
+
+  test('CONTROLE FINAL H4 — dépôt contenant JSON null n’est pas une liste valide', () async {
+    _semerBase();
+    final svc = QuasiGrosParisService.instance;
+    await svc.ajouterSignauxBatch(<GrosPariSurveiller>[_signal('s1', kCourseGagnante)]);
+    _store.valeurs['flutter.${PronosticResultatsRepository.storageKey}'] = 'null';
+    _remettreAZero();
+    SharedPreferences.resetStatic();
+    final r = await _termine(svc.migrerGrosParisStatsSiBesoin(), 'H4');
+    // ignore: avoid_print
+    print('[H4] etat=${r.etat.name} drapeau=${_drapeau(kDrapeauStats)} blobIntact=${_store.lire(PronosticResultatsRepository.storageKey) == 'null'}');
+    expect((r.aReussi, _drapeau(kDrapeauStats), _store.lire(PronosticResultatsRepository.storageKey)), (false, false, 'null'));
+  });
+
 
   test('CONTROLE A38 — suite IA historique illisible', () async {
     _installerStore(initial: <String, Object>{'ia_pronostics_v2': <String>['{ PAS DU JSON']});

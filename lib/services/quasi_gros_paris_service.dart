@@ -188,9 +188,10 @@ class QuasiGrosParisService {
   ///     `reload()` établit en remplaçant intégralement le cache.
   /// Aucune clé n'est jamais créée à `false`, aucun marqueur persisté n'est
   /// effacé, aucun `resetStatic()` n'est employé.
-  Future<bool> _drapeauDejaPose(SharedPreferences prefs, String cle) async {
+  Future<bool?> _drapeauDejaPose(SharedPreferences prefs, String cle) async {
     if (_drapeauxNonConfirmes.contains(cle)) {
       await _resynchroniserCacheDrapeau(prefs, cle, 'lecture durable');
+      if (_drapeauxNonConfirmes.contains(cle)) return null;
     }
     return prefs.getBool(cle) ?? false;
   }
@@ -589,6 +590,13 @@ class QuasiGrosParisService {
       //   laisser `true` dans le CACHE du greffon alors que le disque n'a
       //   rien reçu. `_drapeauDejaPose` réaligne alors sur le magasin.
       final migrationFaite = await _drapeauDejaPose(prefs, migrationFlagKey);
+      if (migrationFaite == null) {
+        return const ResultatMigrationDemarrage(
+          nom: nom,
+          etat: EtatMigrationDemarrage.echec,
+          detail: 'drapeau non confirmé : relecture du magasin impossible',
+        );
+      }
       if (migrationFaite) {
         if (kDebugMode) {
           debugPrint('[GROS_PARIS_MIGRATION] déjà effectuée — skip');
@@ -725,6 +733,13 @@ class QuasiGrosParisService {
       //   laisser `true` dans le CACHE du greffon alors que le disque n'a
       //   rien reçu. `_drapeauDejaPose` réaligne alors sur le magasin.
       final migrationFaite = await _drapeauDejaPose(prefs, migrationStatsFlagKey);
+      if (migrationFaite == null) {
+        return const ResultatMigrationDemarrage(
+          nom: nom,
+          etat: EtatMigrationDemarrage.echec,
+          detail: 'drapeau non confirmé : relecture du magasin impossible',
+        );
+      }
       if (migrationFaite) {
         if (kDebugMode) {
           debugPrint('[GROS_PARIS_STATS_V2] déjà effectuée — skip');
@@ -855,6 +870,13 @@ class QuasiGrosParisService {
       //   laisser `true` dans le CACHE du greffon alors que le disque n'a
       //   rien reçu. `_drapeauDejaPose` réaligne alors sur le magasin.
       final migrationFaite = await _drapeauDejaPose(prefs, migrationTypesDerivesKey);
+      if (migrationFaite == null) {
+        return const ResultatMigrationDemarrage(
+          nom: nom,
+          etat: EtatMigrationDemarrage.echec,
+          detail: 'drapeau non confirmé : relecture du magasin impossible',
+        );
+      }
       if (migrationFaite) {
         if (kDebugMode) {
           debugPrint('[GROS_PARIS_TYPES_DERIVES] déjà effectuée — skip');
