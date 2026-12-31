@@ -290,3 +290,105 @@ E10 + TG69 + TG79 → **+3, EXIT=0** ; restauration/reset et services →
 A10, A11, A26, A32, A34, A36 (7 scénarios), BT-0, **A48-1**, **A48-2**. Aucun APK,
 aucun LOT 7/8/9. La sauvegarde générale Genspark, dont le contenu n'avait pu être
 vérifié par le contrôle (403), est **remise** dans la présente livraison.
+
+---
+
+## §9 — ERRATUM A38 R3 : DÉFAILLANCES RÉSIDUELLES H1–H6 ET CORRECTIF `ebdd6ce`
+
+**Date :** 31 décembre 2026. **Nature :** ajout documentaire **additif**. Aucune ligne des
+§1 à §8 n'est supprimée ni réécrite. Le §9 ne clôt pas le LOT 6.
+
+**Point de départ du présent correctif**
+
+`[MESURÉ]` `HEAD = f8413dd524a3690d11dff106144a0092cf2398d2`,
+`TREE = c5716d055e8d73ee67fe46e20f9a748b69227a94`, `origin/main` = même commit,
+arbre propre (`git status --porcelain` vide). Base du correctif SANS réinitialisation,
+rebase ni force-push.
+
+**Correctif intégré**
+
+`[MESURÉ]` Patch `A38_R3_f8413dd.patch`, SHA-256
+`ab292ef2b913aa295f46811e9a7815555569c1f12c01b5f2c52191acc3be88ec`, `sha256sum -c SHA256SUMS.txt`
+**8/8 OK**, `git apply --check --verbose` **EXIT=0** sur les 4 fichiers.
+Appliqué en deux temps typés : hunk de **test seul** (contre-épreuve rouge), puis
+**production seule** (le test n'étant pas réappliqué).
+
+**Commit fonctionnel**
+
+`[MESURÉ]` `ebdd6cea9d650f280d98e3b5050d29a064b4122a`
+(TREE `1301f1d2b69898c67bcc673e7d71d40eef47890a`), parent `f8413dd`.
+**4 fichiers** modifiés : `lib/services/ia_memory_service.dart` (+198/−… ),
+`lib/services/quasi_gros_paris_service.dart`, `lib/services/pronostic_resultats_repository.dart`,
+`test/bloc3_lot6_a38_migrations_demarrage_test.dart`. Diff total **+310 / −80**.
+**Aucune nouvelle suite de tests.**
+
+**Défaillances résiduelles démontrées puis corrigées (H1–H6)**
+
+| # | Défaillance démontrée sur `f8413dd` | Preuve |
+|---|---|---|
+| H1 | `_load()` réinitialisait l'issue de lecture **avant** les retours anticipés : le second appel annonçait `vide` à tort | rouge avant, vert après |
+| H2 | historique illisible déjà chargé avant migration → migration annonçait `aReussi` et posait le drapeau | rouge avant, vert après |
+| H3 | historique compressé non décodable **sans fallback utilisable** annoncé vide, drapeau posé | rouge avant, vert après |
+| H4 | dépôt contenant le **texte JSON `null`** accepté comme liste vide puis **écrasé** par le recalcul | rouge avant, vert après |
+| H5 (3 déclinaisons) | refus du drapeau **et** `reload()` indisponible : le cache non confirmé suffisait à annoncer `dejaTerminee` alors que le drapeau n'avait jamais été écrit | 3 rouges avant, 3 verts après |
+| H6 | suite IA : même défaillance que H5 | rouge avant, vert après |
+
+`[MESURÉ]` **Contre-épreuve rouge** sur le code exact `f8413dd`
+(`01_rouge_H1_H6.log`) : `00:03 +0 -8`, **EXIT=1** — 8 échecs réels, H5 décliné trois fois.
+`[MESURÉ]` **Après correction, production seule appliquée**
+(`02_a38_51_vert.log`) : `+51: All tests passed!`, **EXIT=0** → les 39 témoins A38
+antérieurs sont conservés **et** les 12 témoins H sont verts.
+
+**Témoins H — reprise et contrôles complémentaires**
+
+| # | Objet |
+|---|---|
+| H1 | l'issue de lecture illisible est **conservée** au second appel |
+| H2 | historique illisible **déjà chargé** avant migration → migration en échec, drapeau non posé |
+| H3 | compressé illisible **sans fallback** → échec explicite, pas « vide » |
+| H4 | dépôt `null` → refus, blob original **préservé** |
+| H5 | 3 migrations QGP : refus du drapeau + relecture impossible → **échec explicite** (plus de `dejaTerminee` trompeur) |
+| H6 | suite IA : refus du drapeau + relecture impossible → échec explicite |
+| H7 | réparation du disque IA **dans le même isolat**, sans reset ni nouveau service |
+| H8 | fallback non compressé **réellement valide** conservé |
+| H9 | préférence de **type erroné** n'est pas une absence |
+| H10 | dépôt partiel réparé par **suppression de la clé**, RAM réalignée, aucune ancienne entrée ressuscitée |
+
+`[DÉMONTRÉ]` Non-vacuité : les 8 témoins H1–H6 ont échoué **avant** et réussi **après**
+sur le même code de test, sans aucune assertion modifiée ni neutralisée.
+
+**Protections rejouées**
+
+`[MESURÉ]` Les **27 fichiers** de `liste_27_fichiers.txt` (`03_groupe_27_227_vert.log`) :
+`+227: All tests passed!`, **EXIT=0**. Incluent E10, TG69, TG72, TG73, TG79,
+les 6 fichiers `depart_reel*`, restauration/reset (v20/v21/v25/v26/v27, a4_lot2),
+a0_03 gardes structurelles, a4/arb31/arb34/arb40/s4 et initialisation idempotente.
+
+**Analyse statique**
+
+`[MESURÉ]` `flutter analyze` global : **87 issues, 0 erreur, 0 warning**
+(`04_analyse_globale.log`, EXIT=1 du seul fait des `info`). Réconciliation
+**individuelle** contre la baseline post-A38 : **87/87 identiques**, même empreinte
+de multiset `cc0065d6d3eb7b3111e199271c4c2679d1d0a9cc49182b8630fd40edce81d0b1`.
+
+**Gel**
+
+`[MESURÉ]` Fichiers gelés **0 diff** sur `f8413dd..ebdd6ce` : `ia_pronostic_engine.dart`,
+`moteur_gain_pmu.dart`, `gains_tardifs_regles.dart`, `pubspec.yaml`, `pubspec.lock`.
+`git diff --check` : **EXIT=0**. Aucune modification des formules, poids, seuils,
+apprentissage ni règles financières.
+
+**Réserves — statuts inchangés**
+
+`[DÉCLARÉ]` Restent **DUES** et `[NON MESURABLE ICI]` : A10, A11, A26, A32, A34,
+A36 (7 scénarios), BT-0, **A48-1** (configuration Gradle résolue) et **A48-2**
+(distribution et validation physique APK) — **deux réserves distinctes**.
+L'erratum A48 du §8 est conservé : composants applicatifs déclarés au manifeste =
+**MainActivity, RacePredictorWidget, BootReceiver** ; aucune certification R8 n'est
+déduite de la présence des règles.
+
+**Ce que le §9 ne clôt PAS**
+
+La suite globale machine unique sur `ebdd6ce` est **due** et mesurée séparément
+(voir journal joint à la livraison). Aucun APK, aucun LOT 7/8/9, aucun nouvel audit
+général. **Le LOT 6 n'est pas déclaré définitivement clos par ce paragraphe.**
