@@ -109,13 +109,36 @@ import 'ia_audit_cache_service.dart'; // ★ v10.32 : invalidation cache audit
 import 'quasi_gros_paris_service.dart'
     show IaMemoryPronosticsAccessor, QuasiGrosParisService, GrosPariGagnant;
 // ★ v10.77 : repository résultats utilisateur (stats uniquement, jamais gradient)
-import 'pronostic_resultats_repository.dart' show PronosticResultatsRepository;
+import 'pronostic_resultats_repository.dart'
+    show PronosticResultatsRepository, IssueAjoutResultat; // ★ A38
 // ★ v10.80 : suite IA classique — évaluateur unifié + modèle résultat utilisateur
 import '../models/quasi_gros_paris_models.dart' show evaluerPariOrdreDesordre;
 import '../models/pronostic_resultat_utilisateur.dart' show PronosticResultatUtilisateur;
+// ★ BLOC 3 / LOT 6 — A38 : issue nommée des migrations de démarrage.
+import '../models/resultat_migration_demarrage.dart';
 // ★ R21 §3 (D18) : préservation des données illisibles, ajout seul, sans plafond.
 import 'preservation_donnees.dart';
 import 'diagnostic_v6.dart';
+
+/// ★ BLOC 3 / LOT 6 — A38 : compte-rendu d'une alimentation du repository.
+///
+/// Deux nombres, jamais un seul : `nbAjoutes` est ce que le magasin a
+/// RÉELLEMENT accepté, `nbRefuses` ce qu'il a refusé. Un `nbAjoutes > 0` avec
+/// `nbRefuses > 0` n'autorise PAS à déclarer la migration terminée — le dépôt
+/// reste incomplet, même si quelque chose a bien été écrit.
+class AlimentationRepositoryResultat {
+  const AlimentationRepositoryResultat({
+    required this.nbAjoutes,
+    required this.nbRefuses,
+  });
+
+  final int nbAjoutes;
+  final int nbRefuses;
+
+  @override
+  String toString() =>
+      'AlimentationRepositoryResultat(ajoutes=$nbAjoutes, refuses=$nbRefuses)';
+}
 
 /// ★ B5c-P1 : issue d'une écriture protégée.
 ///
@@ -1140,7 +1163,7 @@ class IaMemoryService extends ChangeNotifier {
   /// Évalue Tiercé (3 chevaux), Quarté+ (4), Quinté+ (5) depuis topNIA.
   /// N'écrit QUE les gagnants (ordre ou désordre). Skip si topNIA incomplet.
   /// Appel idempotent : déduplication courseKey + typePari + suiteIAClassique.
-  Future<void> alimenterRepositoryDepuisPronosticsClassiques(
+  Future<AlimentationRepositoryResultat> alimenterRepositoryDepuisPronosticsClassiques(
       List<IaPronostic> pronostics) async {
     final repo    = PronosticResultatsRepository.instance;
     final dejaDans = repo.tous
@@ -1152,6 +1175,9 @@ class IaMemoryService extends ChangeNotifier {
     const nbRequis      = {'Tiercé': 3, 'Quarté+': 4, 'Quinté+': 5};
 
     int nbAjoutes = 0;
+    // ★ A38 : une écriture NON acceptée n'est pas un ajout. L'appelant doit
+    //   pouvoir refuser de déclarer la migration terminée.
+    int nbRefuses = 0;
 
     for (final p in pronostics) {
       if (!p.resultatsReels) continue;
@@ -1199,24 +1225,67 @@ class IaMemoryService extends ChangeNotifier {
           source:              'suiteIAClassique',
         );
 
-        await repo.ajouterOuRemplacer(resultat); // sauvegarde incluse dans ajouterOuRemplacer
-        dejaDans.add(cleDedup); // éviter le doublon dans cette même passe
-        nbAjoutes++;
+        // ★ A38 : l'issue de l'écriture est CONSOMMÉE, plus jetée.
+        //   `dejaDans` et `nbAjoutes` ne comptent que ce qui a été réellement
+        //   accepté par le magasin : sinon un refus du repository était suivi
+        //   d'un « ajouté » et du drapeau de migration.
+        final IssueAjoutResultat issueAjout =
+            await repo.ajouterOuRemplacerAvecIssue(resultat);
+        if (issueAjout == IssueAjoutResultat.ajoutee) {
+          dejaDans.add(cleDedup); // éviter le doublon dans cette même passe
+          nbAjoutes++;
+        } else {
+          nbRefuses++;
+          if (kDebugMode) {
+            debugPrint('[v10.80 suiteIAClassique] écriture NON acceptée '
+                '(${issueAjout.name}) pour $cleDedup');
+          }
+        }
       }
     }
 
     if (kDebugMode) {
-      debugPrint('[v10.80 suiteIAClassique] $nbAjoutes réussites dérivées ajoutées');
+      debugPrint('[v10.80 suiteIAClassique] $nbAjoutes réussites dérivées ajoutées'
+          ' · $nbRefuses écriture(s) non acceptée(s)');
     }
+
+    return AlimentationRepositoryResultat(
+      nbAjoutes: nbAjoutes,
+      nbRefuses: nbRefuses,
+    );
   }
 
   /// ★ v10.80 : Migration one-shot — alimente le repository depuis tout l'historique.
   /// Protégée par flag 'ia_migration_suite_ia_classique_v1_done'.
   /// Idempotente — sans effet si déjà exécutée.
-  Future<void> migrerSuiteIAClassiqueSiBesoin() async {
+  ///
+  /// ★ BLOC 3 / LOT 6 — A38 : LA MÉTHODE REND UN [ResultatMigrationDemarrage].
+  ///
+  /// ── CE QUI ÉTAIT FAUX ────────────────────────────────────────────────
+  ///   1. `alimenterRepositoryDepuisPronosticsClassiques()` attendait un
+  ///      `ajouterOuRemplacer()` rendant `void` : un refus du repository (reset,
+  ///      magasin, coordination) était indiscernable d'un ajout, et la clé était
+  ///      ajoutée à `dejaDans` + `nbAjoutes++` quand même.
+  ///   2. L'issue de `_ecrireProtege` était jetée : un refus par reset ou par le
+  ///      magasin n'empêchait pas la migration de se dire terminée.
+  ///
+  /// ── CE QUE LE CORRECTIF FAIT ────────────────────────────────────────
+  ///   · l'issue de chaque écriture est CONSOMMÉE (ajouterOuRemplacerAvecIssue) ;
+  ///   · l'issue de l'écriture du drapeau est CONSOMMÉE (`ResultatEcriture`) ;
+  ///   · le drapeau n'est annoncé posé QUE si l'écriture a été acceptée, et
+  ///     seulement si AUCUNE écriture de résultat n'a été refusée.
+  /// ⚠️ AUCUNE RÈGLE N'EST TOUCHÉE : toujours les seuls GAGNANTS (v1), topNIA
+  ///    figé, source `suiteIAClassique`, `utilisableApprentissage = false`.
+  Future<ResultatMigrationDemarrage> migrerSuiteIAClassiqueSiBesoin() async {
+    const nom = 'migrerSuiteIAClassiqueSiBesoin';
     await _load();
     final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool(_migrationSuiteIAClassiqueKey) == true) return;
+    if (prefs.getBool(_migrationSuiteIAClassiqueKey) == true) {
+      return const ResultatMigrationDemarrage(
+        nom: nom,
+        etat: EtatMigrationDemarrage.dejaTerminee,
+      );
+    }
 
     if (kDebugMode) {
       debugPrint('[v10.80] Migration suite IA classique — démarrage…');
@@ -1224,20 +1293,82 @@ class IaMemoryService extends ChangeNotifier {
 
     // Tous les pronostics résolus de l'historique
     final resolus = _pronostics.where((p) => p.resultatsReels).toList();
-    await alimenterRepositoryDepuisPronosticsClassiques(resolus);
+    final AlimentationRepositoryResultat alimentation;
+    try {
+      alimentation =
+          await alimenterRepositoryDepuisPronosticsClassiques(resolus);
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[v10.80] Migration suite IA classique — alimentation en '
+            'échec : $e');
+      }
+      return ResultatMigrationDemarrage(
+        nom: nom,
+        etat: EtatMigrationDemarrage.echec,
+        detail: 'alimentation en échec : $e — drapeau NON posé',
+      );
+    }
+
+    // ★ A38 : au moins une écriture de résultat refusée ⇒ le dépôt est
+    //   incomplet. Le drapeau NE DOIT PAS être posé : la migration sera
+    //   rejouée (le rejeu est idempotent, aucune perte, aucun doublon).
+    if (alimentation.nbRefuses > 0) {
+      if (kDebugMode) {
+        debugPrint('[v10.80] Migration suite IA classique — '
+            '${alimentation.nbRefuses} écriture(s) refusée(s) : drapeau NON posé');
+      }
+      return ResultatMigrationDemarrage(
+        nom: nom,
+        etat: EtatMigrationDemarrage.refusee,
+        ecrituresConfirmees: alimentation.nbAjoutes,
+        relecture: resolus.length,
+        detail: '${alimentation.nbRefuses} écriture(s) de résultat refusée(s) '
+            '— drapeau NON posé, migration à rejouer',
+      );
+    }
 
     // ★ B5c-P2 : écriture directe protégée (une seule opération disque).
     //   Placée exactement là où était `setBool` : après l'alimentation du
     //   repository, avant le log de fin. Aucune sauvegarde ajoutée.
     // ★ B5c-C2 : propagation historique rétablie — avant P2, l'exception de
     //   `prefs.setBool` remontait. Un refus par reset ne lève jamais.
-    await _ecrireProtege(
+    final ResultatEcriture resultatDrapeau = await _ecrireProtege(
         (prefs) => _ecrireBoolOuLeve(prefs, _migrationSuiteIAClassiqueKey, true),
         propagerErreur: true);
+
+    // ★ A38 : le drapeau est réellement posé seulement si l'écriture a été
+    //   ACCEPTÉE. `refuseeParReset` et `refuseeParMagasin` ne sont pas des
+    //   succès : la migration reste à refaire.
+    if (resultatDrapeau != ResultatEcriture.ecrite) {
+      if (kDebugMode) {
+        debugPrint('[v10.80] Migration suite IA classique — drapeau NON posé '
+            '(${resultatDrapeau.name})');
+      }
+      return ResultatMigrationDemarrage(
+        nom: nom,
+        etat: EtatMigrationDemarrage.refusee,
+        ecrituresConfirmees: alimentation.nbAjoutes,
+        relecture: resolus.length,
+        detail: 'drapeau de migration NON écrit (${resultatDrapeau.name}) '
+            '— migration à rejouer',
+      );
+    }
 
     if (kDebugMode) {
       debugPrint('[v10.80] Migration suite IA classique — terminée.');
     }
+
+    return ResultatMigrationDemarrage(
+      nom: nom,
+      etat: resolus.isEmpty
+          ? EtatMigrationDemarrage.vide
+          : EtatMigrationDemarrage.terminee,
+      ecrituresConfirmees: alimentation.nbAjoutes,
+      relecture: resolus.length,
+      detail: resolus.isEmpty
+          ? 'aucun pronostic résolu dans l\'historique'
+          : null,
+    );
   }
 
   // ══════════════════════════════════════════════════════════════════════

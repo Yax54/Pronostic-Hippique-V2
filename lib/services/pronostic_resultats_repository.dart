@@ -129,7 +129,32 @@ class PronosticResultatsRepository {
   //  Permet Tiercé / Quarté+ / Quinté+ de la même course dans les stats.
   // ══════════════════════════════════════════════════════════════════════
 
-  Future<void> ajouterOuRemplacer(PronosticResultatUtilisateur item) async {
+  /// ★ BLOC 3 / LOT 6 — A38 : ISSUE EXPLICITE D'UNE ÉCRITURE DANS LE REPOSITORY.
+  ///
+  /// ── POURQUOI CE TYPE EXISTE ──────────────────────────────────────────────
+  ///
+  /// `ajouterOuRemplacer()` rend `Future<void>` depuis sa création. Un refus
+  /// de la coordination (période de restauration) OU un refus du magasin
+  /// (`setString` → `false`, RAM réalignée sur le disque) se traduit donc par
+  /// un `await` qui RETOURNE NORMALEMENT — indistinguable d'une écriture
+  /// acceptée. L'appelant qui doit décider « la migration est-elle
+  /// réellement persistée ? » n'a aucun moyen de le savoir : il compte les
+  /// éléments, ou il consulte un drapeau, ce que la consigne §2.2 interdit.
+  ///
+  /// ⚠️ CE TYPE NE CHANGE AUCUNE RÈGLE : il ne fait que NOMMER l'issue que le
+  ///    corps calculait déjà (`ecrite` / `!ecrite` / report par coordination).
+  ///
+  /// ⚠️ LE CONTRAT `Future<void> ajouterOuRemplacer()` EST MAINTENU pour tous
+  ///    les appelants historiques (écrans, backup, resynchronisation) : ils
+  ///    continuent d'ignorer l'issue, exactement comme avant.
+  ///
+  ///   · [ajoutee]              — écriture ACCEPTÉE par le magasin, RAM = disque.
+  ///   · [refuseeParCoordination] — aucun résultat ajouté, aucune écriture :
+  ///                              période de restauration ouverte.
+  ///   · [refuseeParMagasin]     — magasin refusé (`false` ou exception) :
+  ///                              RAM remise à l'état du disque.
+  Future<IssueAjoutResultat> ajouterOuRemplacerAvecIssue(
+      PronosticResultatUtilisateur item) async {
     // ★ ARB-34 — AUTORISATION AVANT TOUTE MUTATION RAM.
     //
     //   MESURÉ : `_items.removeWhere` puis `_items.add` puis `clear/addAll`
@@ -143,7 +168,7 @@ class PronosticResultatsRepository {
     //      autorisation. La réentrance par zone la reconnaît et n'ouvre PAS de
     //      seconde écriture en vol — sans quoi `suspendre()` attendrait une
     //      écriture qui attend sa propre autorisation (interblocage).
-    return CoordinationRestauration.instance.executerEcriture<void>(
+    return CoordinationRestauration.instance.executerEcriture<IssueAjoutResultat>(
       operation: 'Repo.ajouterOuRemplacer',
       lorsqueRefuse: () {
         if (kDebugMode) {
@@ -153,6 +178,9 @@ class PronosticResultatsRepository {
         // ⚠️ Aucun résultat n'a été ajouté. On ne lève pas : l'appelant
         //    (`recalculerHistorique`, import, écrans) n'a pas à traiter un
         //    échec qui n'en est pas un — l'opération est seulement reportée.
+        //    ★ A38 : le report est désormais NOMMÉ, plus confondu avec
+        //      une écriture acceptée.
+        return IssueAjoutResultat.refuseeParCoordination;
       },
       action: () async {
         await charger();
@@ -189,7 +217,7 @@ class PronosticResultatsRepository {
                 'l\'état du disque (${_items.length} résultat(s)) : '
                 '${item.courseKey} ${item.typePari} NON ajouté');
           }
-          return;
+          return IssueAjoutResultat.refuseeParMagasin;
         }
 
         if (kDebugMode) {
@@ -198,8 +226,19 @@ class PronosticResultatsRepository {
               '(${item.gagnant ? "✅ gagnant" : "❌ perdant"}) '
               '— total: ${_items.length}');
         }
+        return IssueAjoutResultat.ajoutee;
       },
     );
+  }
+
+  /// ★ BLOC 3 / LOT 6 — A38 : CONTRAT HISTORIQUE CONSERVÉ, À L'IDENTIQUE.
+  ///
+  /// `Future<void>` : aucun appelant existant n'a besoin de l'issue, et aucun
+  /// comportement ne change (mêmes mutations, même _sauvegarder(), même
+  /// remise en RAM sur refus). Seule la valeur de retour de la variante
+  /// [ajouterOuRemplacerAvecIssue] est NOUVELLE.
+  Future<void> ajouterOuRemplacer(PronosticResultatUtilisateur item) async {
+    await ajouterOuRemplacerAvecIssue(item);
   }
 
   // ══════════════════════════════════════════════════════════════════════
@@ -788,6 +827,42 @@ class PronosticResultatsRepository {
   /// `setString()`) pourrait recréer la clé après ce vidage. Aucun chemin de
   /// production ne l'atteint aujourd'hui (3 migrations one-shot au démarrage
   /// + restauration de backup), mais la fenêtre théorique existe.
+  /// ★ BLOC 3 / LOT 6 — A38 : RELECTURE PERTINENTE SANS PASSER PAR LA RAM.
+  ///
+  /// Relit le DERNIER état réellement écrit sur le magasin (`_sauvegarder()`
+  /// est le seul point d'écriture) et compte les entrées qui satisfont le
+  /// prédicat. Sert aux décisions de succès de migration : « l'écriture a-t-elle
+  /// réellement été ACCEPTÉE ? » se constate sur le disque, pas sur un drapeau
+  /// ni sur un compteur local.
+  ///
+  /// ⚠️ Ne mute RIEN : ni `_items`, ni `_charge`. Une relecture n'est pas une
+  ///    écriture et ne doit pas réinitialiser la mémoire du service.
+  ///
+  /// ⚠️ En cas d'erreur de lecture, rend `null` — et non `0`. « Je n'ai pas pu
+  ///    lire » et « j'ai lu zéro entrée » sont deux faits DIFFÉRENTS que la
+  ///    consigne §2.3 exige de distinguer.
+  Future<int?> compterSurDisque(
+      bool Function(PronosticResultatUtilisateur) predicat) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(storageKey);
+      if (raw == null || raw.isEmpty) return 0;
+      final list = json.decode(raw) as List? ?? const [];
+      int n = 0;
+      for (final item in list) {
+        final r = PronosticResultatUtilisateur.fromJson(
+            item as Map<String, dynamic>);
+        if (predicat(r)) n++;
+      }
+      return n;
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[PronosticRepo] relecture disque IMPOSSIBLE : $e');
+      }
+      return null;
+    }
+  }
+
   void viderMemoirePourResetComplet() {
     _items.clear();
     _charge = false;
@@ -796,4 +871,22 @@ class PronosticResultatsRepository {
           '(reset complet, disque non réécrit)');
     }
   }
+}
+
+/// ★ BLOC 3 / LOT 6 — A38 : ISSUE NOMMÉE D'UN AJOUT AU REPOSITORY.
+///
+/// Trois états, jamais un booléen : un booléen confondrait « refusé par la
+/// coordination » (rien tenté) et « refusé par le magasin » (tenté, RAM
+/// réalignée sur le disque). Les deux interdisent de déclarer une migration
+/// terminée — mais la reprise n'est pas la même, et §2.3 exige des mesures
+/// DISTINGUABLES.
+enum IssueAjoutResultat {
+  /// Écriture ACCEPTÉE par le magasin, RAM = disque.
+  ajoutee,
+
+  /// Aucune écriture tentée : période de restauration ouverte.
+  refuseeParCoordination,
+
+  /// Écriture tentée puis refusée (retour `false` ou exception).
+  refuseeParMagasin,
 }

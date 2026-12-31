@@ -34,6 +34,8 @@ import 'services/ia_archive_service.dart';      // ★ A1/R1 — archive des pro
 import 'services/arrivee_officielle_service.dart'; // ★ L2-1 — arrivées officielles complètes (L0)
 import 'data/connaissances/_services/purge_pronostics_sqlite.dart'; // ★ CHANTIER 56 / É1-C — purge (accroche désactivée par défaut)
 import 'services/quasi_gros_paris_service.dart' show QuasiGrosParisService; // ★ v10.75b
+// ★ BLOC 3 / LOT 6 — A38 : issue nommée des migrations de démarrage.
+import 'models/resultat_migration_demarrage.dart';
 import 'arriere_plan/raccordement_gains_tardifs.dart'; // ★ LOT 4 — moteur d'arrière-plan
 import 'services/planificateur_gains_tardifs.dart'; // ★ CHANTIER 2/3 — déclencheurs du rattrapage
 import 'services/service_gains_tardifs.dart';        // ★ CHANTIER 2/3 — orchestrateur du rattrapage
@@ -341,30 +343,106 @@ void main() async {
 bool _effetsDemarrageEffectues = false;
 bool _effetsDemarrageEnCours = false;
 
+/// ★ BLOC 3 / LOT 6 — A38 : attente PARTAGÉE de la séquence en cours.
+///
+/// Une entrée concurrente ne rend plus la main immédiatement : elle attend la
+/// FIN RÉELLE de la séquence déjà en cours (succès, refus ou échec) et ne la
+/// relance jamais. `null` quand aucune séquence n'est en cours.
+Completer<void>? _attenteEffetsDemarrage;
+
 Future<void> _effetsDeDemarrage() async {
   if (_effetsDemarrageEffectues) return;
   // Entrée concurrente : on ne rejoue pas une séquence déjà en cours.
-  if (_effetsDemarrageEnCours) return;
+  if (_effetsDemarrageEnCours) {
+    // ★ A38 : cette entrée SHARE l'attente réelle de la séquence en cours et
+    //   ne la relance jamais. `return` immédiat remplacé : il rendait la main
+    //   alors que les migrations n'étaient pas encore achevées, donc un
+    //   appelant (chemin de récupération, diagnostic) pouvait lire un dépôt
+    //   en cours d'écriture et conclure à tort à une disponibilité réelle.
+    final Completer<void>? attenteEnCours = _attenteEffetsDemarrage;
+    if (attenteEnCours != null) await attenteEnCours.future;
+    return;
+  }
   _effetsDemarrageEnCours = true;
+  final Completer<void> attente = Completer<void>();
+  _attenteEffetsDemarrage = attente;
   try {
+    // ═══════════════════════════════════════════════════════════════════
+    //  ★ BLOC 3 / LOT 6 — A38 : LES QUATRE MIGRATIONS SONT ATTENDUES ET
+    //    LEURS ISSUES RÉELLES SONT CONSOMMÉES.
+    //
+    //  ── CE QUI ÉTAIT FAUX ──────────────────────────────────────────────
+    //    Les quatre appels étaient suivis de `.ignore()` : la séquence ne
+    //    les attendait pas, et toutes leurs issues (refus de coordination,
+    //    refus du magasin, erreur de lecture, fournisseur d'arrivées
+    //    indisponible) étaient jetées. Le drapeau de succès
+    //    `_effetsDemarrageEffectues` était armé quoi qu'il arrive : une
+    //    migration refusée était donc présentée comme terminée, sans aucun
+    //    rejeu possible — l'application restait partielle pour toujours.
+    //
+    //  ── CE QUE LE CORRECTIF FAIT ───────────────────────────────────────
+    //    · la séquence ATTEND chaque migration, dans l'ordre historique ;
+    //    · chaque issue est NOMMÉE (`ResultatMigrationDemarrage`) et
+    //      journalisée — le succès ne se conclut pas sur un compteur, un log
+    //      ou un drapeau relu en cache, mais sur l'écriture réellement
+    //      acceptée + relecture, telle que la migration la rapporte ;
+    //    · le succès n'est armé QUE si les QUATRE migrations ont réellement
+    //      abouti. Sinon le drapeau reste faux, la migration concernée a
+    //      laissé SON propre drapeau non posé, et une prochaine tentative la
+    //      rejouera (les quatre sont idempotentes) ;
+    //    · le diagnostic différé (lecture du dépôt) n'est planifié qu'une
+    //      fois les migrations réellement disponibles ;
+    //    · `DataRefreshService.init()`, les temporisateurs et les
+    //      raccordements historiques restent NON BLOQUANTS : aucun `await`
+    //      ne leur est ajouté, leur caractère historique est préservé.
+    // ═══════════════════════════════════════════════════════════════════
     // ★ v10.76 : Migration one-shot gros paris (idempotente, jamais bloquante)
     // Doit être après IaMemoryService.init() (enregistrement du provider arrivées PMU)
     // Retourne MigrationGrosParisResult avec logs signaux/gagnants/quasiSupprimes
-    QuasiGrosParisService.instance.migrerGrosParisDesordreSiBesoin().ignore();
+    final QuasiGrosParisService grosParis = QuasiGrosParisService.instance;
+    final ResultatMigrationDemarrage migrationDesordre =
+        await grosParis.migrerGrosParisDesordreSiBesoin();
     // ★ v10.77 : Migration stats v2 — force réinjection gros paris dans
     // PronosticResultatsRepository pour visibilité dans IA Stats / Calendrier / Précision.
     // Idempotente : protégée par flag 'ia_migration_gros_paris_stats_v2_done'.
-    QuasiGrosParisService.instance.migrerGrosParisStatsSiBesoin().ignore();
+    final ResultatMigrationDemarrage migrationStats =
+        await grosParis.migrerGrosParisStatsSiBesoin();
     // ★ v10.79 : Migration types dérivés — évalue Tiercé/Quarté+/Quinté+ séparément
     // pour chaque signal Gros Paris. Écrit gagnants ET perdants dans le repository
     // afin que les stats par type soient correctes (Tiercé gagnant même si signal=Quinté+).
     // Idempotente : protégée par flag 'ia_migration_gros_paris_types_derives_v1_done'.
-    QuasiGrosParisService.instance.migrerStatsParTypesSiBesoin().ignore();
+    final ResultatMigrationDemarrage migrationTypes =
+        await grosParis.migrerStatsParTypesSiBesoin();
     // ★ v10.80 : Migration suite IA classique — réussites dérivées depuis topNIA figé.
     // Alimente le repository avec Tiercé/Quarté+/Quinté+ gagnants issus des pronostics IA.
     // source = 'suiteIAClassique', utilisableApprentissage = false (jamais gradient).
     // Idempotente : protégée par flag 'ia_migration_suite_ia_classique_v1_done'.
-    IaMemoryService.instance.migrerSuiteIAClassiqueSiBesoin().ignore();
+    final ResultatMigrationDemarrage migrationSuiteIA =
+        await IaMemoryService.instance.migrerSuiteIAClassiqueSiBesoin();
+
+    // ★ A38 : disponibilité RÉELLE des données migrées — les QUATRE issues.
+    final bool migrationsDisponibles = migrationDesordre.aReussi &&
+        migrationStats.aReussi &&
+        migrationTypes.aReussi &&
+        migrationSuiteIA.aReussi;
+    if (!migrationsDisponibles) {
+      // Jamais silencieux : chaque issue non aboutie est nommée. Le détail
+      // (refus de coordination, refus du magasin, exception, lecture
+      // impossible) est dans `ResultatMigrationDemarrage.detail`.
+      if (kDebugMode) {
+        debugPrint('[A38] migrations de démarrage NON toutes abouties — '
+            'le succès N\'EST PAS armé, rejeu au prochain démarrage :');
+        for (final ResultatMigrationDemarrage r
+            in <ResultatMigrationDemarrage>[
+          migrationDesordre,
+          migrationStats,
+          migrationTypes,
+          migrationSuiteIA,
+        ]) {
+          if (!r.aReussi) debugPrint('[A38]   $r');
+        }
+      }
+    }
     // ★ v10.77 : Diagnostic preuve injection — log 4 métriques au démarrage (debug only)
     // [1] chargés repo [2] injectés stats [3] Tiercé (toutes journées) [4] 0 violation gradient
     //
@@ -372,7 +450,10 @@ Future<void> _effetsDeDemarrage() async {
     //   RETIRÉE. Sans `dateVerif`, le rapport couvre les journées réellement
     //   présentes dans le dépôt au lieu d'un 21 mai arbitraire. Le diagnostic
     //   reste exactement le même par ailleurs ; il n'écrit rien.
-    if (kDebugMode) {
+    // ★ A38 : le diagnostic LIT le dépôt — il n'est planifié que si les
+    //   migrations sont réellement disponibles (aucune lecture dépendante
+    //   avant disponibilité réelle).
+    if (kDebugMode && migrationsDisponibles) {
       Future.delayed(const Duration(seconds: 3), () {
         IaMemoryService.instance.diagnosticPronosticRepository();
       });
@@ -459,13 +540,25 @@ Future<void> _effetsDeDemarrage() async {
 
     // ★ LE SUCCÈS EST ARMÉ ICI, PAS AVANT. Si une exception remonte, ce
     //   drapeau reste `false` et une nouvelle tentative est possible.
-    _effetsDemarrageEffectues = true;
+    // ★ A38 : il n'est armé QUE si les QUATRE migrations ont réellement
+    //   abouti (écriture acceptée + relecture). Une migration refusée ou en
+    //   échec laisse ce drapeau faux : elle sera rejouée, sans perte ni
+    //   doublon (les quatre sont idempotentes et ne consomment leur drapeau
+    //   que sur un succès réel).
+    if (migrationsDisponibles) {
+      _effetsDemarrageEffectues = true;
+    }
   } finally {
     // Quoi qu'il arrive — succès, exception, ou `return` — l'entrée est
     // relâchée. Sans ce `finally`, une exception laisserait
     // `_effetsDemarrageEnCours == true` et bloquerait à jamais toute
     // nouvelle tentative : le défaut serait pire que celui corrigé.
+    // ★ A38 : l'attente partagée est libérée ICI, après la séquence réelle :
+    //   toute entrée concurrente qui attendait reprend la main MAINTENANT,
+    //   et seulement maintenant. Une attente jamais complétée serait un gel.
+    _attenteEffetsDemarrage = null;
     _effetsDemarrageEnCours = false;
+    if (!attente.isCompleted) attente.complete();
   }
 }
 

@@ -100,6 +100,7 @@ import 'package:pronostic_hippique/services/amorcage_restauration.dart';
 import 'package:pronostic_hippique/services/arrivee_officielle_service.dart';
 import 'package:pronostic_hippique/services/data_refresh_service.dart';
 import 'package:pronostic_hippique/services/ia_archive_service.dart';
+import 'package:pronostic_hippique/services/source_projections.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 
 import 'support/double_canal_file_notifs.dart';
@@ -401,9 +402,87 @@ void main() {
           quoi: 'le montage de PronosticHippiqueApp (runApp) ET le verdict du '
               'cycle d\'actualisation',
         );
+
+        // ════════════════════════════════════════════════════════════════════
+        //  ③ LA LECTURE SQLITE DÉCLENCHÉE PAR LE MONTAGE A RÉELLEMENT TERMINÉ
+        //
+        //  ── CAUSE MESURÉE DE L'ÉCHEC '!timersPending' ─────────────────────
+        //
+        //  Le montage des écrans d'accueil construit des `LigneDoubleCompacte`,
+        //  dont `initState()` appelle `PontDoublePronostic().charger(...)` ⇒
+        //  `SourceProjections.obtenir(...)` ⇒ une LECTURE SQLite réelle.
+        //  Pendant toute la durée de cette lecture, `sqflite_common` arme un
+        //  minuteur d'avertissement de verrou
+        //  (`utils.lockWarningDuration`, 10 s — `database_mixin.dart:582`)
+        //  via `timeoutCompleter.future.timeout(...)`.
+        //
+        //  Ce minuteur N'EST PAS un minuteur de production : c'est un chien de
+        //  garde du moteur de base de données. Il disparaît dès que la lecture
+        //  aboutit. Avec le raccordement A38, `runApp()` est retardé par les
+        //  `await` de `_effetsDeDemarrage()` : la lecture est donc ENCORE EN
+        //  VOL quand `testWidgets` vérifie ses invariants de fin, d'où
+        //  `Failed assertion: line 1617 pos 12: '!timersPending'`
+        //  (`binding.dart`).
+        //
+        //  ⚠️ On n'attend PAS « assez longtemps » : on attend qu'un FAIT
+        //     OBSERVABLE soit établi — plus aucune lecture en vol, ET le
+        //     compteur de terminaison avancé.
+        //
+        //  ⚠️ PIÈGE MESURÉ : attendre DANS `runAsync` ne suffit pas. La lecture
+        //     SQLite se dénoue par des tours de boucle d'événements RÉELS
+        //     (isolate sqflite) ET par l'écoulement du temps SIMULÉ (le
+        //     minuteur de verrou, la micro-tâche de `whenComplete`). Une
+        //     attente réelle seule laisse donc le compteur immobile — mesuré :
+        //     « DÉLAI DÉPASSÉ (30 s) ». Le pompage ci-dessous fait avancer les
+        //     DEUX temps, sous borne, puis l'assertion borne le résultat.
+        // ════════════════════════════════════════════════════════════════════
       });
+
+      // ③ — attente BORNÉE de la terminaison effective de la lecture.
+      //      `lecturesTermineesAvant` est relevé AVANT tout pompage.
+      final int lecturesTermineesAvant =
+          SourceProjections.instance.lecturesTerminees;
+      bool lectureTerminee() =>
+          !SourceProjections.instance.aDesLecturesEnVol &&
+          SourceProjections.instance.lecturesTerminees > lecturesTermineesAvant;
+
+      for (int i = 0; i < 1200 && !lectureTerminee(); i++) {
+        // Temps SIMULÉ (minuteur de verrou sqflite, minuteurs de production).
+        await tester.pump(const Duration(milliseconds: 50));
+        // Temps RÉEL (l'isolate sqflite rend sa réponse hors FakeAsync).
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)));
+      }
+      expect(lectureTerminee(), isTrue,
+          reason: '③ la lecture SQLite déclenchée par le montage des écrans '
+              'd\'accueil doit être TERMINÉE (aucune lecture en vol et compteur '
+              'de terminaison avancé). Mesuré : enVol='
+              '${SourceProjections.instance.aDesLecturesEnVol}, '
+              'terminees=${SourceProjections.instance.lecturesTerminees} '
+              '(avant: $lecturesTermineesAvant), '
+              'lancees=${SourceProjections.instance.lecturesReelles}');
+
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
+
+      // ══════════════════════════════════════════════════════════════════════
+      //  DRAINAGE BORNÉ DU TEMPS SIMULÉ — APRÈS la preuve ci-dessus, JAMAIS
+      //  à sa place.
+      //
+      //  Les étapes ① et ③ établissent que le démarrage ET la lecture sont
+      //  TERMINÉS. Ce drainage-ci ne prouve rien : il ne sert qu'à laisser
+      //  s'éteindre les minuteurs résiduels légitimes (le diagnostic différé
+      //  de `main.dart`, le cycle d'actualisation périodique), pour que les
+      //  invariants de fin de `testWidgets` portent sur un état stabilisé
+      //  plutôt que sur une course.
+      //
+      //  ⚠️ Le tester APRÈS coup est délibéré : si la lecture était encore en
+      //     vol, l'attente ③ aurait ÉCHOUÉ, et non pas été masquée par ce
+      //     drainage.
+      // ══════════════════════════════════════════════════════════════════════
+      for (int i = 0; i < 12; i++) {
+        await tester.pump(const Duration(seconds: 10));
+      }
     } finally {
       // Restauration AVANT toute assertion, garantie même en cas d'échec.
       FlutterError.onError = ancienOnError;

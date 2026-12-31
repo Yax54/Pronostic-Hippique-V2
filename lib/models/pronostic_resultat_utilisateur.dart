@@ -235,16 +235,72 @@ class MigrationGrosParisResult {
   final int gagnantsDesordre;  // nouveaux gagnants enregistrés
   final int quasiSupprimes;    // quasi retirés car devenus gagnants
 
+  /// ★ BLOC 3 / LOT 6 — A38 : ISSUE EXPLICITE DU RECALCUL.
+  ///
+  /// ── LE DÉFAUT FERMÉ ICI ────────────────────────────────────────────────
+  ///
+  /// `recalculerGrosParisHistorique()` rendait des compteurs NULS dans quatre
+  /// cas très différents :
+  ///   · la coordination a REFUSÉ (période de restauration ouverte) ;
+  ///   · le fournisseur d'arrivées PMU était INDISPONIBLE ;
+  ///   · la lecture du magasin a ÉCHOUÉ (exception avalée) ;
+  ///   · l'historique est RÉELLEMENT VIDE (rien à migrer).
+  /// La migration décidait « terminée » sur ce zéro, donc posait son drapeau
+  /// sur un dépôt peut-être incomplet : plus rien ne rattrapait ensuite.
+  ///
+  /// ⚠️ UN COMPTEUR NUL N'EST PAS UNE PREUVE : un historique réellement vide
+  ///    et une lecture qui n'a pas abouti produisent le même zéro. L'issue
+  ///    ci-dessous les SÉPARE, et c'est elle — jamais le nombre d'éléments —
+  ///    que la migration consulte pour décider.
+  ///
+  /// ⚠️ AUCUNE RÈGLE MÉTIER N'EST TOUCHÉE : les compteurs gardent exactement
+  ///    la même valeur qu'avant, dans les mêmes cas.
+  final IssueRecalculGrosParis issue;
+
+  /// Précision libre (cause du refus / de l'échec).
+  final String? detailIssue;
+
   const MigrationGrosParisResult({
     required this.signauxAnalyses,
     required this.gagnantsDesordre,
     required this.quasiSupprimes,
+    this.issue = IssueRecalculGrosParis.effectue,
+    this.detailIssue,
   });
+
+  /// Vrai seulement si le recalcul a RÉELLEMENT eu lieu sur une lecture
+  /// réussie — condition pour qu'une migration puisse se déclarer terminée.
+  bool get migrationPossible =>
+      issue == IssueRecalculGrosParis.effectue ||
+      issue == IssueRecalculGrosParis.rienAMigrer;
 
   @override
   String toString() =>
       'MigrationGrosParisResult('
       'signaux=$signauxAnalyses, '
       'gagnants=$gagnantsDesordre, '
-      'quasiSupprimes=$quasiSupprimes)';
+      'quasiSupprimes=$quasiSupprimes, '
+      'issue=${issue.name}'
+      '${detailIssue == null ? '' : ', $detailIssue'})';
+}
+
+/// ★ BLOC 3 / LOT 6 — A38 : ISSUE NOMMÉE D'UN RECALCUL GROS PARIS.
+///
+/// Quatre faits que les compteurs ne distinguent pas, et qui appellent des
+/// décisions différentes.
+enum IssueRecalculGrosParis {
+  /// Le recalcul a eu lieu : lecture réussie, évaluation parcourue.
+  effectue,
+
+  /// Lecture réussie, rien à évaluer (historique réellement vide, ou aucun
+  /// signal dans la période). Ce n'est PAS un échec : le drapeau peut être posé.
+  rienAMigrer,
+
+  /// La coordination a refusé (période de restauration ouverte) : aucun
+  /// recalcul, aucune écriture. Le drapeau NE DOIT PAS être posé.
+  refuseParCoordination,
+
+  /// Échec réel : fournisseur d'arrivées indisponible, lecture impossible,
+  /// écriture du magasin refusée ou exception. Le drapeau NE DOIT PAS être posé.
+  echec,
 }

@@ -56,3 +56,9 @@ __pycache__/
 
 # Keep lib/ directory for source code!
 
+
+# ★ BLOC 3 / LOT 6 — A49 : trois copies Android retirées de l INDEX GIT
+#   (les fichiers restent sur le disque ; chemins EXACTS, aucune règle *.bak globale)
+/android/app/build.gradle.kts.bak
+/android/app/src/main/AndroidManifest.xml.bak
+/android/app/src/main/kotlin/com/racepredictor/predict/RacePredictorWidget.kt.bak

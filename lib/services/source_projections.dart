@@ -195,11 +195,28 @@ class SourceProjections {
   ///   NE relit PAS : elle n'augmente pas quand le cache sert.
   int lecturesReelles = 0;
 
+  /// Nombre de lectures réelles TERMINÉES (abouties ou en échec).
+  ///
+  /// Distinct de [lecturesReelles], qui compte les lectures LANCÉES. Aucune
+  /// règle métier ne s'appuie sur cette valeur : c'est un compteur de
+  /// diagnostic, qui permet à une contre-épreuve d'établir qu'une lecture
+  /// n'est PLUS en vol — donc qu'un minuteur de verrou SQLite armé autour
+  /// d'elle ne peut plus rester en attente.
+  int lecturesTerminees = 0;
+
   /// Nombre de services rendus depuis le cache.
   int servicesDepuisCache = 0;
 
   @visibleForTesting
   int get tailleCache => _cache.length;
+
+  /// Vrai si AU MOINS une lecture réelle est EN VOL pour le moment.
+  ///
+  /// Purement diagnostic : aucune règle métier ne le lit. Il permet à une
+  /// contre-épreuve d'ÉTABLIR qu'une lecture est terminée, au lieu de
+  /// supposer qu'un délai a suffi.
+  @visibleForTesting
+  bool get aDesLecturesEnVol => _enVol.isNotEmpty;
 
   @visibleForTesting
   bool aUneEntree(String cleIdentite) => _cache.containsKey(cleIdentite);
@@ -351,6 +368,22 @@ class SourceProjections {
           nombreAffiche: profondeur,
         );
         _enVol[cle] = enVol;
+        //   ★ COMPTEUR DE TERMINAISON — purement diagnostique, aucune règle
+        //     métier ne le lit. Il porte sur la lecture LANCÉE ici, et sur
+        //     elle seule : plusieurs appelants qui attendent la même lecture
+        //     en vol ne le font donc pas avancer plusieurs fois.
+        //
+        //     Pourquoi il existe : pendant qu'une lecture SQLite est EN VOL,
+        //     `sqflite_common` arme un minuteur d'avertissement de verrou
+        //     (`lockWarningDuration`, 10 s). Ce minuteur n'a donc plus
+        //     d'objet dès que la lecture est TERMINÉE — et c'est précisément
+        //     ce fait qu'une contre-épreuve doit pouvoir établir avant de
+        //     conclure, au lieu de compter sur un délai fixe.
+        enVol
+            .then<void>((_) {}, onError: (Object _) {})
+            .whenComplete(() {
+          lecturesTerminees++;
+        }).ignore();
       }
       final ProjectionPronostics p;
       try {

@@ -26,6 +26,7 @@ import 'coordination_restauration.dart'; // ★ ARB-34
 import '../models/quasi_gros_paris_models.dart';
 import '../models/zt_models.dart';
 import '../models/pronostic_resultat_utilisateur.dart'; // ★ v10.76
+import '../models/resultat_migration_demarrage.dart'; // ★ LOT 6 / A38
 import '../models/stats_gros_paris_jour.dart';          // ★ v10.78
 import '../widgets/arrivee_reelle_widget.dart' show buildCourseKey;
 import '../services/ia_memory_models.dart' show IaPronostic;
@@ -153,6 +154,18 @@ class QuasiGrosParisService {
   int get nbRefuseesStockage => _nbRefuseesStockage;
   Object? _derniereErreurEcriture;
   Object? get derniereErreurEcriture => _derniereErreurEcriture;
+
+  /// ★ A38 : DERNIÈRE ERREUR DE LECTURE du magasin (chargement).
+  ///
+  /// ── POURQUOI CE CHAMP EXISTE ──────────────────────────────────────────
+  /// `charger()` absorbe l'erreur (`_charge = true; // ne jamais bloquer`).
+  /// MESURÉ : avec une clé de signaux CORROMPUE, `_signaux` reste vide et la
+  /// migration ne peut PAS distinguer « le magasin a échoué » de « l'historique
+  /// est réellement vide » : elle posait son drapeau (`vide`) et plus rien ne
+  /// rattrapait les données. Cette erreur est CONSERVÉE ici, sans changer le
+  /// comportement de `charger()` (jamais bloquant, jamais d'exception).
+  Object? _derniereErreurLecture;
+  Object? get derniereErreurLecture => _derniereErreurLecture;
 
   List<GrosPariSurveiller> get signaux           => List.unmodifiable(_signaux);
   List<QuasiGagnant>       get quasiGagnants     => List.unmodifiable(_quasiGagnants);
@@ -294,8 +307,10 @@ class QuasiGrosParisService {
             '${_grosParisGagnants.length} gros-paris-gagnants');
       }
       _charge = true;
+      _derniereErreurLecture = null;
     } catch (e) {
       if (kDebugMode) debugPrint('[QuasiGros] Erreur chargement (ignoré): $e');
+      _derniereErreurLecture = e; // ★ A38 : l'erreur est NOMMÉE, jamais jetée
       _charge = true; // ne jamais bloquer
     }
   }
@@ -441,7 +456,21 @@ class QuasiGrosParisService {
   /// Idempotente : protégée par flag 'ia_migration_gros_paris_desordre_v1_done'.
   /// ★ v10.76 : retourne MigrationGrosParisResult avec logs complets.
   /// JAMAIS bloquante — erreur = log + retour silencieux.
-  Future<void> migrerGrosParisDesordreSiBesoin() async {
+  ///
+  /// ★ BLOC 3 / LOT 6 — A38 : LA MÉTHODE REND DÉSORMAIS UN
+  /// [ResultatMigrationDemarrage]. Trois conséquences, et une seule règle :
+  ///   1. le `bool` de [_poserDrapeauMigration] n'est plus JETÉ — un refus de
+  ///      pose du drapeau est un échec, pas un succès silencieux ;
+  ///   2. le drapeau n'est posé QUE si le recalcul a RÉELLEMENT eu lieu sur
+  ///      une lecture réussie (`result.migrationPossible`). Un refus de la
+  ///      coordination, un fournisseur indisponible, une écriture refusée ou
+  ///      une exception laissent la migration À REFAIRE ;
+  ///   3. la décision ne se déduit JAMAIS d'un compteur nul : un historique
+  ///      réellement vide est nommé (`vide`), une lecture qui n'a pas abouti
+  ///      aussi (`echec`).
+  /// ⚠️ AUCUNE CLÉ, AUCUNE RÈGLE, AUCUN FILTRE, AUCUN SEUIL N'EST MODIFIÉ.
+  Future<ResultatMigrationDemarrage> migrerGrosParisDesordreSiBesoin() async {
+    const nom = 'migrerGrosParisDesordreSiBesoin';
     try {
       final prefs = await SharedPreferences.getInstance();
       final migrationFaite = prefs.getBool(migrationFlagKey) ?? false;
@@ -449,7 +478,10 @@ class QuasiGrosParisService {
         if (kDebugMode) {
           debugPrint('[GROS_PARIS_MIGRATION] déjà effectuée — skip');
         }
-        return;
+        return const ResultatMigrationDemarrage(
+          nom: nom,
+          etat: EtatMigrationDemarrage.dejaTerminee,
+        );
       }
 
       if (kDebugMode) debugPrint('[GROS_PARIS_MIGRATION] START');
@@ -457,11 +489,21 @@ class QuasiGrosParisService {
       await charger();
 
       if (_signaux.isEmpty) {
-        // Aucun signal historique → marquer quand même comme fait
-        await _poserDrapeauMigration(
+        // Aucun signal historique → marquer quand même comme fait.
+        // ★ A38 : MAIS seulement si le drapeau a réellement été accepté.
+        final bool drapeau = await _poserDrapeauMigration(
             prefs, migrationFlagKey, 'migrerGrosParisDesordreSiBesoin(vide)');
         if (kDebugMode) debugPrint('[GROS_PARIS_MIGRATION] aucun signal — DONE');
-        return;
+        return ResultatMigrationDemarrage(
+          nom: nom,
+          etat: drapeau
+              ? EtatMigrationDemarrage.vide
+              : EtatMigrationDemarrage.refusee,
+          relecture: 0,
+          detail: drapeau
+              ? 'aucun signal historique (historique réellement vide)'
+              : 'drapeau de migration refusé par le magasin',
+        );
       }
 
       // ★ v10.76 : recalcul depuis le 21/05/2026 jusqu'à aujourd'hui
@@ -475,19 +517,57 @@ class QuasiGrosParisService {
         debugPrint('[GROS_PARIS_MIGRATION] signaux=${result.signauxAnalyses}');
         debugPrint('[GROS_PARIS_MIGRATION] gagnants=${result.gagnantsDesordre}');
         debugPrint('[GROS_PARIS_MIGRATION] quasiSupprimes=${result.quasiSupprimes}');
+        debugPrint('[GROS_PARIS_MIGRATION] issue=${result.issue.name}');
       }
 
-      // Marquer la migration comme effectuée
-      await _poserDrapeauMigration(
+      // ★ A38 : LE DRAPEAU N'EST POSÉ QUE SI LE RECALCUL A EU LIEU.
+      //
+      //   Un refus de la coordination (`refuseParCoordination`), un fournisseur
+      //   d'arrivées indisponible, une écriture refusée par le magasin ou une
+      //   exception laissent `result.migrationPossible` FAUX : la migration
+      //   reste à refaire au prochain démarrage. Avant, le drapeau était posé
+      //   dans tous ces cas et plus rien ne rattrapait les données manquantes.
+      if (!result.migrationPossible) {
+        return ResultatMigrationDemarrage(
+          nom: nom,
+          etat: EtatMigrationDemarrage.refusee,
+          relecture: result.signauxAnalyses,
+          detail: 'recalcul non exploitable '
+              '(${result.issue.name}${result.detailIssue == null ? '' : ' — ${result.detailIssue}'}) '
+              '— drapeau NON posé, migration à rejouer',
+        );
+      }
+
+      final bool drapeau = await _poserDrapeauMigration(
           prefs, migrationFlagKey, 'migrerGrosParisDesordreSiBesoin');
 
       if (kDebugMode) {
         debugPrint('[GROS_PARIS_MIGRATION] DONE — '
             '${_grosParisGagnants.length} gagnants au total');
       }
+
+      return ResultatMigrationDemarrage(
+        nom: nom,
+        etat: drapeau
+            ? (result.issue == IssueRecalculGrosParis.rienAMigrer
+                ? EtatMigrationDemarrage.vide
+                : EtatMigrationDemarrage.terminee)
+            : EtatMigrationDemarrage.refusee,
+        ecrituresConfirmees: result.gagnantsDesordre,
+        relecture: result.signauxAnalyses,
+        detail: drapeau
+            ? null
+            : 'drapeau de migration refusé par le magasin',
+      );
     } catch (e) {
       // JAMAIS bloquant
       if (kDebugMode) debugPrint('[GROS_PARIS_MIGRATION] ERROR $e');
+      // ★ A38 : l'échec est NOMMÉ, jamais confondu avec un succès.
+      return ResultatMigrationDemarrage(
+        nom: nom,
+        etat: EtatMigrationDemarrage.echec,
+        detail: 'exception : $e — drapeau NON posé',
+      );
     }
   }
 
@@ -498,7 +578,10 @@ class QuasiGrosParisService {
   /// Idempotente : protégée par flag 'ia_migration_gros_paris_stats_v2_done'.
   /// Rejoue depuis le 21/05/2026 (première date avec des gros paris).
   /// JAMAIS bloquante — erreur = log + retour silencieux.
-  Future<void> migrerGrosParisStatsSiBesoin() async {
+  /// ★ A38 : rend [ResultatMigrationDemarrage] ; drapeau posé seulement si le
+  /// recalcul a réellement eu lieu (voir `migrerGrosParisDesordreSiBesoin`).
+  Future<ResultatMigrationDemarrage> migrerGrosParisStatsSiBesoin() async {
+    const nom = 'migrerGrosParisStatsSiBesoin';
     try {
       final prefs = await SharedPreferences.getInstance();
       final migrationFaite = prefs.getBool(migrationStatsFlagKey) ?? false;
@@ -506,7 +589,10 @@ class QuasiGrosParisService {
         if (kDebugMode) {
           debugPrint('[GROS_PARIS_STATS_V2] déjà effectuée — skip');
         }
-        return;
+        return const ResultatMigrationDemarrage(
+          nom: nom,
+          etat: EtatMigrationDemarrage.dejaTerminee,
+        );
       }
 
       if (kDebugMode) debugPrint('[GROS_PARIS_STATS_V2] START');
@@ -529,19 +615,50 @@ class QuasiGrosParisService {
         debugPrint('[GROS_PARIS_STATS_V2] signaux=${result.signauxAnalyses}');
         debugPrint('[GROS_PARIS_STATS_V2] gagnants=${result.gagnantsDesordre}');
         debugPrint('[GROS_PARIS_STATS_V2] quasiSupprimes=${result.quasiSupprimes}');
+        debugPrint('[GROS_PARIS_STATS_V2] issue=${result.issue.name}');
         debugPrint('[GROS_PARIS_STATS_V2] repository=${PronosticResultatsRepository.instance.tous.length} entrées');
       }
 
-      // Marquer la migration v2 comme effectuée
-      await _poserDrapeauMigration(
+      // ★ A38 : le drapeau n'est posé que si le recalcul a eu lieu.
+      if (!result.migrationPossible) {
+        return ResultatMigrationDemarrage(
+          nom: nom,
+          etat: EtatMigrationDemarrage.refusee,
+          relecture: result.signauxAnalyses,
+          detail: 'recalcul non exploitable '
+              '(${result.issue.name}${result.detailIssue == null ? '' : ' — ${result.detailIssue}'}) '
+              '— drapeau NON posé, migration à rejouer',
+        );
+      }
+
+      final bool drapeau = await _poserDrapeauMigration(
           prefs, migrationStatsFlagKey, 'migrerGrosParisStatsSiBesoin');
 
       if (kDebugMode) {
         debugPrint('[GROS_PARIS_STATS_V2] DONE');
       }
+
+      return ResultatMigrationDemarrage(
+        nom: nom,
+        etat: drapeau
+            ? (result.issue == IssueRecalculGrosParis.rienAMigrer
+                ? EtatMigrationDemarrage.vide
+                : EtatMigrationDemarrage.terminee)
+            : EtatMigrationDemarrage.refusee,
+        ecrituresConfirmees: result.gagnantsDesordre,
+        relecture: result.signauxAnalyses,
+        detail: drapeau
+            ? null
+            : 'drapeau de migration refusé par le magasin',
+      );
     } catch (e) {
       // JAMAIS bloquant
       if (kDebugMode) debugPrint('[GROS_PARIS_STATS_V2] ERROR $e');
+      return ResultatMigrationDemarrage(
+        nom: nom,
+        etat: EtatMigrationDemarrage.echec,
+        detail: 'exception : $e — drapeau NON posé',
+      );
     }
   }
 
@@ -554,7 +671,10 @@ class QuasiGrosParisService {
   ///
   /// Protégée par flag 'ia_migration_gros_paris_types_derives_v1_done'.
   /// JAMAIS bloquante — erreur = log + retour silencieux.
-  Future<void> migrerStatsParTypesSiBesoin() async {
+  /// ★ A38 : rend [ResultatMigrationDemarrage] ; drapeau posé seulement si le
+  /// recalcul a réellement eu lieu.
+  Future<ResultatMigrationDemarrage> migrerStatsParTypesSiBesoin() async {
+    const nom = 'migrerStatsParTypesSiBesoin';
     try {
       final prefs = await SharedPreferences.getInstance();
       final migrationFaite = prefs.getBool(migrationTypesDerivesKey) ?? false;
@@ -562,7 +682,10 @@ class QuasiGrosParisService {
         if (kDebugMode) {
           debugPrint('[GROS_PARIS_TYPES_DERIVES] déjà effectuée — skip');
         }
-        return;
+        return const ResultatMigrationDemarrage(
+          nom: nom,
+          etat: EtatMigrationDemarrage.dejaTerminee,
+        );
       }
 
       if (kDebugMode) debugPrint('[GROS_PARIS_TYPES_DERIVES] START');
@@ -581,16 +704,48 @@ class QuasiGrosParisService {
         debugPrint('[GROS_PARIS_TYPES_DERIVES] signaux=${result.signauxAnalyses}');
         debugPrint('[GROS_PARIS_TYPES_DERIVES] gagnants=${result.gagnantsDesordre}');
         debugPrint('[GROS_PARIS_TYPES_DERIVES] quasiSupprimes=${result.quasiSupprimes}');
+        debugPrint('[GROS_PARIS_TYPES_DERIVES] issue=${result.issue.name}');
         debugPrint('[GROS_PARIS_TYPES_DERIVES] repository='
             '${PronosticResultatsRepository.instance.tous.length} entrées');
       }
 
-      await _poserDrapeauMigration(
+      // ★ A38 : le drapeau n'est posé que si le recalcul a eu lieu.
+      if (!result.migrationPossible) {
+        return ResultatMigrationDemarrage(
+          nom: nom,
+          etat: EtatMigrationDemarrage.refusee,
+          relecture: result.signauxAnalyses,
+          detail: 'recalcul non exploitable '
+              '(${result.issue.name}${result.detailIssue == null ? '' : ' — ${result.detailIssue}'}) '
+              '— drapeau NON posé, migration à rejouer',
+        );
+      }
+
+      final bool drapeau = await _poserDrapeauMigration(
           prefs, migrationTypesDerivesKey, 'migrerStatsParTypesSiBesoin');
 
       if (kDebugMode) debugPrint('[GROS_PARIS_TYPES_DERIVES] DONE');
+
+      return ResultatMigrationDemarrage(
+        nom: nom,
+        etat: drapeau
+            ? (result.issue == IssueRecalculGrosParis.rienAMigrer
+                ? EtatMigrationDemarrage.vide
+                : EtatMigrationDemarrage.terminee)
+            : EtatMigrationDemarrage.refusee,
+        ecrituresConfirmees: result.gagnantsDesordre,
+        relecture: result.signauxAnalyses,
+        detail: drapeau
+            ? null
+            : 'drapeau de migration refusé par le magasin',
+      );
     } catch (e) {
       if (kDebugMode) debugPrint('[GROS_PARIS_TYPES_DERIVES] ERROR $e');
+      return ResultatMigrationDemarrage(
+        nom: nom,
+        etat: EtatMigrationDemarrage.echec,
+        detail: 'exception : $e — drapeau NON posé',
+      );
     }
   }
 
@@ -628,10 +783,14 @@ class QuasiGrosParisService {
         }
         // ⚠️ Aucun recalcul n'a eu lieu : rendre un résultat à zéro est
         //    EXACT, ce n'est pas une valeur inventée.
+        // ★ A38 : et l'issue le DIT, pour que la migration ne confonde pas
+        //   ce refus avec un historique vide.
         return MigrationGrosParisResult(
           signauxAnalyses:  0,
           gagnantsDesordre: 0,
           quasiSupprimes:   0,
+          issue:            IssueRecalculGrosParis.refuseParCoordination,
+          detailIssue:      'période de restauration ouverte',
         );
       },
       action: () => _executerRecalculHistorique(debut: debut, fin: fin),
@@ -651,6 +810,20 @@ class QuasiGrosParisService {
     int signauxAnalyses  = 0;
     int nbNouveauxGagnants  = 0;
     int nbQuasiSupprimes    = 0;
+    // ★ A38 : ISSEU D'ÉCRITURE DES RÉSULTATS (dépôt partagé).
+    //
+    //   MESURÉ : `ajouterOuRemplacer()` rendait `void` ; un refus (coordination
+    //   ou magasin) était indistinguable d'une réussite. Les migrations 2 et 3
+    //   posaient alors leur drapeau alors que le dépôt était incomplet.
+    //   `nbEcrituresResultats` compte les écritures RÉELLEMENT acceptées,
+    //   `nbEcrituresRefusees` les refus — les deux sont mesurés, jamais déduits.
+    int nbEcrituresResultats = 0;
+    int nbEcrituresRefusees  = 0;
+    IssueAjoutResultat? premiereCauseRefus;
+    // ★ A38 : issue du recalcul — c'est ELLE, et non un compteur nul, que la
+    //   migration consulte pour décider si elle peut se déclarer terminée.
+    IssueRecalculGrosParis issue = IssueRecalculGrosParis.effectue;
+    String? detailIssue;
 
     try {
       await charger();
@@ -661,10 +834,16 @@ class QuasiGrosParisService {
         if (kDebugMode) {
           debugPrint('[QuasiGros] recalculerHistorique : IaMemoryService non disponible');
         }
+        // ★ A38 : un fournisseur INDISPONIBLE n'est pas un historique vide.
+        //   Avant, ce cas rendait le même triplet de zéros qu'un historique
+        //   vide, et la migration posait son drapeau : le rattrapage était
+        //   perdu pour toujours.
         return MigrationGrosParisResult(
           signauxAnalyses:  0,
           gagnantsDesordre: 0,
           quasiSupprimes:   0,
+          issue:            IssueRecalculGrosParis.echec,
+          detailIssue:      'fournisseur d\'arrivées PMU indisponible',
         );
       }
 
@@ -753,8 +932,25 @@ class QuasiGrosParisService {
             nbTrouves:          eval.nbTrouves,
             nbRequis:           nb,
           );
-          await PronosticResultatsRepository.instance
-              .ajouterOuRemplacer(resultat);
+          // ★ A38 : l'issue d'écriture est CONSOMMÉE. Avant, `ajouterOuRemplacer()`
+          //   rendait `void` : un refus de la coordination (période de
+          //   restauration) ou un refus du magasin (RAM remise à l'état du
+          //   disque) passait pour une écriture acceptée, et la migration
+          //   posait ensuite son drapeau sur un dépôt incomplet.
+          final IssueAjoutResultat issueEcriture =
+              await PronosticResultatsRepository.instance
+                  .ajouterOuRemplacerAvecIssue(resultat);
+          if (issueEcriture != IssueAjoutResultat.ajoutee) {
+            nbEcrituresRefusees++;
+            premiereCauseRefus ??= issueEcriture;
+            if (kDebugMode) {
+              debugPrint('[QuasiGros] ⚠️ résultat NON écrit '
+                  '(${issueEcriture.name}) pour ${signal.courseKey} / '
+                  '$typeDerive — le recalcul n\'est PAS réputé persisté');
+            }
+          } else {
+            nbEcrituresResultats++;
+          }
         }
       }
 
@@ -776,6 +972,10 @@ class QuasiGrosParisService {
             signauxAnalyses:  signauxAnalyses,
             gagnantsDesordre: 0,
             quasiSupprimes:   0,
+            // ★ A38 : écriture REFUSÉE par le magasin ⇒ le recalcul n'est
+            //   PAS persisté. La migration ne doit pas poser son drapeau.
+            issue:            IssueRecalculGrosParis.echec,
+            detailIssue:      'écriture refusée par le magasin (RAM restaurée)',
           );
         }
         if (kDebugMode) {
@@ -791,12 +991,45 @@ class QuasiGrosParisService {
       }
     } catch (e) {
       if (kDebugMode) debugPrint('[QuasiGros] recalculerHistorique erreur (ignorée): $e');
+      // ★ A38 : une exception avalée n'est pas un succès. Elle est nommée.
+      issue = IssueRecalculGrosParis.echec;
+      detailIssue = 'exception pendant le recalcul : $e';
+    }
+
+    // ★ A38 : « rien à faire » se constate, il ne se déduit pas d'un zéro.
+    //   `issue` vaut `effectue` tant qu'aucune cause d'échec n'a été vue ; si
+    //   aucun signal n'a été analysé, il n'y avait effectivement rien à
+    //   parcourir — c'est le cas « historique vide / période sans signal ».
+    if (issue == IssueRecalculGrosParis.effectue && signauxAnalyses == 0) {
+      issue = IssueRecalculGrosParis.rienAMigrer;
+      detailIssue = 'aucun signal dans la période analysée';
+    } else if (issue == IssueRecalculGrosParis.effectue) {
+      // ★ A38 : relecture confirmée des écritures réellement acceptées par le
+      //   dépôt. Un nombre est MESURÉ (retours `ajoutee`), jamais déduit.
+      detailIssue = '$nbEcrituresResultats écriture(s) de résultat confirmée(s) '
+          'par le dépôt';
+    }
+
+    // ★ A38 : une écriture de résultat REFUSÉE ⇒ le dépôt est incomplet, la
+    //   migration ne peut PAS se déclarer terminée. L'issue est nommée avec sa
+    //   cause réelle (coordination ou magasin), jamais un compteur à zéro.
+    if (nbEcrituresRefusees > 0) {
+      return MigrationGrosParisResult(
+        signauxAnalyses:  signauxAnalyses,
+        gagnantsDesordre: 0,
+        quasiSupprimes:   0,
+        issue:            IssueRecalculGrosParis.echec,
+        detailIssue:      '$nbEcrituresRefusees écriture(s) de résultat '
+            'refusée(s) (${premiereCauseRefus?.name}) — dépôt incomplet',
+      );
     }
 
     return MigrationGrosParisResult(
       signauxAnalyses:  signauxAnalyses,
       gagnantsDesordre: nbNouveauxGagnants,
       quasiSupprimes:   nbQuasiSupprimes,
+      issue:            issue,
+      detailIssue:      detailIssue,
     );
   }
 
@@ -2057,6 +2290,7 @@ class QuasiGrosParisService {
     _quasiGagnants.clear();
     _grosParisGagnants.clear();
     _charge = false;
+    _derniereErreurLecture = null; // ★ A38 : état de lecture remis à zéro
     if (kDebugMode) {
       debugPrint('[QuasiGros] 🧹 Caches vidés '
           '(reset complet, disque non réécrit)');

@@ -198,8 +198,51 @@ void main() {
           reason: 'le drapeau d\'entrée concurrente doit exister');
       expect(source, contains('if (_effetsDemarrageEffectues) return;'),
           reason: 'un rejeu après succès doit sortir immédiatement');
-      expect(source, contains('if (_effetsDemarrageEnCours) return;'),
-          reason: 'une entrée concurrente doit sortir immédiatement');
+
+      // ═════════════════════════════════════════════════════════════════════
+      //  ★ BLOC 3 / LOT 6 — A38 : CORRECTION DE CONTRAT EXPLICITE.
+      //
+      //  L'ANCIENNE ASSERTION EXIGEAIT, MOT POUR MOT :
+      //
+      //      expect(source, contains('if (_effetsDemarrageEnCours) return;'),
+      //          reason: 'une entrée concurrente doit sortir immédiatement');
+      //
+      //  ── LE CONFLIT EST RÉEL, PAS UN AFFAIBLISSEMENT ─────────────────────
+      //    Ce `return` immédiat rend la main à l'entrée concurrente AVANT la
+      //    fin de la séquence. L'autre appelant (chemin de récupération,
+      //    diagnostic différé, lecture tardive du dépôt) peut alors lire un
+      //    dépôt EN COURS D'ÉCRITURE et conclure à tort à une disponibilité
+      //    réelle — ou présenter l'application normale trop tôt.
+      //
+      //    Le défaut est DANS L'ASSERTION : elle confond « ne pas rejouer la
+      //    séquence » (vrai, et conservé) avec « ne pas attendre » (faux).
+      //    La consigne LOT 6 l'exige explicitement : « Si une autre demande
+      //    arrive pendant la séquence, elle doit partager l'attente de la
+      //    séquence réelle et ne pas la relancer ».
+      //
+      //  ── NOUVEAU CONTRAT (vérifié par les témoins comportementaux
+      //     `test/bloc3_lot6_a38_migrations_demarrage_test.dart`) ────────────
+      //    · une entrée concurrente ne RELANCE jamais la séquence ;
+      //    · elle PARTAGE l'attente réelle (`_attenteEffetsDemarrage`,
+      //      `Completer` complété dans le `finally`) et ne rend la main qu'à
+      //      la fin réelle ;
+      //    · `_effetsDemarrageEffectues` reste armé APRÈS achèvement réel.
+      //
+      //  ⚠️ L'ancienne forme est consignée EN CLAIR ici (traçabilité), et le
+      //     remplacement est documenté dans
+      //     `docs/BLOC3_LOT6_A38_CORRECTION_DE_CONTRAT_20261231.md`.
+      // ═════════════════════════════════════════════════════════════════════
+      expect(source, contains('if (_effetsDemarrageEnCours) {'),
+          reason: 'une entrée concurrente doit être DÉTECTÉE pour être '
+              'partagée (et non ignorée)');
+      expect(source, contains('_attenteEffetsDemarrage'),
+          reason: 'l\'attente partagée de la séquence en cours doit exister');
+      expect(source, contains('await attenteEnCours.future;'),
+          reason: 'l\'entrée concurrente doit SHARER l\'attente réelle de la '
+              'séquence en cours au lieu de rendre la main immédiatement');
+      expect(source, contains('if (!attente.isCompleted) attente.complete();'),
+          reason: 'l\'attente partagée doit être libérée dans le `finally`, '
+              'sinon une entrée concurrente resterait gelée');
     });
 
     test('P3a2 — le succès est armé APRÈS la séquence, et l\'entrée relâchée '
