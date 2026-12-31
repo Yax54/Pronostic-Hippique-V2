@@ -476,7 +476,42 @@ void main() {
       expect(amorcage, lessThan(pos('await EloService.init()')));
       expect(amorcage, lessThan(pos('CoordinationSurveillanceElo')));
       expect(amorcage, lessThan(pos('DataRefreshService.init()')));
-      expect(amorcage, lessThan(pos('runApp(')));
+      // LOT 4 / A36 : une seule exception pré-amorçage est légitime :
+      // l'écran autonome de refus d'admission. Il ne consomme AUCUNE
+      // donnée et sort immédiatement. Vérifier le bloc réel intégralement
+      // plutôt que tolérer arbitrairement un premier runApp quelconque.
+      // Les sept assertions sur les consommateurs ci-dessus restent intactes.
+      final debut = pos('void main() async {');
+      final debutVerdict = pos('final VerdictAmorcage verdict =');
+      String compact(String texte) =>
+          texte.replaceAll(RegExp(r'\s+'), ' ');
+      expect(compact(code.substring(debut, debutVerdict)).trim(),
+          compact('''
+void main() async {
+ WidgetsFlutterBinding.ensureInitialized();
+ if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+   try {
+     final autorise = await const MethodChannel(
+             'com.racepredictor.predict/permissions')
+         .invokeMethod<bool>('attendreMoteurGains');
+     if (autorise != true) throw StateError('Moteur non autorisé');
+   } catch (e) {
+     debugPrint('[A36] démarrage refusé : \$e');
+     runApp(const MaterialApp(home: Scaffold(body: Center(
+         child: Text('Stockage indisponible. Fermez puis rouvrez l’application.')))));
+     return;
+   }
+ }
+''').trim(),
+          reason: 'Avant amorçage : admission exclusive obligatoire ; '
+              'seul le message autonome de refus suivi du return est permis.');
+      final avantAmorcage = code.substring(0, amorcage);
+      expect(RegExp(r'\brunApp\s*\(').allMatches(avantAmorcage).length, 1,
+          reason: 'Aucun autre runApp avant amorçage, y compris hors main.');
+      expect(code.indexOf('runApp(', pos('runApp(') + 'runApp('.length),
+          greaterThan(amorcage),
+          reason: 'Tout autre rendu, récupération comprise, suit l’amorçage.');
+      expect(amorcage, lessThan(pos('runApp(const PronosticHippiqueApp())')));
     });
 
     test('E2 — le verdict est réellement consommé, pas jeté', () {

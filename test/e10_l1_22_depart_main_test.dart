@@ -82,8 +82,10 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show FlutterExceptionHandler;
+import 'package:flutter/foundation.dart'
+    show FlutterExceptionHandler, defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -294,6 +296,35 @@ void main() {
     //   MESURÉ, documenté dans `test/support/double_canal_file_notifs.dart`).
     installerDoubleCanalFileNotifs(null);
 
+    // LOT 4 / A36 : le vrai main exige désormais le propriétaire natif
+    // AVANT tout amorçage. Ce double représente uniquement l'autorisation
+    // réellement accordée par Android. Pas de contournement dans lib/.
+    // Les autres méthodes du canal restent indisponibles comme auparavant.
+    expect(defaultTargetPlatform, TargetPlatform.android,
+        reason: 'E10 doit exercer la branche native Android A36');
+    const canalAdmission =
+        MethodChannel('com.racepredictor.predict/permissions');
+    final messager = TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger;
+    var admissions = 0;
+    var aucunConsommateurLorsAdmission = false;
+    messager.setMockMethodCallHandler(canalAdmission, (appel) async {
+      if (appel.method != 'attendreMoteurGains') {
+        throw MissingPluginException('Méthode hors double A36 : ${appel.method}');
+      }
+      admissions++;
+      aucunConsommateurLorsAdmission =
+          AmorcageRestauration.instance.dernier == null &&
+          PontElo.instance.depotPourSauvegarde == null &&
+          !ArriveeOfficielleService.instance.estCharge &&
+          DataRefreshService.instance.derniereTentative == null &&
+          PmuProvider.surConservationConfirmee == null;
+      return true;
+    });
+    addTearDown(() {
+      messager.setMockMethodCallHandler(canalAdmission, null);
+    });
+
     // ════════════════════════════════════════════════════════════════════════
     //  TÉMOINS DE PRÉPARATION — l'état AVANT le démarrage est nommé.
     // ════════════════════════════════════════════════════════════════════════
@@ -381,6 +412,9 @@ void main() {
     // ════════════════════════════════════════════════════════════════════════
     //  Q.1 — L'AMORÇAGE A AUTORISÉ LE FONCTIONNEMENT NORMAL
     // ════════════════════════════════════════════════════════════════════════
+    expect(admissions, 1, reason: 'A36 : admission native demandée une fois');
+    expect(aucunConsommateurLorsAdmission, isTrue,
+        reason: 'A36 : aucune donnée consommée avant autorisation native');
     final VerdictAmorcage? verdict = AmorcageRestauration.instance.dernier;
     expect(verdict, isNotNull,
         reason: 'Q.1 : `main()` a exécuté `AmorcageRestauration.executer()` — '
