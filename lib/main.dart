@@ -1,3 +1,6 @@
+import 'screens/course_detail_screen.dart';
+import 'services/widget_service.dart';
+import 'services/source_projections.dart';
 import 'package:pronostic_hippique/widgets/adaptation/zoom_global.dart';
 import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'dart:async';
@@ -1360,9 +1363,47 @@ class _MainNavigationState extends State<MainNavigation>
   /// mesurables : minuteurs dupliqués, et arrêt prématuré des cours.
   RaccordementDeclencheurT10? _declencheurT10;
 
+  void _rafraichirWidget() {
+    final dr = DataRefreshService.instance;
+    if (mounted && !dr.resetEnCours && dr.reunions.isNotEmpty &&
+        !CoordinationRestauration.instance.ecritureRefusee) {
+      unawaited(WidgetService.instance.actualiserProgramme());
+    }
+  }
+
+  void _projectionWidget() {
+    final cle = SourceProjections.instance.actualisations.value?.cle;
+    if (cle != null && WidgetService.instance.cible == cle) {
+      _rafraichirWidget();
+    }
+  }
+
+  void _ouvrirWidget(String cle) {
+    final dr = DataRefreshService.instance;
+    if (!mounted || dr.resetEnCours ||
+        CoordinationRestauration.instance.ecritureRefusee) {
+      return;
+    }
+    final cible = WidgetService.resoudreCible(dr.reunions, cle);
+    if (cible == null || cible.course.instantDepartEtabli == null) {
+      context.read<NavigationNotifier>().goToProgramme();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Course indisponible. Consultez le programme actualisé.')));
+      return;
+    }
+    // Une ouverture de widget ne doit jamais valider de pari ni de gain.
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      settings: RouteSettings(name: 'widget/$cle'),
+      builder: (_) => CourseDetailScreen(course: cible.course,
+          reunion: cible.reunion, lectureSeule: true),
+    ));
+  }
+
   @override
   void initState() {
     super.initState();
+    SourceProjections.instance.actualisations.addListener(_projectionWidget);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _rafraichirWidget());
     final alertSvc = AlertService.instance;
     _screens = [
       const HomeScreen(),       // 0 — Accueil
@@ -1483,6 +1524,10 @@ class _MainNavigationState extends State<MainNavigation>
         final tab       = call.arguments['tab']       as String? ?? '';
         final courseKey = call.arguments['courseKey'] as String? ?? '';
         if (!mounted) return;
+        if (tab == 'widget_course') {
+          _ouvrirWidget(courseKey);
+          return;
+        }
         if (tab == 'mes_paris') {
           final navNotifier = context.read<NavigationNotifier>();
           // ★ MANDAT IDENTITE (§5.3) — RÉSOLUTION DE LA CIBLE AVANT NAVIGATION.
@@ -1564,6 +1609,7 @@ class _MainNavigationState extends State<MainNavigation>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
     if (state != AppLifecycleState.resumed) return;
+    _rafraichirWidget();
 
     // ★ ARB-55 — LE RETOUR AU PREMIER PLAN VÉRIFIE AUSSI LES ÉCHÉANCES T−10.
     //
@@ -1675,6 +1721,8 @@ class _MainNavigationState extends State<MainNavigation>
 
   @override
   void dispose() {
+    SourceProjections.instance.actualisations.removeListener(_projectionWidget);
+    _deepLinkChannel.setMethodCallHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     // ★ ARB-55 — LE DÉCLENCHEUR T−10 EST ARRÊTÉ AVANT LES AUTRES SERVICES.
     //

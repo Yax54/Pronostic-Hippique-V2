@@ -18,6 +18,11 @@ import 'package:flutter/services.dart';
 //   fichier (il lisait le mauvais). La source de vérité du widget est
 //   `RacePredictorWidgetData`, accessible uniquement via le MethodChannel.
 import '../models/zt_models.dart';
+import 'adaptateur_identite_t0.dart';
+import 'coordination_restauration.dart';
+import 'data_refresh_service.dart';
+import 'projection_pronostics_pmu.dart' show PartantPronostic;
+import 'source_projections.dart';
 import 'ia_personality_service.dart'; // ★ v9.86
 import 'ia_badges_service.dart';      // ★ v9.86
 import 'elo_service.dart';
@@ -34,7 +39,7 @@ class WidgetService {
 
   static const _channel = MethodChannel('com.racepredictor.predict/widget');
 
-  // Clés SharedPreferences — préfixe 'rp_' pour le widget natif Android
+  // Fichier Android dédié, clés widget_ sans préfixe flutter.
   // ★ Fix widget : clés alignées avec RacePredictorWidget.kt (Kotlin)
   // IMPORTANT : ces clés DOIVENT correspondre exactement aux KEY_* dans RacePredictorWidget.kt
   static const _kCourse     = 'widget_course_name';
@@ -70,10 +75,69 @@ class WidgetService {
   // ── Mise à jour depuis les réunions ZoneTurf ★ v2.0 ─────────────
   /// Appelé automatiquement par DataRefreshService après chaque refresh.
   /// Sélectionne la meilleure course à venir et l'envoie au widget natif.
-  Future<void> updateFromReunions(List<ZtReunion> reunions) async {
-    if (reunions.isEmpty) {
-      await _writeEmpty();
-      return;
+  Future<void> updateFromReunions(List<ZtReunion> reunions) =>
+      updateFromOpportunities(reunions);
+
+  // A28. Le moteur historique a disparu. Conserver la réunion datée complète.
+  static Future<void> updateFromOpportunities(List<dynamic> opportunities) async {
+    if (opportunities.any((o) => o is! ZtReunion)) {
+      throw ArgumentError('Réunions datées requises pour le widget');
+    }
+    await instance._preparer(List<ZtReunion>.from(opportunities));
+  }
+
+  int _revision = 0;
+  String? _cible;
+  String? get cible => _cible;
+
+  static ({ZtCourse course, ZtReunion reunion})? resoudreCible(
+      List<ZtReunion> programme, String cle) {
+    ({ZtCourse course, ZtReunion reunion})? resultat;
+    for (final r in programme) {
+      for (final c in r.courses) {
+        if (c.jourProgrammeJjmmaaaa != r.dateStr ||
+            resoudreIdentiteT0(course:c, reunion:r).identite?.cleIdentite != cle) {
+          continue;
+        }
+        if (resultat != null) return null;
+        resultat = (course:c, reunion:r);
+      }
+    }
+    return resultat;
+  }
+
+  Future<void> actualiserProgramme() async {
+    try {
+      await updateFromReunions(DataRefreshService.instance.reunions);
+    } catch (e) {
+      debugPrint('[WidgetService] Publication impossible ($e)');
+    }
+  }
+
+  Future<void> _preparer(List<ZtReunion> reunions) async {
+    final no = ++_revision;
+    final coord = CoordinationRestauration.instance;
+    final generation = coord.generationPeriode;
+    final refresh = DataRefreshService.instance;
+    final cache = refresh.generationCache;
+    bool obsolete() => no != _revision || coord.ecritureRefusee ||
+        generation != coord.generationPeriode || refresh.resetEnCours ||
+        cache != refresh.generationCache;
+    if (obsolete()) return;
+    _cible = null;
+    var etatVide = 'vide';
+    Future<void> publier(Map<String,String> contenu) async {
+      if (obsolete() || !coord.demanderAutorisationEcriture()) return;
+      try {
+        final ok = await _channel.invokeMethod<bool>('updateWidget', {
+          'widget_schema':'3',
+          _kUpdatedAt:DateTime.now().millisecondsSinceEpoch.toString(),
+          ...contenu,
+        });
+        if (ok != true) throw StateError('Mise à jour native refusée');
+      } finally {
+        coord.terminerEcriture();
+      }
     }
 
     final now = DateTime.now();
@@ -83,12 +147,19 @@ class WidgetService {
 
     for (final reunion in reunions) {
       for (final course in reunion.courses) {
+        final depart = course.instantDepartEtabli;
+        final id = resoudreIdentiteT0(course:course, reunion:reunion).identite;
+        if (depart == null || id == null ||
+            course.jourProgrammeJjmmaaaa != reunion.dateStr) {
+          etatVide = 'identite';
+          continue;
+        }
         if (course.partants.isEmpty) continue;
         final sorted = course.partantsParRangIA;
         if (sorted.isEmpty) continue;
 
         final top        = sorted.first;
-        final diffMin    = course.heureDateTime.difference(now).inMinutes;
+        final diffMin    = depart.difference(now).inMinutes;
         final estAVenir  = diffMin > -5; // inclure courses dans la prochaine heure
 
         if (!estAVenir) continue; // ignorer les courses passées
@@ -123,6 +194,7 @@ class WidgetService {
         final gainEstime = cote > 0 && cote < 99 ? cote * 10.0 - 10.0 : 0.0;
 
         toutes.add(_CourseWidget(
+          id: id, reunion: reunion, course: course, depart: depart,
           courseName:  course.nom.isNotEmpty ? course.nom : 'Course ${course.numCourse}',
           horseName:   top.nom,
           horseNum:    top.numero,
@@ -141,7 +213,7 @@ class WidgetService {
     }
 
     if (toutes.isEmpty) {
-      await _writeEmpty();
+      await publier({'widget_etat': etatVide, _kNbCourses:'0'});
       return;
     }
 
@@ -152,6 +224,16 @@ class WidgetService {
     final top2 = toutes.length >= 2 ? toutes[1] : null;
     final top3 = toutes.length >= 3 ? toutes[2] : null;
 
+    final cle = top1.id.cleIdentite;
+    if (resoudreCible(reunions,cle)==null) {
+      await publier({'widget_etat':'identite',_kNbCourses:'0'});
+      return;
+    }
+    _cible = cle;
+    final lecture = await SourceProjections.instance.obtenir(
+        course:top1.course, reunion:top1.reunion, nombreAffiche:5);
+    if (obsolete()) return;
+    final projection = lecture.projection;
     final gainStr = top1.gainEstime > 0
         ? '~${top1.gainEstime.toStringAsFixed(0)} €'
         : '--';
@@ -166,7 +248,10 @@ class WidgetService {
       _kHippodrome: top1.hippodrome,
       _kHeure:      top1.heure,
       _kNbCourses:  toutes.length.toString(),
-      _kUpdatedAt:  DateTime.now().millisecondsSinceEpoch.toString(),
+      'widget_cle':cle,
+      'widget_jour':top1.reunion.dateStr,
+      'widget_rc':'R${top1.id.reunion}C${top1.id.course}',
+      'widget_depart':top1.depart.millisecondsSinceEpoch.toString(),
       // ★ v2.0
       _kScoreIA:    top1.scoreIA.round().toString(),
       _kTypePari:   top1.typePari,
@@ -197,12 +282,33 @@ class WidgetService {
       ..._buildConseilIAData(toutes.first),
     };
 
-    await _writeToPrefs(data);
-    await _notifyNativeWidget(data);
+    if (!lecture.estDisponible || lecture.cleIdentite != cle ||
+        projection == null || projection.etatReference.name != 'disponible' ||
+        projection.ligneInitiale.selection.isEmpty ||
+        projection.lignePmu.selection.isEmpty) {
+      await publier({...data,'widget_etat':'indisponible'});
+      return;
+    }
 
-    debugPrint('[WidgetService] ✅ Widget mis à jour : ${top1.horseName} '
-        '— ${top1.heure} à ${top1.hippodrome} '
-        '— confiance $confianceStr — ${toutes.length} courses');
+    final ia = projection.ligneInitiale.selection;
+    final pmu = projection.lignePmu.selection;
+    final actifs = top1.course.partantsActifsIA.map((p)=>p.numero).toSet();
+    if ([...ia,...pmu].any((p)=>!actifs.contains(p.numero))) {
+      // Ne pas faire remonter le sixième ni réécrire T0 pour masquer une DQ.
+      await publier({...data,'widget_etat':'hors_course'});
+      return;
+    }
+    String ligne(List<PartantPronostic> selection) =>
+        selection.map((p)=>'${p.numero}@${p.rang}@${p.aura.name}').join(',');
+    await publier({
+      ...data,
+      'widget_etat':'disponible',
+      'widget_ia':ligne(ia),
+      'widget_pmu':ligne(pmu),
+      'widget_verrou':projection.verrouille?'1':'0',
+      'widget_t0':projection.ligneInitiale.instant.millisecondsSinceEpoch.toString(),
+      'widget_b':(projection.instantReferenceB?.millisecondsSinceEpoch ?? 0).toString(),
+    });
   }
 
   // ★ v10.24 — Construit les données Conseil IA pour le widget
@@ -250,59 +356,14 @@ class WidgetService {
     }
   }
 
-  /// Met à jour le widget depuis une liste de BetOpportunity
-  /// (rétrocompatibilité avec l'ancienne API)
-  static Future<void> updateFromOpportunities(
-    List<dynamic> opportunities,
-  ) async {
-    // Déléguer à l'instance singleton
-    // Note : cette méthode est conservée pour rétrocompatibilité
-    // mais ne fait rien si les opportunités ne sont pas des _BetOpp
-    if (opportunities.isEmpty) {
-      await _instance._writeEmpty();
-      return;
-    }
-    debugPrint('[WidgetService] updateFromOpportunities appelé (legacy)');
-  }
-
-  // ── Écriture SharedPreferences ────────────────────────────────────
-  Future<void> _writeToPrefs(Map<String, String> data) async {
-    // ★ Fix widget : on passe par le MethodChannel updateWidget
-    // qui écrit dans "RacePredictorWidgetData" (le bon fichier SharedPreferences
-    // lu par RacePredictorWidget.kt). Ne pas utiliser SharedPreferences.getInstance()
-    // qui écrit dans un fichier différent inaccessible au widget Android.
-    // L'écriture réelle se fait dans _notifyNativeWidget via le canal.
-    debugPrint('[WidgetService] 📝 Données prêtes pour le widget natif');
-  }
-
-  // ── Notification widget natif Android ────────────────────────────
-  Future<void> _notifyNativeWidget(Map<String, String> data) async {
+  Future<int?> nombreInstalle() async {
     try {
-      await _channel.invokeMethod('updateWidget', data);
-    } catch (e) {
-      // Normal si le canal n'est pas enregistré (mode debug, iOS)
+      return await _channel.invokeMethod<int>('getWidgetCount');
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
     }
-  }
-
-  // ── Widget vide ───────────────────────────────────────────────────
-  Future<void> _writeEmpty() async {
-    final data = <String, String>{
-      _kCourse:    'Aucune course disponible',
-      _kHorse:     '—',
-      _kHorseNum:  '?',
-      _kConfiance: '--',
-      _kGain:      '--',
-      _kHippodrome:'—',
-      _kHeure:     '--:--',
-      _kNbCourses: '0',
-      _kUpdatedAt: DateTime.now().millisecondsSinceEpoch.toString(),
-      _kScoreIA:   '--',
-      _kTypePari:  '—',
-      _kTendance:  '—',
-      _kEloRating: '--',
-    };
-    await _writeToPrefs(data);
-    await _notifyNativeWidget(data);
   }
 
   // ── Lire les données actuelles du widget ──────────────────────────
@@ -311,7 +372,7 @@ class WidgetService {
   /// DÉFAUT MESURÉ : cette méthode (et [derniereMiseAJour]) lisait les clés
   /// via `SharedPreferences.getInstance()`, donc dans le fichier
   /// **FlutterSharedPreferences** sous la forme `flutter.widget_*`.
-  /// Or l'écriture réelle passe par `_notifyNativeWidget` → MethodChannel
+  /// Or l'écriture réelle passe par `publier` → MethodChannel
   /// `updateWidget` → `MainActivity` écrit dans le fichier
   /// **RacePredictorWidgetData** (MainActivity.kt:29) sous les clés SANS
   /// préfixe. Les deux emplacements sont DISTINCTS : ces méthodes ne
@@ -333,6 +394,11 @@ class WidgetService {
       // valant — ».
       if (data == null) return <String, String>{};
       return {
+        'etat': data['widget_etat'] ?? '',
+        'cle': data['widget_cle'] ?? '',
+        'ia': data['widget_ia'] ?? '',
+        'pmu': data['widget_pmu'] ?? '',
+        'verrou': data['widget_verrou'] ?? '',
         'course':     data[_kCourse]     ?? '—',
         'cheval':     data[_kHorse]      ?? '—',
         'numero':     data[_kHorseNum]   ?? '?',
@@ -403,6 +469,10 @@ class WidgetService {
 
 // ─── Données d'une course pour le widget ─────────────────────────────────────
 class _CourseWidget {
+  final IdentiteCourseT0 id;
+  final ZtCourse course;
+  final ZtReunion reunion;
+  final DateTime depart;
   final String courseName;
   final String horseName;
   final String horseNum;
@@ -418,6 +488,7 @@ class _CourseWidget {
   final int    diffMin;
 
   const _CourseWidget({
+    required this.id, required this.course, required this.reunion, required this.depart,
     required this.courseName,
     required this.horseName,
     required this.horseNum,

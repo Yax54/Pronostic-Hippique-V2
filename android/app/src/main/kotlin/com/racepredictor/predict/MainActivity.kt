@@ -39,6 +39,28 @@ class MainActivity : FlutterActivity() {
     private var pendingCourseKey: String? = null
     private var pendingTab: String? = null
     private var deepLinkGainPret = false
+    private var widgetEnAttente: String? = null
+
+    private fun recevoirWidget(i: Intent): Boolean {
+        if (i.getStringExtra("deep_link_tab") != "widget_course") return false
+        val cle = i.getStringExtra("deep_link_course_key")
+        i.removeExtra("deep_link_tab")
+        i.removeExtra("deep_link_course_key")
+        if (cle == "programme" || cle?.matches(Regex("ci_[0-9a-f]{16}")) == true) {
+            widgetEnAttente = cle
+            livrerWidget()
+        }
+        return true
+    }
+
+    private fun livrerWidget() {
+        if (!deepLinkGainPret) return
+        val cle = widgetEnAttente ?: return
+        val messenger = flutterEngine?.dartExecutor?.binaryMessenger ?: return
+        widgetEnAttente = null
+        MethodChannel(messenger,"com.racepredictor.predict/deep_link")
+            .invokeMethod("openCourse",mapOf("courseKey" to cle, "tab" to "widget_course"))
+    }
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,6 +108,7 @@ class MainActivity : FlutterActivity() {
         }
 
         // ★ v9.98 : app lancée depuis zéro via tap notification → stocker pour envoi après Flutter init
+        if (intent?.let { recevoirWidget(it) } == true) return
         val courseKey = intent?.getStringExtra("deep_link_course_key")
         if (!courseKey.isNullOrEmpty()) {
             pendingCourseKey = courseKey
@@ -101,6 +124,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun _handleDeepLinkIntent(intent: Intent) {
+        if (recevoirWidget(intent)) return
         val courseKey = intent.getStringExtra("deep_link_course_key") ?: return
         val tab       = intent.getStringExtra("deep_link_tab") ?: "mes_paris"
         // A36 : pendant l'attente de propriété le handler Dart n'existe pas.
@@ -151,20 +175,30 @@ class MainActivity : FlutterActivity() {
                         try {
                             val prefs: SharedPreferences =
                                 applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                            val editor = prefs.edit()
-                            @Suppress("UNCHECKED_CAST")
-                            val data = call.arguments as? Map<String, String> ?: emptyMap()
-                            data.forEach { (key, value) -> editor.putString(key, value) }
-                            editor.apply()
-
+                            val brut = call.arguments as? Map<*, *> ?: error("Objet widget attendu")
+                            val charge = WidgetSnapshot.lire(brut)
+                            val cible = charge.stockage()
+                            val avant = prefs.all
+                            val editor = prefs.edit().clear()
+                            cible.forEach { (k, v) -> editor.putString(k, v) }
+                            if (!editor.commit() || prefs.all != cible) {
+                                // Un commit refusé peut avoir changé la copie en RAM.
+                                val retour = prefs.edit().clear()
+                                avant.forEach { (k,v) -> if (v is String) retour.putString(k,v) }
+                                check(retour.commit()) { "Restauration du widget impossible" }
+                                error("Écriture du widget refusée")
+                            }
+                            check(WidgetSnapshot.relire(prefs.all).data == charge.data)
                             val manager = AppWidgetManager.getInstance(applicationContext)
                             val ids = manager.getAppWidgetIds(
                                 ComponentName(applicationContext, RacePredictorWidget::class.java)
                             )
                             if (ids.isNotEmpty()) {
-                                RacePredictorWidget.onUpdate(applicationContext, manager, ids)
+                                check(RacePredictorWidget.onUpdate(applicationContext, manager, ids)) {
+                                    "Données enregistrées, actualisation partielle"
+                                }
                             }
-                            result.success("Widget updated: ${ids.size} instance(s)")
+                            result.success(true)
                         } catch (e: Exception) {
                             result.error("WIDGET_ERROR", e.message, null)
                         }
@@ -180,11 +214,9 @@ class MainActivity : FlutterActivity() {
                         try {
                             val prefs: SharedPreferences =
                                 applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                            val sortie = HashMap<String, String>()
-                            for ((k, v) in prefs.all) {
-                                if (v is String) sortie[k] = v
-                            }
-                            result.success(sortie)
+                            val donnees = prefs.all
+                            if (donnees.isEmpty()) result.success(emptyMap<String, String>())
+                            else result.success(WidgetSnapshot.relire(donnees).data)
                         } catch (e: Exception) {
                             result.error("WIDGET_READ_ERROR", e.message, null)
                         }
@@ -219,7 +251,7 @@ class MainActivity : FlutterActivity() {
                                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                             val editor = prefs.edit()
                             editor.clear()
-                            editor.apply()
+                            check(editor.commit() && prefs.all.isEmpty()) { "Effacement refusé" }
                             val manager = AppWidgetManager.getInstance(applicationContext)
                             val ids = manager.getAppWidgetIds(
                                 ComponentName(applicationContext, RacePredictorWidget::class.java)
@@ -273,7 +305,10 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "deepLinkGainPret" -> {
                         deepLinkGainPret = true
+                        // Une alerte en attente reste prioritaire.
+                        val alertePresente = pendingCourseKey != null
                         _flushPendingDeepLink()
+                        if (alertePresente) widgetEnAttente = null else livrerWidget()
                         result.success(true)
                     }
                     "attendreMoteurGains" -> {

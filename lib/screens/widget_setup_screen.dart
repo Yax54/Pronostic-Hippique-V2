@@ -1,3 +1,5 @@
+import '../services/widget_service.dart';
+import '../services/data_refresh_service.dart';
 import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -7,10 +9,7 @@ import '../services/alert_service.dart';
 /// WidgetSetupScreen — Guide du widget + raccourcis Pronostic Hippique
 ///
 /// Explique comment utiliser les fonctionnalités de l'app.
-/// Les widgets natifs Android nécessitent une configuration spéciale non
-/// disponible dans cette version — remplacé par un guide de raccourcis utiles.
-/// ══════════════════════════════════════════════════════════════════════════════
-
+/// Le compteur et la dernière écriture proviennent du canal Android.
 class WidgetSetupScreen extends StatefulWidget {
   const WidgetSetupScreen({super.key});
 
@@ -21,6 +20,33 @@ class WidgetSetupScreen extends StatefulWidget {
 class _WidgetSetupScreenState extends State<WidgetSetupScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabs;
+  String _statut = 'Lecture du widget…';
+  bool _occupe = false;
+
+  Future<void> _verifier({bool publier = false}) async {
+    if (_occupe) return;
+    setState(() => _occupe = true);
+    var message = 'Canal Android indisponible';
+    try {
+      final service = WidgetService.instance;
+      final n = await service.nombreInstalle();
+      if (n != null) {
+        final reunions = DataRefreshService.instance.reunions;
+        if (publier && reunions.isNotEmpty) {
+          await service.updateFromReunions(reunions);
+        }
+        final derniere = await service.derniereMiseAJour();
+        message = n == 0 ? 'Aucun widget installé' : 'Widgets installés — $n';
+        message += derniere == null ? ' · aucune publication vérifiée'
+            : ' · dernière écriture ${derniere.toLocal().toString().split(".").first}';
+        if (publier && reunions.isEmpty) message += ' · programme non chargé';
+      }
+    } catch (_) {
+      message = 'La mise à jour du widget a échoué.';
+    } finally {
+      if (mounted) setState(() { _statut = message; _occupe = false; });
+    }
+  }
 
   static const _kGold   = Color(0xFFFFD700);
   static const _kBg     = Color(0xFF0D1B2A);
@@ -32,6 +58,7 @@ class _WidgetSetupScreenState extends State<WidgetSetupScreen>
   void initState() {
     super.initState();
     _tabs = TabController(length: 3, vsync: this);
+    _verifier();
   }
 
   @override
@@ -86,6 +113,22 @@ class _WidgetSetupScreenState extends State<WidgetSetupScreen>
       padding: const EdgeInsets.all(16),
       children: [
 
+        _sectionTitle('Widget Android'),
+        const SizedBox(height: 8),
+        const Text('Sur l’écran d’accueil, appuyez longuement sur une zone vide. '
+          'Ouvrez Widgets, puis cherchez Pronostic Hippique. Déposez le widget et '
+          'agrandissez-le si nécessaire. Les deux lignes comparent les pronostics. '
+          'Le jaune indique une progression démontrée et le rouge un recul démontré. '
+          'Touchez le widget pour consulter la fiche.'),
+        const SizedBox(height: 8),
+        Text(_statut, semanticsLabel: _statut),
+        OutlinedButton(onPressed: _occupe ? null : () => _verifier(publier:true),
+            child: const Text('Actualiser depuis le programme chargé')),
+        const Text('Dans l’application, écartez deux doigts pour agrandir et '
+          'déplacez-les ensemble pour parcourir la vue. Un doigt conserve le '
+          'défilement habituel. Touchez le pourcentage pour revenir à 100 %. '
+          'Un appui long déplace ce bouton.'),
+        const SizedBox(height: 16),
         // Aperçu app
         Container(
           padding: const EdgeInsets.all(16),
@@ -122,7 +165,7 @@ class _WidgetSetupScreenState extends State<WidgetSetupScreen>
         _buildGuideStep(
           '2', Icons.sports, _kGold,
           'Courses & Pronostics IA',
-          'Onglet "Courses" → Sélectionnez une réunion → Chaque course affiche le Top 3 IA avec scores de confiance.',
+          'Onglet "Courses" → Sélectionnez une réunion → Comparez jusqu’à cinq chevaux sur chaque ligne disponible.',
         ),
         _buildGuideStep(
           '3', Icons.auto_awesome, const Color(0xFF7C4DFF),
@@ -156,8 +199,6 @@ class _WidgetSetupScreenState extends State<WidgetSetupScreen>
 
         _buildAstuce('🌅 Chaque matin', 'Consultez l\'onglet Best Bet pour trouver la meilleure opportunité du jour.'),
         _buildAstuce('⏰ 30 min avant', 'Vérifiez les Mes Paris pour rappel de mise sur vos courses suivies.'),
-        _buildAstuce('📊 Score > 80', 'Un score IA supérieur à 80/100 indique une forte confiance — idéal pour le Simple Gagnant.'),
-        _buildAstuce('🎯 Top 5 IA', 'Dans 84% des cas, le vrai gagnant est dans le Top 5 sélectionné par l\'IA.'),
         _buildAstuce('💶 Comparez les cotes', 'Utilisez l\'onglet "Sites" du BetSheet pour trouver la meilleure cote entre bookmakers.'),
 
         const SizedBox(height: 30),
@@ -173,7 +214,6 @@ class _WidgetSetupScreenState extends State<WidgetSetupScreen>
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
         _buildStatBadge('$nbParis', 'Paris\nsuivis', _kGreen),
-        _buildStatBadge('84%', 'Top 5 IA\ncontient le gagnant', _kGold),
         _buildStatBadge('6', 'Sites de\nparis intégrés', const Color(0xFF7C4DFF)),
       ],
     );

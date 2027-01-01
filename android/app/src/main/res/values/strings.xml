@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Pronostic Hippique</string>
-    <string name="widget_description">Résumé du meilleur pari du jour et votre profil Pronostic Hippique</string>
+    <string name="widget_description">Pronostics IA et IA + PMU, heure de publication et état du verrou</string>
     <string name="widget_name">Pronostic Hippique Widget</string>
 </resources>

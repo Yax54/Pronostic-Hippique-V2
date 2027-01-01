@@ -1250,13 +1250,6 @@ class DataRefreshService extends ChangeNotifier {
       // et crée les pronostics manquants (courses dont les partants viennent d'apparaître)
       _enregistrerPronosticsAuto(reunions.isNotEmpty ? reunions : _reunions);
 
-      // ★ Lot 4 : Mettre à jour le widget Android avec les meilleures courses
-      //   (§2) Conditionné : un widget qui se réécrit à l'identique toutes les
-      //   15 minutes est un traitement redondant sans effet observable.
-      if (aChangeReel) {
-        WidgetService.instance.updateFromReunions(reunions).ignore();
-      }
-
       // ★ v9.92 : Démarrer/mettre à jour le tracker de mouvements de cotes
       // ★ v9.99 : charger les mouvements persistés avant de démarrer
       CoteTrackerService.instance.chargerMouvementsPersistes();
@@ -1418,6 +1411,12 @@ class DataRefreshService extends ChangeNotifier {
         }
       }
 
+      // Lire le programme après T0, B et la clôture. L'heure de départ
+      // peut être dépassée même lorsque la signature n'a pas changé.
+      if (!_estObsolete(generationAuDemarrage) &&
+          (aChangeReel || reunions.isNotEmpty)) {
+        unawaited(WidgetService.instance.actualiserProgramme());
+      }
     } catch (e) {
       // Une erreur d'un rafraîchissement OBSOLÈTE ne doit pas s'afficher :
       // elle décrit un état aboli par le reset.
@@ -1894,6 +1893,7 @@ class DataRefreshService extends ChangeNotifier {
       if (_estObsolete(generationAuDemarrage) || !identical(apres, _reunions)) {
         return false;
       }
+      unawaited(WidgetService.instance.actualiserProgramme());
       if (classes.isEmpty) {
         notifyListeners();
         return false;

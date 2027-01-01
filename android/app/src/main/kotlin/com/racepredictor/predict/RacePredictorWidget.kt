@@ -5,158 +5,155 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
+import android.graphics.Color
+import android.os.Bundle
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
+import android.util.Log
+import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
-import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * ════════════════════════════════════════════════════════════════════════
- * Widget Pronostic Hippique — Widget écran d'accueil Android
- *
- * Affiche :
- *  • Le meilleur pari du jour (confiance IA + nom du cheval + gain)
- *  • Hippodrome + heure de la course
- *  • Nombre de courses analysées
- *  • Confiance globale (score principal)
- *  • Bouton pour ouvrir l'app directement sur Best Bet
- *
- * Taille : 2×2 cellules minimum, redimensionnable jusqu'à 4×3
- * Mise à jour : toutes les 30 min via SharedPreferences (données Flutter)
- * ════════════════════════════════════════════════════════════════════════
- */
 class RacePredictorWidget : AppWidgetProvider() {
-
-    companion object {
-        const val PREFS_NAME     = "RacePredictorWidgetData"
-        const val KEY_COURSE     = "widget_course_name"
-        const val KEY_HORSE      = "widget_horse_name"
-        const val KEY_HORSE_NUM  = "widget_horse_num"
-        const val KEY_CONFIANCE  = "widget_confiance"
-        const val KEY_GAIN       = "widget_gain"
-        const val KEY_HIPPODROME = "widget_hippodrome"
-        const val KEY_HEURE      = "widget_heure"
-        const val KEY_NB_COURSES = "widget_nb_courses"
-        const val KEY_UPDATED_AT = "widget_updated_at"
-        const val KEY_JSON_DATA  = "widget_json_data"
-        // ★ v2.0 : nouveaux champs depuis widget_service.dart
-        const val KEY_SCORE_IA   = "widget_score_ia"
-        const val KEY_TYPE_PARI  = "widget_type_pari"
-        const val KEY_TENDANCE   = "widget_tendance"
-        const val KEY_ELO        = "widget_elo"
-
-        /** Appelé par Flutter via MethodChannel pour mettre à jour les données */
-        fun updateWidgetData(context: Context, data: Map<String, Any>) {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val editor = prefs.edit()
-            data.forEach { (k, v) -> editor.putString(k, v.toString()) }
-            editor.apply()
-
-            // Forcer la mise à jour de tous les widgets actifs
-            val manager = AppWidgetManager.getInstance(context)
-            val componentName = android.content.ComponentName(context, RacePredictorWidget::class.java)
-            val ids = manager.getAppWidgetIds(componentName)
-            if (ids.isNotEmpty()) {
-                onUpdate(context, manager, ids)
-            }
-        }
-
-        fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-            for (id in ids) {
-                updateWidget(context, manager, id)
-            }
-        }
-
-        private fun updateWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val views = RemoteViews(context.packageName, R.layout.race_predictor_widget)
-
-            // ── Données depuis SharedPreferences (mises à jour par Flutter) ──
-            val courseName  = prefs.getString(KEY_COURSE,     "Aucune course") ?: "Aucune course"
-            val horseName   = prefs.getString(KEY_HORSE,      "Chargement…")   ?: "Chargement…"
-            val horseNum    = prefs.getString(KEY_HORSE_NUM,  "?")             ?: "?"
-            val confiance   = prefs.getString(KEY_CONFIANCE,  "--")            ?: "--"
-            val gain        = prefs.getString(KEY_GAIN,       "--")            ?: "--"
-            val hippodrome  = prefs.getString(KEY_HIPPODROME, "—")             ?: "—"
-            val heure       = prefs.getString(KEY_HEURE,      "--:--")         ?: "--:--"
-            val nbCourses   = prefs.getString(KEY_NB_COURSES, "0")             ?: "0"
-            val updatedAt   = prefs.getString(KEY_UPDATED_AT, null)
-
-            // ── Heure de dernière MAJ ──────────────────────────────────────
-            val updateLabel = if (updatedAt != null) {
-                try {
-                    val ts = updatedAt.toLong()
-                    val diff = (System.currentTimeMillis() - ts) / 60000
-                    when {
-                        diff < 1  -> "À l'instant"
-                        diff < 60 -> "Il y a ${diff}min"
-                        else      -> "Il y a ${diff/60}h"
-                    }
-                } catch (e: Exception) { "—" }
-            } else "Appuyez pour actualiser"
-
-            // ── Couleur confiance ──────────────────────────────────────────
-            val confianceInt = confiance.replace("%","").toIntOrNull() ?: 0
-            val confianceColor = when {
-                confianceInt >= 78 -> 0xFF4CAF7D.toInt()  // Vert
-                confianceInt >= 65 -> 0xFF8BC34A.toInt()  // Vert clair
-                confianceInt >= 50 -> 0xFFFFB74D.toInt()  // Orange
-                else               -> 0xFFEF5350.toInt()  // Rouge
-            }
-
-            // ── Remplir les vues ───────────────────────────────────────────
-            // Lire les nouvelles données v2.0
-            val scoreIA  = prefs.getString(KEY_SCORE_IA,  null)
-            val tendance = prefs.getString(KEY_TENDANCE,  null)
-            val typePari = prefs.getString(KEY_TYPE_PARI, null)
-
-            // Label confiance enrichi : confiance + tendance si dispo
-            val confianceLabel = when {
-                tendance == "↑ En hausse"  -> "$confiance ↑"
-                tendance == "↓ En baisse"  -> "$confiance ↓"
-                else                        -> "$confiance"
-            }
-
-            views.setTextViewText(R.id.widget_last_update,   updateLabel)
-            views.setTextViewText(R.id.widget_top_confiance, confianceLabel)
-            views.setTextColor(R.id.widget_top_confiance,    confianceColor)
-            views.setTextViewText(R.id.widget_course_name,   courseName)
-            views.setTextViewText(R.id.widget_horse_name,    "N°$horseNum — $horseName")
-            views.setTextViewText(R.id.widget_hippodrome,    hippodrome)
-            views.setTextViewText(R.id.widget_heure,         heure)
-            views.setTextViewText(R.id.widget_gain,          if (gain == "--") "—" else "+$gain€")
-            views.setTextViewText(R.id.widget_nb_courses,    "$nbCourses course${if ((nbCourses.toIntOrNull() ?: 0) > 1) "s" else ""} analysée${if ((nbCourses.toIntOrNull() ?: 0) > 1) "s" else ""}")
-            views.setTextColor(R.id.widget_gain,             confianceColor)
-
-            // ── Intent : ouvrir l'app au clic sur le widget ────────────────
-            val openIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                ?.apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    putExtra("open_screen", "best_bet")
-                }
-            val pendingOpen = PendingIntent.getActivity(
-                context, 0, openIntent ?: Intent(context, MainActivity::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.widget_root,     pendingOpen)
-            views.setOnClickPendingIntent(R.id.widget_open_btn, pendingOpen)
-
-            manager.updateAppWidget(widgetId, views)
-        }
-    }
-
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         Companion.onUpdate(context, manager, ids)
     }
 
-    override fun onEnabled(context: Context) {
-        super.onEnabled(context)
-        // Premier widget ajouté — initialiser avec données vides
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager,
+                                            id: Int, options: Bundle) {
+        Companion.onUpdate(context, manager, intArrayOf(id))
     }
 
-    override fun onDisabled(context: Context) {
-        super.onDisabled(context)
+    companion object {
+        const val PREFS_NAME = "RacePredictorWidgetData"
+
+        // Aucune dérivation de classement. Le système peut rappeler ceci
+        // au démarrage ou hors Flutter, uniquement pour relire le dernier état.
+        fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray): Boolean {
+            var succes = true
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val snapshot = try {
+                if (prefs.all.isEmpty()) null else WidgetSnapshot.relire(prefs.all)
+            } catch (e: Exception) {
+                succes = false
+                Log.w("RaceWidget", "Instantané absent ou invalide", e)
+                null
+            }
+            for (id in ids) {
+                try {
+                    manager.updateAppWidget(id, rendre(context, id, manager.getAppWidgetOptions(id), snapshot))
+                } catch (e: Exception) {
+                    succes = false
+                    Log.e("RaceWidget", "Publication impossible pour $id", e)
+                    // Un échec ne doit pas masquer les autres instances.
+                    runCatching { manager.updateAppWidget(id, rendre(context, id, Bundle(), null)) }
+                        .onFailure { Log.e("RaceWidget", "Échec de la vue de secours", it) }
+                }
+            }
+            return succes
+        }
+
+        private fun ligne(nom: String, cases: List<WidgetSnapshot.Case>): CharSequence {
+            val texte = SpannableStringBuilder(nom)
+            for (p in cases) {
+                texte.append(" ")
+                val debut = texte.length
+                texte.append(p.numero)
+                if (p.aura != "aucune") {
+                    texte.append(if (p.aura == "jaune") "↑" else "↓")
+                    val couleur = if (p.aura == "jaune") "#FFDA51" else "#FF7379"
+                    texte.setSpan(BackgroundColorSpan(Color.parseColor(couleur)), debut,
+                        texte.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    texte.setSpan(ForegroundColorSpan(Color.BLACK), debut, texte.length,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+            return texte
+        }
+
+        private fun decrire(cases: List<WidgetSnapshot.Case>) = cases.joinToString(", ") {
+            "rang ${it.rang}, numéro ${it.numero}, aura ${it.aura}"
+        }
+
+        private fun rendre(ctx: Context, id: Int, opts: Bundle, brut: WidgetSnapshot?): RemoteViews {
+            val now = System.currentTimeMillis()
+            val s = brut?.takeUnless { it.expire(now) }
+            val v = RemoteViews(ctx.packageName, R.layout.race_predictor_widget)
+            val largeur = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 180).takeIf { it > 0 } ?: 180
+            val hauteur = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110).takeIf { it > 0 } ?: 110
+            val dm = ctx.resources.displayMetrics
+            val taille = if (largeur >= 250 && hauteur >= 138) 15f else 11f
+            val police = TextPaint().apply {
+                textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, taille, dm)
+            }
+            val place = ((hauteur - 8) * dm.density / (police.fontSpacing + 2 * dm.density)).toInt()
+            fun tient(t: CharSequence) = police.measureText(t.toString()) <= (largeur - 12) * dm.density
+            fun ligneVue(ref: Int, t: CharSequence) {
+                v.setTextViewTextSize(ref, TypedValue.COMPLEX_UNIT_SP, taille)
+                v.setTextViewText(ref, t)
+                v.setViewVisibility(ref, if (t.isEmpty()) View.GONE else View.VISIBLE)
+            }
+            fun heure(ms: Long) = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(ms))
+            val d = s?.data.orEmpty()
+            val rc = d["widget_rc"] ?: "Programme"
+            val titre = if (s?.cle != null) "$rc · ${heure(s.depart!!)}" else "Pronostic"
+            val status = when {
+                s == null && brut != null -> "À actualiser"
+                s == null -> "Ouvrir l’appli"
+                s.etat == "vide" -> "Aucune course"
+                s.etat == "identite" -> "Date à vérifier"
+                s.etat == "hors_course" -> "Champ modifié"
+                s.etat != "disponible" -> "En attente"
+                s.nonConfirme(now) -> "T−10 à vérifier"
+                s.verrou -> "T−10 verrouillé"
+                d["widget_b"] == "0" -> "PMU en attente"
+                else -> "Actualisé"
+            }
+            val a = if (s != null) ligne("IA",s.ia) else ""
+            val b = if (s != null) ligne("IA+PMU",s.pmu) else ""
+            val publiable = s?.etat == "disponible" && !s.nonConfirme(now)
+            val complet = publiable && place >= 4 && tient(a) && tient(b)
+            val avis = if (publiable && !complet) "Agrandir" else status
+            val horodate = if (s != null) "$avis · ${heure(s.date)}" else avis
+            ligneVue(R.id.widget_titre, if (place >= 2 && tient(titre)) titre else "")
+            ligneVue(R.id.widget_ia, if (complet) a else "")
+            ligneVue(R.id.widget_pmu, if (complet) b else "")
+            ligneVue(R.id.widget_etat, when {
+                tient(horodate) -> horodate
+                tient(avis) -> avis
+                else -> "Ouvrir"
+            })
+            val detail = "${d["widget_hippodrome"]} · ${d["widget_course_name"]}"
+            val course = "${d["widget_type_pari"]} · ${d["widget_confiance"]} · ${d["widget_nb_courses"]} course(s)"
+            ligneVue(R.id.widget_details, if (place >= 5 && s?.cle != null && tient(detail)) detail else "")
+            ligneVue(R.id.widget_course, if (place >= 6 && complet && tient(course)) course else "")
+            val cheval = "N°${d["widget_horse_num"]} · ${d["widget_horse_name"]}"
+            val memeCheval = complet &&
+                s.ia.first().numero == d["widget_horse_num"] && s.pmu.first().numero == d["widget_horse_num"]
+            ligneVue(R.id.widget_cheval, if (place >= 7 && memeCheval && tient(cheval)) cheval else "")
+            val gain = "Simple gagnant 10 € · net estimé ${d["widget_gain"]}"
+            ligneVue(R.id.widget_gain, if (place >= 8 && memeCheval &&
+                d["widget_type_pari"].equals("Simple Gagnant", ignoreCase = true) &&
+                d["widget_gain"]?.startsWith("~") == true && tient(gain)) gain else "")
+            val resume = if (publiable)
+                "IA ${decrire(s.ia)}. IA et PMU ${decrire(s.pmu)}." else ""
+            v.setContentDescription(R.id.widget_root, "$titre. $horodate. $resume Ouvrir la course ou le programme.")
+            val cle = s?.cle ?: "programme"
+            val intent = Intent(ctx, MainActivity::class.java).apply {
+                action = "${ctx.packageName}.WIDGET.$id.$cle"
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra("deep_link_course_key",cle)
+                putExtra("deep_link_tab","widget_course")
+            }
+            v.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(ctx,id,intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            return v
+        }
     }
 }
