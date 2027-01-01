@@ -126,7 +126,7 @@ void main() {
 
   group('F-1 — aucun débordement de la barre de navigation', () {
     // Largeurs de téléphone demandées + la surface du harnais (800 × 600)
-    // + un écran large qui emprunte le chemin NON défilant de _buildBottomNav.
+    // + un écran large ; le défilement dépend aussi des libellés mesurés.
     const tailles = <List<double>>[
       <double>[320, 640],
       <double>[360, 740],
@@ -134,7 +134,7 @@ void main() {
       <double>[412, 915],
       <double>[480, 1000],
       <double>[800, 600], // surface par défaut de widget_test.dart
-      <double>[1024, 768], // > 836 dp → chemin non défilant
+      <double>[1024, 768], // taille tablette ; largeur minimale dynamique
     ];
 
     for (final taille in tailles) {
@@ -208,14 +208,15 @@ void main() {
           reason: 'onglet actif toujours rendu');
 
       // Chaque libellé `_navItems` est défini dans le fichier ; on contrôle
-      // qu'aucun n'a été renommé en montant à une largeur qui n'exige pas
-      // le défilement (11 × 76 = 836 dp).
+      // qu'aucun n'a été renommé en montant à une largeur tablette.
+      // Le LOT 7 calcule la largeur selon le texte ; tous les éléments
+      // restent construits, éventuellement dans le défilement horizontal.
       await tester.binding.setSurfaceSize(const Size(1024, 768));
       await tester.pumpWidget(const PronosticHippiqueApp());
       await tester.pump();
       for (final libelle in kLibelles) {
         expect(find.text(libelle), findsOneWidget,
-            reason: '« $libelle » doit être rendu en mode non défilant');
+            reason: '« $libelle » doit être construit dans la barre adaptative');
       }
     });
 
@@ -292,8 +293,32 @@ void main() {
       final notifier = _lireNavigation(tester);
       expect(notifier.index, 0, reason: 'démarrage sur Accueil');
 
+      // LOT 7 : la largeur minimale dépend des libellés mesurés (Ahem
+      // dans ce harnais). Si Profil est hors champ, une vraie glissade
+      // horizontale doit le rendre accessible, sans goTo ni tap hors cadre.
+      final profil = find.text('Profil');
+      expect(profil, findsOneWidget);
+      final defilementNav = find.ancestor(
+        of: profil,
+        matching: find.byWidgetPredicate((w) =>
+            w is SingleChildScrollView && w.scrollDirection == Axis.horizontal),
+      );
+      if (profil.hitTestable().evaluate().isEmpty) {
+        expect(defilementNav, findsOneWidget);
+        final largeur = tester.getSize(defilementNav).width;
+        for (var i = 0; i < kLibelles.length &&
+            profil.hitTestable().evaluate().isEmpty; i++) {
+          await tester.drag(defilementNav, Offset(-largeur * .8, 0));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+        }
+      }
+      expect(profil.hitTestable(), findsOneWidget,
+          reason: 'Profil doit être atteignable par glissement réel');
+      expect(_lireNavigation(tester).index, 0,
+          reason: 'défiler ne sélectionne aucun onglet');
       // Le tap sur un onglet change l'index via `NavigationNotifier.goTo`.
-      await tester.tap(find.text('Profil'));
+      await tester.tap(profil);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       expect(_lireNavigation(tester).index, 10,

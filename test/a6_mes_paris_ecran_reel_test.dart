@@ -376,11 +376,11 @@ bool _concerneBlocA6(String ligne) =>
 
 /// Vrai si la ligne désigne un débordement PRÉEXISTANT, hors A6.
 ///
-/// Localisations mesurées sur le VRAI écran — SIX emplacements, ancrés par
+/// Localisations mesurées sur le VRAI écran — SIX emplacements historiques, ancrés par
 /// CONTENU (voir [_sitesPreexistants] ; les numéros de ligne ne sont plus
 /// figés, car ils glissent à chaque insertion et faisaient échouer le test
 /// sans qu'aucun widget ne change — défaut mesuré au lot B-4.5) :
-///   • `Row` du titre de l'`AppBar` (60 px) ;
+///   • `Row` du titre de l'`AppBar` (60 px avant LOT 7, désormais interdit) ;
 ///   • `Row` d'en-tête de carte (icône de statut), visible avec le texte ×2
 ///     (A6-E4) ;
 ///   • `Row` « Mise + badge type de pari », en-tête de carte ;
@@ -427,6 +427,7 @@ class _SiteRenduPreexistant {
     required this.nom,
     required this.fenetre,
     required this.colonneAttendue,
+    this.debordementTolere = true,
   });
 
   /// Nom lisible du site, utilisé dans les messages d'échec.
@@ -437,6 +438,10 @@ class _SiteRenduPreexistant {
 
   /// Colonne du widget dans la dernière ligne (contrôle de vraisemblance).
   final int colonneAttendue;
+
+  /// Un des six sites historiques a été corrigé par le LOT 7.
+  /// Il reste localisé, mais son débordement doit désormais faire échouer.
+  final bool debordementTolere;
 
   /// Ligne fautive (numéro 1-based) dans [lignes], ou `null` si absente.
   int? localiser(List<String> lignes) {
@@ -464,11 +469,15 @@ class _SiteRenduPreexistant {
 /// (`arrivee_officielle_groupes_widget.dart`) : le contrôle par nom de
 /// [_concerneBlocA6] reste appliqué EN PLUS, dans les deux sens.
 const List<_SiteRenduPreexistant> _sitesPreexistants = <_SiteRenduPreexistant>[
-  // `title: const Row` de l'AppBar (déborde de 60 px sur la droite).
+  // LOT 7 : le titre corrigé reste identifié, sans tolérance de débordement.
   _SiteRenduPreexistant(
     nom: 'AppBar — Row du titre',
-    fenetre: <String>['elevation: 0,', 'title: const Row(children: ['],
-    colonneAttendue: 28,
+    fenetre: <String>[
+      'elevation: 0,',
+      'title: const BandeauLisible(child: Row(children: [',
+    ],
+    colonneAttendue: 50,
+    debordementTolere: false,
   ),
   // `Row` d'en-tête de carte (icône de statut), visible avec le texte ×2.
   _SiteRenduPreexistant(
@@ -529,8 +538,16 @@ const List<_SiteRenduPreexistant> _sitesPreexistants = <_SiteRenduPreexistant>[
 /// du test, donc insensible aux décalages de lignes. Lève si une signature
 /// est introuvable ou ambiguë : c'est un échec de harnais explicite, jamais
 /// un blanchiment silencieux.
-bool _surLignePreexistante(String ligne) =>
-    _resoudreSitesPreexistants().any(ligne.contains);
+bool _surLignePreexistante(String ligne) {
+  final adresses = _resoudreSitesPreexistants();
+  for (var i = 0; i < adresses.length; i++) {
+    if (_sitesPreexistants[i].debordementTolere &&
+        ligne.contains(adresses[i])) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /// Résout les six sites sur le fichier de production COURANT.
 ///
@@ -620,10 +637,23 @@ void verifierSanteHarnais() {
       reason: 'A6 : une ligne quelconque ne doit JAMAIS être classée '
           '« préexistante »');
 
+  // LOT 7 : le site corrigé reste localisé parmi les six, mais toute
+  // récidive du titre échoue. Les cinq autres tolérances restent identiques.
+  expect(_sitesPreexistants.where((s) => !s.debordementTolere).length, 1);
+  expect(_sitesPreexistants.first.debordementTolere, isFalse);
+  final titreCorrige = 'Row Row:file:///x/${adresses.first}50';
+  expect(_surLignePreexistante(titreCorrige), isFalse,
+      reason: 'Le titre adapté ne doit plus jamais déborder');
+  expect(() => _verifierDebordements('SONDE TITRE', [titreCorrige]),
+      throwsA(isA<TestFailure>()));
+  for (final adresse in adresses.skip(1)) {
+    expect(_surLignePreexistante(adresse), isTrue);
+  }
+
   // Contre-épreuve 2 : un débordement du composant A6 reste fautif, même
-  // s'il tombait par hasard sur une adresse préexistante.
+  // s'il tombait par hasard sur une adresse encore tolérée.
   final a6SurAdresse = 'Row Row:file:///x/'
-      '${adresses.first}25 BadgeExAequo overflows';
+      '${adresses[1]}25 BadgeExAequo overflows';
   expect(_estPreexistant(a6SurAdresse), isFalse,
       reason: 'A6 : le contrôle par NOM doit primer sur l\'adresse');
   expect(_concerneBlocA6(a6SurAdresse), isTrue);
@@ -657,8 +687,8 @@ bool _estPreexistant(String ligne) =>
 /// Aucune erreur de rendu n'est tolérée en silence :
 ///   • `_concerneBlocA6` → échec (le composant A6 ne doit jamais déborder) ;
 ///   • toute erreur ni « A6 » ni « préexistante » → échec (origine inconnue).
-/// Seules les SIX localisations préexistantes de `mes_paris_screen.dart`,
-/// antérieures à A6 et hors de son composant, sont rapportées sans échec.
+/// Les SIX localisations historiques restent contrôlées. Seules les CINQ
+/// non corrigées par le LOT 7 sont rapportées sans échec, hors composant A6.
 void _verifierDebordements(String scenario, List<String> excs) {
   final a6 = excs.where(_concerneBlocA6).toList();
   final autres =

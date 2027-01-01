@@ -497,8 +497,9 @@ void main() async {
      if (autorise != true) throw StateError('Moteur non autorisé');
    } catch (e) {
      debugPrint('[A36] démarrage refusé : \$e');
-     runApp(const MaterialApp(home: Scaffold(body: Center(
-         child: Text('Stockage indisponible. Fermez puis rouvrez l’application.')))));
+     runApp(const MaterialApp(builder: cadreAdaptatif, home: Scaffold(body: SafeArea(
+       child: Center(child: SingleChildScrollView(
+         child: Text('Stockage indisponible. Fermez puis rouvrez l’application.')))))));
      return;
    }
  }

@@ -144,9 +144,46 @@ void main() {
       print('X.2 usages de SourceProjections.instance hors de la source : '
           '$singletonsAilleurs');
       // Les seuls usages admis hors de la source sont les INVALIDATIONS
-      // (reset, restauration) et le pont de lecture.
+      // (reset, restauration), le pont de lecture et les trois expressions
+      // d'observation strictement délimitées du LOT 9 (widget Android).
+      // Aucune permission générale de calcul, d'invalidation ou de cache
+      // parallèle n'est attribuée à main.dart.
+      final codeMain = _sansCommentaires(_lire('lib/main.dart'));
+      // Autorisation par EXPRESSION, non par simple présence d'un mot.
+      // Toute quatrième occurrence ou autre accès doit faire échouer.
+      final usages = RegExp(r'SourceProjections\.instance[^;\n]*')
+          .allMatches(codeMain)
+          .map((m) => m.group(0)!)
+          .toList();
+      expect(usages, orderedEquals(<String>[
+        'SourceProjections.instance.actualisations.value?.cle',
+        'SourceProjections.instance.actualisations.addListener(_projectionWidget)',
+        'SourceProjections.instance.actualisations.removeListener(_projectionWidget)',
+      ]), reason: 'LOT 9 : écoute seule, abonnement et désabonnement uniques');
+      expect(RegExp(r'SourceProjections\s*\.\s*instance\b')
+          .allMatches(codeMain).length, 3,
+          reason: 'Aucun autre accès, même reformaté, depuis main.dart');
+      final compact = codeMain.replaceAll(RegExp(r'\s+'), ' ');
+      expect(compact, contains(
+          'void _projectionWidget() { final cle = '
+          'SourceProjections.instance.actualisations.value?.cle; '
+          'if (cle != null && WidgetService.instance.cible == cle) { '
+          '_rafraichirWidget(); } }'),
+          reason: 'Limiter le rafraîchissement à la cible publiée');
+      final src = _sansCommentaires(_lire(
+          'lib/services/source_projections.dart'));
+      expect(src, contains('ValueListenable<({String cle, int revision})?> '
+          'get actualisations => _actualisations;'),
+          reason: 'Le flux exposé aux consommateurs est en lecture seule');
+      expect(compact, contains('void initState() { super.initState(); '
+          'SourceProjections.instance.actualisations.addListener(_projectionWidget);'),
+          reason: 'Abonnement au montage de MainNavigation');
+      expect(compact, contains('void dispose() { '
+          'SourceProjections.instance.actualisations.removeListener(_projectionWidget);'),
+          reason: 'Désabonnement à la destruction de MainNavigation');
       for (final String e in singletonsAilleurs) {
         final String fichier = e.split(' (')[0];
+        if (fichier == 'lib/main.dart') continue; // Contrôle plus strict ci-dessus.
         final String code = _sansCommentaires(_lire(fichier));
         final bool invalide = code.contains('SourceProjections.instance'
             '.invaliderTout()');
