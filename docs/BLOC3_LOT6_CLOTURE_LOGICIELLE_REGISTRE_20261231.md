@@ -392,3 +392,40 @@ déduite de la présence des règles.
 La suite globale machine unique sur `ebdd6ce` est **due** et mesurée séparément
 (voir journal joint à la livraison). Aucun APK, aucun LOT 7/8/9, aucun nouvel audit
 général. **Le LOT 6 n'est pas déclaré définitivement clos par ce paragraphe.**
+
+---
+
+## §10 — ERRATUM ADDITIF DES CHIFFRES DU §1 ET DU §50 — 1ᵉʳ janvier 2027
+
+**Nature :** ajout documentaire **additif**. Aucune ligne des §1 à §9 n'est
+supprimée ni réécrite. Le §10 ne clôt pas le LOT 6.
+
+`[MESURÉ]` Le journal machine définitif du LOT 6 est celui de
+**`ebdd6cea9d650f280d98e3b5050d29a064b4122a`** (arbre
+`1301f1d2b69898c67bcc673e7d71d40eef47890a`), recalculé événement par événement :
+
+| Mesure | Valeur |
+|---|---|
+| Suites | **707** |
+| `testDone` | **9 725** |
+| Réussites visibles | **8 758** |
+| Ignorés | **3** |
+| Internes (`hidden`) | **257** |
+| Chargements | **707** |
+| Échecs / erreurs | **0 / 0** |
+| `done.success` | **true** |
+
+`[DÉRIVÉ]` 9 725 = 8 758 visibles + 3 ignorés + 257 internes + 707 chargements.
+
+`[DÉCLARÉ]` Les valeurs « 9 694 `testDone` / 8 727 visibles » portées au §50 de
+`docs/FEUILLE_DE_ROUTE_GENERALE.md` pour `ce6bc95` décrivaient le journal de la
+**veille** du correctif A38 R3. Elles ne sont pas effacées : elles sont
+**rectifiées** ici et au **§51** de la feuille de route, qui porte le bilan des
+LOTS 7, 8 et 9 et l'erratum A48 (composants applicatifs déclarés au manifeste =
+**MainActivity, RacePredictorWidget, BootReceiver** ; la présence de règles
+`-keep` n'est pas une certification R8).
+
+`[DÉCLARÉ]` Les réserves restent **inchangées et distinctes** : A10, A11, A26,
+A32, A34, A36 (7 scénarios), BT-0, **A48-1** (configuration Gradle résolue),
+**A48-2** (distribution et validation physique de l'APK), **C64-15** (procès-verbal
+par matériel et lanceur). Aucune n'est levée par ce paragraphe.

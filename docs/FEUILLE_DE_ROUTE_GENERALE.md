@@ -6667,3 +6667,84 @@ perdue, aucun ignoré nouveau (3 → 3). Analyse : **87 / 0 / 0**. Fichiers gel�
 **A10, A11, A26, A32, A34, A36 (7 scénarios), BT-0 restent dues en validation physique.
 Registre des réserves des LOTS 3 et 4 inchangé. Aucun LOT 7/8/9 engagé.**
 Détail : `docs/BLOC3_LOT6_CLOTURE_LOGICIELLE_REGISTRE_20261231.md`.
+
+---
+
+## §51 — BLOC 3 · LOTS 7, 8 et 9 : clôture logicielle, delta de tests et erratum LOT 6 (1ᵉʳ janvier 2027)
+
+**Base** `d7a55396e58e9c7bc15e2a7e91dd0612325401df` (arbre
+`1fc17090c49d6cfd2a6101d216c2150fba6ad639`).
+**Commit fonctionnel** `0893f65d6344719b6f68cce9fedda534f2b64c41`, **arbre**
+`b8a715eea45893b30b47a7285a863e8afa31fc98`, parent
+`39eb6cf81f4ca8700bc6b0751f72ef531afee715`.
+
+### Erratum documentaire du LOT 6 `[MESURÉ]`
+
+Les chiffres publiés au §50 pour `ce6bc95` (« 707 suites / 9 694 `testDone` /
+8 727 visibles ») décrivaient le journal de la veille du correctif A38 R3.
+Le journal machine définitif, celui de `ebdd6cea9d650f280d98e3b5050d29a064b4122a`
+(arbre `1301f1d2b69898c67bcc673e7d71d40eef47890a`), donne :
+
+**707 suites / 9 725 `testDone` / 8 758 réussites visibles / 3 ignorés /
+257 internes / 707 chargements / 0 échec / 0 erreur / `EXIT=0` /
+`done.success=true`.**
+
+Le §50 est **conservé tel quel** : sa valeur est rectifiée ici, sans effacement
+d'aucun résultat antérieur. De même, l'affirmation du §50 reprenant « les 6
+classes du manifeste » est rectifiée par le **§8.1 du registre LOT 6** :
+composants applicatifs réellement déclarés au manifeste =
+**MainActivity, RacePredictorWidget, BootReceiver**. La présence de règles
+`-keep` n'est pas une certification R8.
+
+### Les trois lots `[MESURÉ]`
+
+| Étape | Commit | Arbre | Fichiers | Témoins |
+|---|---|---|---|---|
+| LOT 7 — affichage adaptatif (C57-01) | `3f1352d7b147e4ab7516cf43b81afdb8c30ec3a8` | `cb36d81d14bb1517c0c68c5a93c763aa8a12ed94` | 2 273 | +23 verts, rouge préalable `+1 -8` |
+| LOT 8 — zoom tactile global (C57-02) | `8e0601f132ed9451ff00980452d7655eafb77565` | `561f3b9458ce52c7710da5e833992f1f0e0048cb` | 2 277 | +59 verts, rouge préalable `+0 -2` |
+| LOT 9 — widget Android (C64-01→C64-15, A28) | `39eb6cf81f4ca8700bc6b0751f72ef531afee715` | `1554ae642fca3a348354e0f77e051096fe6f4eab` | 2 280 | +43 verts, rouge préalable `+0 -6` + écart XML `['View']` |
+
+**Delta de clôture du 1ᵉʳ janvier 2027** (option 1 retenue par Yax) : correctif
+**limité à quatre tests historiques**, aucune correction métier de production.
+`git diff --exit-code 39eb6cf 0893f65 -- lib android pubspec.yaml pubspec.lock`
+⇒ EXIT=0. Les quatre suites passent de `+40 -10` à **`+50: All tests passed!`**.
+Périmètre total depuis la base : **44 chemins** (40 issus des patchs + 4 tests).
+
+### Suite globale machine unique `[MESURÉ]` sur `0893f65`
+
+**EXIT=0 — 713 suites / 9 757 `testDone` / 8 782 réussites visibles /
+259 internes / 713 chargements / 3 ignorés / 0 échec / 0 erreur /
+`done.success=true`.** Journal 13 616 455 o, SHA-256
+`3679ab826afe9c6db3cbf5826348ba28b346e064b4f1d9a0933953bbc018a745`.
+
+Réconciliation contre `ebdd6ce` : **+24 nouveaux, 0 disparu**, 8 758 + 24 = 8 782.
+Les 24 ajouts sont les six fichiers de témoins des lots 7, 8 et 9 (9 + 1 + 2 + 3
++ 6 + 3). Les trois ignorés gardent leurs intitulés exacts (`A26-COEX-2.1`,
+`TG85-n59/60`, `TG85-n63/64`) : **aucun skip ajouté ni retiré**.
+
+L'analyse reste à **87 `info`, 0 erreur, 0 avertissement**, aux mêmes
+emplacements et multiplicités. `controle_android.py` : **8/8 OK**, avec un écart
+XML vide. Le décodeur Kotlin, rejoué contre le corpus du nouveau SHA
+(`14230c7faa40ff866f95f16d94f4033693eb4f93b1e890f82374a77275480f5c`), rend
+`JVM_EXIT=0` et refuse les 16 charges invalides. Fichiers gelés : **0 diff**,
+24/24 protections exactes.
+
+`[DÉCLARÉ]` Le résultat des **84 suites ciblées** (EXIT=0, 726 visibles) est un
+résultat **ciblé** et n'est pas le résultat global. Le rouge de la première
+clôture (`EXIT=1`, 10 échecs) est **archivé et conservé**, jamais additionné au
+vert.
+
+### Réserves `[NON MESURABLE ICI]` et ordre
+
+Restent **dues et distinctes** : A10, A11, A26, A32, A34, A36 (7 scénarios),
+BT-0, **A48-1** (configuration Gradle effectivement résolue — `./gradlew --offline
+:app:tasks` échoue sur le plugin `kotlin-dsl 5.1.2`), **A48-2** (distribution et
+validation physique de l'APK) et **C64-15** (procès-verbal par matériel et
+lanceur), avec les parcours `PARCOURS.tsv` / `SUIVI_18.tsv`. Deux débordements
+**préexistants** de l'écran `Mes paris` sur données Ahem restent classés et
+inscrits en réception : ils ne sont ni élargis ni déclarés absents.
+
+**Aucun APK, aucun build web, aucun LOT 5, aucun LOT 10.** Services 5060, 5061
+et 5062 intacts. L'ordre demeure **7 → 8 → 9 → 5 → 10**. Le jalon n'est pas
+déclaré clos avant la validation de Yax.
+Détail : `docs/BLOC3_LOTS_7_8_9_CLOTURE_LOGICIELLE_REGISTRE_20270101.md`.
