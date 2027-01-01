@@ -1,3 +1,4 @@
+import 'package:pronostic_hippique/widgets/adaptation/zoom_global.dart';
 import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'dart:async';
 
@@ -1195,6 +1196,7 @@ class _ApplicationApresRecuperationState
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       builder: cadreAdaptatif,
+      navigatorObservers: [ObservateurZoom()],
       theme: theme,
       home: Scaffold(
         body: SafeArea(
@@ -1274,6 +1276,7 @@ class PronosticHippiqueApp extends StatelessWidget {
       ],
       child: MaterialApp(
         builder: cadreAdaptatif,
+      navigatorObservers: [ObservateurZoom()],
         title: 'Pronostic Hippique',
         debugShowCheckedModeBanner: false,
         locale: const Locale('fr', 'FR'),
@@ -1744,6 +1747,10 @@ class _MainNavigationState extends State<MainNavigation>
         }
         // Écoute le NavigationNotifier pour changer d'onglet
         final currentIndex = context.watch<NavigationNotifier>().index;
+        if (_dernierOnglet != currentIndex) {
+          _dernierOnglet = currentIndex;
+          ZoomGlobal.retour(context);
+        }
         return Scaffold(
           resizeToAvoidBottomInset: false,
           body: IndexedStack(index: currentIndex, children: _screens),
@@ -1753,6 +1760,8 @@ class _MainNavigationState extends State<MainNavigation>
       },
     );
   }
+
+  int? _dernierOnglet;
 
   Widget _buildBottomNav(int currentIndex) {
     final scaler = MediaQuery.textScalerOf(context);

@@ -24,6 +24,7 @@
 ///  résultats dont l'intégrité n'est pas démontrée.
 library;
 
+import 'package:pronostic_hippique/widgets/adaptation/zoom_global.dart';
 import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'package:flutter/material.dart';
 
@@ -110,6 +111,7 @@ class _EcranRecuperationState extends State<EcranRecuperation> {
 
     return MaterialApp(
       builder: cadreAdaptatif,
+      navigatorObservers: [ObservateurZoom()],
       debugShowCheckedModeBanner: false,
       theme: theme,
       home: Scaffold(

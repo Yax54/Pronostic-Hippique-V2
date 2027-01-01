@@ -1,3 +1,4 @@
+import 'package:pronostic_hippique/widgets/adaptation/zoom_global.dart';
 import 'package:flutter/material.dart';
 
 /// Un espace continu pour le navigateur, ses routes et son Overlay.
@@ -21,7 +22,9 @@ Widget cadreAdaptatif(BuildContext context, Widget? child) {
         final mq = MediaQuery.of(context);
         return MediaQuery(
           data: mq.copyWith(size: contraintes.biggest),
-          child: child ?? const SizedBox.shrink(),
+          child: context.findAncestorWidgetOfExactType<ZoomGlobal>() == null
+              ? ZoomGlobal(child: child ?? const SizedBox.shrink())
+              : child ?? const SizedBox.shrink(),
         );
       }),
     ),

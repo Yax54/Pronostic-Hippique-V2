@@ -1,3 +1,4 @@
+import 'package:pronostic_hippique/widgets/adaptation/zoom_global.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -103,7 +104,7 @@ class _PhotoCropScreenState extends State<PhotoCropScreen> {
                 alignment: Alignment.center,
                 children: [
                   // Image interactive (hors du RepaintBoundary pour les gestes)
-                  GestureDetector(
+                  ZoneGesteLocal(child: GestureDetector(
                     onScaleStart: _onScaleStart,
                     onScaleUpdate: _onScaleUpdate,
                     child: Container(
@@ -134,7 +135,7 @@ class _PhotoCropScreenState extends State<PhotoCropScreen> {
                         ),
                       ),
                     ),
-                  ),
+                  )),
 
                   // Overlay sombre autour du cercle
                   IgnorePointer(
