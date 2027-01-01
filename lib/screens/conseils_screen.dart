@@ -3,6 +3,7 @@
 //  v10.22 : Panneau filtres avancés (Type Paris multi, Confiance min,
 //           Hippodrome multi, Discipline multi) + persistance prefs
 // ═══════════════════════════════════════════════════════════════════
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import '../widgets/type_pari_badge.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
@@ -407,7 +408,7 @@ class _ConseilsScreenState extends State<ConseilsScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF0D1B2A),
       body: SafeArea(
-        child: Column(
+        child: CorpsAdaptatif(
           children: [
             _buildHeader(),
             if (!_loading && _error == null && _reunions.isNotEmpty)
@@ -520,7 +521,7 @@ class _ConseilsScreenState extends State<ConseilsScreen> {
           const SizedBox(height: 10),
 
           // ══ LIGNE 2 : Filtres | Confiance | Heure | ON/OFF ══
-          Row(
+          LigneFluide(
             children: [
               // ── Bouton Filtres avec badge ──
               GestureDetector(
@@ -837,7 +838,7 @@ class _ConseilsScreenState extends State<ConseilsScreen> {
     }
     if (_coursesAvecPartants.isEmpty) {
       final filtrageActif = _nbFiltresActifs > 0;
-      return Center(child: Column(
+      return Center(child: SingleChildScrollView(primary: false, child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(filtrageActif ? '🔎' : '🤖', style: const TextStyle(fontSize: 48)),
@@ -868,7 +869,7 @@ class _ConseilsScreenState extends State<ConseilsScreen> {
             ),
           ],
         ],
-      ));
+      )));
     }
 
     void ouvrirPari(ZtCourse course, ZtReunion reunion) {

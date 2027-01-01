@@ -19,6 +19,7 @@
 //    4 Faux favoris
 // ══════════════════════════════════════════════════════════════════════════════
 
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -450,14 +451,14 @@ class _RoiValueScreenState extends State<RoiValueScreen>
                 width: double.infinity,
                 color: Colors.teal.withValues(alpha: 0.12),
                 padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 16),
-                child: const Row(children: [
+                child: const BandeauLisible(child: Row(children: [
                   Icon(Icons.lock_outline, color: Colors.teal, size: 14),
                   SizedBox(width: 6),
                   Text(
                     'Lecture seule — aucune modification IA',
                     style: TextStyle(color: Colors.teal, fontSize: 14),
                   ),
-                ]),
+                ])),
               ),
               // ── TabBar ─────────────────────────────────────────────────────
               TabBar(
@@ -482,7 +483,7 @@ class _RoiValueScreenState extends State<RoiValueScreen>
           ),
         ),
       ),
-      body: Column(
+      body: CorpsAdaptatif(
         children: [
           _buildFiltres(),
           // ★ PC-15 / BL2-A22 (2ᵉ passe) — sélection de période INCOMPLÈTE :

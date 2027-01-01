@@ -1,3 +1,4 @@
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
@@ -137,7 +138,7 @@ class _MesPariScreenState extends State<MesPariScreen>
             appBar: AppBar(
               backgroundColor: const Color(0xFF0A1628),
               elevation: 0,
-              title: const Row(children: [
+              title: const BandeauLisible(child: Row(children: [
                 Text('🎯', style: TextStyle(fontSize: 20)),
                 SizedBox(width: 8),
                 Text('Mes Paris & Alertes',
@@ -145,7 +146,7 @@ class _MesPariScreenState extends State<MesPariScreen>
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
                         fontSize: 16)),
-              ]),
+              ])),
               actions: [
                 // Icône permission notifications
                 if (permStatus != NotificationPermissionStatus.notChecked)
@@ -217,6 +218,9 @@ class _MesPariScreenState extends State<MesPariScreen>
                 ),
               ],
               bottom: TabBar(
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 10),
                 controller: _tabCtrl,
                 indicatorColor: const Color(0xFFFFD700),
                 labelColor: const Color(0xFFFFD700),
@@ -711,7 +715,7 @@ class _FavorisTabState extends State<_FavorisTab> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
-          child: Column(
+          child: SingleChildScrollView(primary: false, child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               const Icon(Icons.star_outline_rounded, color: Colors.white24, size: 64),
@@ -725,7 +729,7 @@ class _FavorisTabState extends State<_FavorisTab> {
                 textAlign: TextAlign.center,
               ),
             ],
-          ),
+          )),
         ),
       );
     }

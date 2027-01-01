@@ -2,6 +2,7 @@
 //  PROGRAMME SCREEN — Liste complète des réunions et courses du jour
 // ═══════════════════════════════════════════════════════════════════
 
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../widgets/favori_button.dart'; // ★ v9.3
@@ -174,7 +175,7 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
     return Scaffold(
       backgroundColor: const Color(0xFF0D1B2A),
       body: SafeArea(
-        child: Column(
+        child: CorpsAdaptatif(
           children: [
             _buildHeader(),
             if (!_loading && _error == null && _reunions.isNotEmpty)

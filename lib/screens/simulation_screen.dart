@@ -16,6 +16,7 @@
 //  • Renommage "Enregistrer comme piste" + sous-texte sécurité
 // ═══════════════════════════════════════════════════════════════════════════
 
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -926,7 +927,7 @@ class _SimulationScreenState extends State<SimulationScreen> {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
         ),
-        child: const Row(
+        child: const LigneFluide(
           children: [
             Icon(Icons.tune, color: Colors.white24, size: 18),
             SizedBox(width: 8),
@@ -1408,7 +1409,7 @@ class _SimulationScreenState extends State<SimulationScreen> {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: _cyan.withValues(alpha: 0.25)),
           ),
-          child: Row(
+          child: LigneFluide(
             children: [
               const Icon(Icons.auto_awesome, color: _cyan, size: 18),
               const SizedBox(width: 8),

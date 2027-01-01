@@ -148,9 +148,11 @@ class PastilleNumeroAura extends StatelessWidget {
     final CouleursAura c = CouleursAura.pour(aura, theme.brightness);
     final bool aUneAura = aura != Aura.aucune;
 
+    final large = MediaQuery.textScalerOf(context).scale(taille * .42) / .42;
+    final diametre = large > taille ? large : taille;
     final Widget pastille = Container(
-      width: taille,
-      height: taille,
+      width: diametre,
+      height: diametre,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,

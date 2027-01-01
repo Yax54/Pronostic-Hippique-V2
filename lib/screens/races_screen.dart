@@ -1,6 +1,7 @@
 // ═══════════════════════════════════════════════════════════════════
 //  ONGLET COURSES — Programme Zone-Turf (toutes réunions + courses)
 // ═══════════════════════════════════════════════════════════════════
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'package:flutter/material.dart';
 import '../widgets/favori_button.dart'; // ★ v9.5
 import 'package:provider/provider.dart';
@@ -281,7 +282,7 @@ class _RacesScreenState extends State<RacesScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF0D1B2A),
       body: SafeArea(
-        child: Column(
+        child: CorpsAdaptatif(
           children: [
             _buildHeader(),
             _buildFiltres(),
@@ -379,7 +380,7 @@ class _RacesScreenState extends State<RacesScreen> {
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: const Color(0xFF4CAF7D).withValues(alpha: 0.4)),
                     ),
-                    child: Row(
+                    child: LigneFluide(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         const Icon(Icons.calendar_today, color: Color(0xFF4CAF7D), size: 14),
@@ -516,7 +517,7 @@ class _RacesScreenState extends State<RacesScreen> {
       ));
     }
     if (_error != null) {
-      return Center(child: Column(
+      return Center(child: SingleChildScrollView(primary: false, child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           const Icon(Icons.wifi_off, color: Color(0xFFEF5350), size: 44),
@@ -532,7 +533,7 @@ class _RacesScreenState extends State<RacesScreen> {
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2E7D52)),
           ),
         ],
-      ));
+      )));
     }
 
     final courses = _coursesFiltrees;

@@ -8,6 +8,7 @@
 //   • Historique de vos paris et résultats
 // ═══════════════════════════════════════════════════════════════════════════
 
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'dart:async';   // ★ v10.89 : unawaited()
 import 'dart:convert';
 import 'dart:io';
@@ -1040,14 +1041,14 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
         titleSpacing: 0,
         title: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(children: [
+          child: BandeauLisible(child: Row(children: [
             const Icon(Icons.psychology, color: _purple, size: 18),
             const SizedBox(width: 6),
             const Text(
               'IA v2.0 — Performances',
               style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
             ),
-            const Spacer(),
+            const SizedBox(width: 12),
             // Badge stats réelles / estimées
             Builder(builder: (ctx) {
               final s = _statsReelles;
@@ -1075,7 +1076,7 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
                 ),
               );
             }),
-          ]),
+          ])),
         ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(58),

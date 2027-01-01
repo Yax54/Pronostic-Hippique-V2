@@ -31,6 +31,7 @@
 //     · scénarios 1,40 / 1,30 / 0,00 : ils ne sont ni lus ni touchés ici.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'package:flutter/material.dart';
 
 import '../../services/recherche/variantes_mathematiques.dart'
@@ -104,7 +105,7 @@ class _PanneauV6ExperimentalState extends State<PanneauV6Experimental> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
+          LigneFluide(
             children: <Widget>[
               const Icon(Icons.science_outlined, color: _or, size: 20),
               const SizedBox(width: 8),
@@ -141,7 +142,7 @@ class _PanneauV6ExperimentalState extends State<PanneauV6Experimental> {
             onChanged: (double v) => setState(() => _delta = v),
           ),
           const SizedBox(height: 6),
-          Row(
+          LigneFluide(
             children: <Widget>[
               const Text('Comparaisons simultanées',
                   style: TextStyle(color: _gris, fontSize: 12)),
@@ -335,7 +336,7 @@ class _PanneauV6ExperimentalState extends State<PanneauV6Experimental> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
+          LigneFluide(
             children: <Widget>[
               Text(label,
                   style: const TextStyle(color: _gris, fontSize: 12)),

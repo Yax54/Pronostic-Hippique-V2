@@ -24,6 +24,7 @@
 ///  résultats dont l'intégrité n'est pas démontrée.
 library;
 
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'package:flutter/material.dart';
 
 import '../services/amorcage_restauration.dart';
@@ -108,6 +109,7 @@ class _EcranRecuperationState extends State<EcranRecuperation> {
     );
 
     return MaterialApp(
+      builder: cadreAdaptatif,
       debugShowCheckedModeBanner: false,
       theme: theme,
       home: Scaffold(

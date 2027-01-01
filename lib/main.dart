@@ -1,3 +1,4 @@
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -187,8 +188,9 @@ void main() async {
       if (autorise != true) throw StateError('Moteur non autorisé');
     } catch (e) {
       debugPrint('[A36] démarrage refusé : $e');
-      runApp(const MaterialApp(home: Scaffold(body: Center(
-          child: Text('Stockage indisponible. Fermez puis rouvrez l’application.')))));
+      runApp(const MaterialApp(builder: cadreAdaptatif, home: Scaffold(body: SafeArea(
+        child: Center(child: SingleChildScrollView(
+          child: Text('Stockage indisponible. Fermez puis rouvrez l’application.')))))));
       return;
     }
   }
@@ -1192,11 +1194,12 @@ class _ApplicationApresRecuperationState
     );
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+      builder: cadreAdaptatif,
       theme: theme,
       home: Scaffold(
         body: SafeArea(
           child: Center(
-            child: Padding(
+            child: SingleChildScrollView(child: Padding(
               padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1245,7 +1248,7 @@ class _ApplicationApresRecuperationState
                   ],
                 ],
               ),
-            ),
+            )),
           ),
         ),
       ),
@@ -1270,6 +1273,7 @@ class PronosticHippiqueApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: IaMemoryService.instance),      // ★ v10.7 : notif temps réel profil + IA
       ],
       child: MaterialApp(
+        builder: cadreAdaptatif,
         title: 'Pronostic Hippique',
         debugShowCheckedModeBanner: false,
         locale: const Locale('fr', 'FR'),
@@ -1741,14 +1745,30 @@ class _MainNavigationState extends State<MainNavigation>
         // Écoute le NavigationNotifier pour changer d'onglet
         final currentIndex = context.watch<NavigationNotifier>().index;
         return Scaffold(
+          resizeToAvoidBottomInset: false,
           body: IndexedStack(index: currentIndex, children: _screens),
-          bottomNavigationBar: _buildBottomNav(currentIndex),
+          bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+              ? null : _buildBottomNav(currentIndex),
         );
       },
     );
   }
 
   Widget _buildBottomNav(int currentIndex) {
+    final scaler = MediaQuery.textScalerOf(context);
+    double itemMinWidth = 76;
+    double hauteur = 78;
+    for (final d in _navItems) {
+      final mesure = TextPainter(
+        text: TextSpan(text: d.label, style: const TextStyle(
+            fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0)),
+        textScaler: scaler, textDirection: Directionality.of(context),
+        maxLines: 1,
+      )..layout();
+      if (mesure.width + 26 > itemMinWidth) itemMinWidth = mesure.width + 26;
+      if (mesure.height + 66 > hauteur) hauteur = mesure.height + 66;
+      mesure.dispose();
+    }
     return Container(
       decoration: BoxDecoration(
         color: const Color(0xFF071510),
@@ -1772,16 +1792,16 @@ class _MainNavigationState extends State<MainNavigation>
         ],
       ),
       child: SafeArea(
+        top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             _buildScrollIndicator(currentIndex),
             SizedBox(
-              height: 78,
+              height: hauteur,
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final screenWidth = constraints.maxWidth;
-                  const itemMinWidth = 76.0;
                   final totalMinWidth = _navItems.length * itemMinWidth;
                   final needsScroll = totalMinWidth > screenWidth;
 
@@ -1995,18 +2015,7 @@ class _NavItem extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 2),
-            // ★ F1 — LE LIBELLÉ NE DOIT JAMAIS SE REPLIER.
-            //   Sans contrainte, un libellé plus large que la place disponible
-            //   se replie sur 2 lignes et fait déborder la `Column` du bas de
-            //   la barre de navigation (mesuré : 6,0 px puis 3,0 px par onglet,
-            //   soit les 9 erreurs de `test/widget_test.dart`). Le repli
-            //   dépendait de la police du harnais (Ahem, 1 caractère = 1 em),
-            //   mais le chemin non défilant de `_buildBottomNav` (écrans
-            //   ≥ 836 dp) produit une troncature SILENCIEUSE en production.
-            //   `maxLines: 1` + `softWrap: false` fixent la hauteur du libellé
-            //   à une ligne ; `ellipsis` rend la troncature explicite au lieu
-            //   de la couper net. Police, taille, couleur, graisse, données et
-            //   navigation : INCHANGÉES. Hauteur de barre : 78 dp inchangée.
+            // La barre réserve la largeur du libellé complet mesuré.
             Text(
               def.label,
               maxLines: 1,

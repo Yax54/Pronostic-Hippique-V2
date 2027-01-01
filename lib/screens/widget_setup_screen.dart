@@ -1,3 +1,4 @@
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/alert_service.dart';
@@ -50,16 +51,11 @@ class _WidgetSetupScreenState extends State<WidgetSetupScreen>
           icon: const Icon(Icons.arrow_back, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('⚙️ Paramètres & Raccourcis',
-                style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
-            Text('Configuration de l\'application',
-                style: TextStyle(color: Colors.white38, fontSize: 13)),
-          ],
-        ),
+        title: const BandeauLisible(child: Text('Paramètres & Raccourcis')),
         bottom: TabBar(
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 10),
           controller: _tabs,
           indicatorColor: _kGold,
           labelColor: _kGold,
@@ -173,7 +169,7 @@ class _WidgetSetupScreenState extends State<WidgetSetupScreen>
     final alertSvc = AlertService.instance;
     final nbParis = alertSvc.trackedCourses.length;
 
-    return Row(
+    return LigneFluide(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
         _buildStatBadge('$nbParis', 'Paris\nsuivis', _kGreen),

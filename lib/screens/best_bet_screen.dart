@@ -1,6 +1,7 @@
 // ═══════════════════════════════════════════════════════════════════
 //  ONGLET BEST BET — Meilleur Pari du Jour (Zone-Turf + IA)
 // ═══════════════════════════════════════════════════════════════════
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import '../widgets/type_pari_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -783,7 +784,7 @@ class _BestBetScreenState extends State<BestBetScreen>
     return Scaffold(
       backgroundColor: const Color(0xFF0D1B2A),
       body: SafeArea(
-        child: Column(
+        child: CorpsAdaptatif(
           children: [
             _buildHeader(),
             _buildTabBar(),
@@ -1005,7 +1006,7 @@ class _BestBetScreenState extends State<BestBetScreen>
         setState(() => _tabCtrl.animateTo(index));
       },
       child: Container(
-        height: 62,
+        constraints: const BoxConstraints(minHeight: 62),
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
@@ -1028,8 +1029,7 @@ class _BestBetScreenState extends State<BestBetScreen>
             Text(
               label,
               textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.visible,
+
               style: TextStyle(
                 fontSize: 13,
                 height: 1.1,
@@ -1053,7 +1053,7 @@ class _BestBetScreenState extends State<BestBetScreen>
         setState(() => _tabCtrl.animateTo(index));
       },
       child: Container(
-        height: 62,
+        constraints: const BoxConstraints(minHeight: 62),
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
@@ -1106,8 +1106,7 @@ class _BestBetScreenState extends State<BestBetScreen>
             Text(
               'Gros paris\nà surveiller',
               textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.visible,
+
               style: TextStyle(
                 fontSize: 12,
                 height: 1.1,
@@ -1194,7 +1193,7 @@ class _BestBetScreenState extends State<BestBetScreen>
       return Center(
           child: Padding(
         padding: const EdgeInsets.all(32),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        child: SingleChildScrollView(primary: false, child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           Text(emoji, style: const TextStyle(fontSize: 52)),
           const SizedBox(height: 14),
           Text(titre,
@@ -1224,7 +1223,7 @@ class _BestBetScreenState extends State<BestBetScreen>
                       fontWeight: FontWeight.bold)),
             ),
           ],
-        ]),
+        ])),
       ));
     }
 

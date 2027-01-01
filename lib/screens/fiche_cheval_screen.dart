@@ -13,6 +13,7 @@
 //    builder: (_) => FicheChevalScreen(partant: p, courseActuelle: course)))
 // ═══════════════════════════════════════════════════════════════════
 
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
@@ -141,11 +142,11 @@ class _FicheChevalScreenState extends State<FicheChevalScreen>
           icon: const Icon(Icons.arrow_back, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
-        title: Text(
+        title: BandeauLisible(child: Text(
           p.nom,
           style: const TextStyle(
               color: Colors.white, fontWeight: FontWeight.bold, fontSize: 17),
-        ),
+        )),
         actions: [
           // Bouton Suivre
           IconButton(
@@ -158,6 +159,9 @@ class _FicheChevalScreenState extends State<FicheChevalScreen>
           ),
         ],
         bottom: TabBar(
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 10),
           controller: _tabCtrl,
           indicatorColor: _gold,
           labelColor: _gold,
@@ -169,7 +173,7 @@ class _FicheChevalScreenState extends State<FicheChevalScreen>
           ],
         ),
       ),
-      body: Column(children: [
+      body: CorpsAdaptatif(children: [
         // ── En-tête compact ──────────────────────────────────────────
         _buildHeader(p, elo),
         // ── Onglets ──────────────────────────────────────────────────

@@ -8,6 +8,7 @@
 //   • Mise choisie par le parieur (plus de mise présélectionnée par le score IA)
 // ═══════════════════════════════════════════════════════════════════════════
 
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -70,7 +71,7 @@ void showBetSheet(
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
-    useSafeArea: false,
+    useSafeArea: true,
     backgroundColor: Colors.transparent,
     builder: (sheetContext) {
       try {
@@ -79,14 +80,16 @@ void showBetSheet(
             ChangeNotifierProvider<PmuProvider>.value(value: pmuProvider),
             ChangeNotifierProvider<DataRefreshService>.value(value: dataRefreshService),
           ],
-          child: _BetSheet(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetContext).bottom),
+            child: _BetSheet(
             reunion: reunion,
             course: course,
             alertService: alertService,
             onBetPlaced: onBetPlaced,
             chevalSuggere: chevalSuggere,
             overrideKey: overrideKey,
-          ),
+          )),
         );
       } catch (e, stack) {
         // Filet de sécurité permanent : si le sheet plante un jour,
@@ -794,7 +797,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
               color: _dark,
               borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
             ),
-            child: Column(
+            child: CorpsAdaptatif(
               children: [
                 Container(
                   margin: const EdgeInsets.only(top: 10, bottom: 6),
@@ -874,6 +877,9 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
       color: _card,
       child: TabBar(
         controller: _tabController!,
+        isScrollable: MediaQuery.textScalerOf(context).scale(14) > 15 || MediaQuery.sizeOf(context).width < 300,
+        tabAlignment: MediaQuery.textScalerOf(context).scale(14) > 15 || MediaQuery.sizeOf(context).width < 300 ? TabAlignment.start : TabAlignment.fill,
+        labelPadding: const EdgeInsets.symmetric(horizontal: 5),
         indicatorColor: _green,
         indicatorWeight: 2.5,
         labelColor: _green,
@@ -1134,7 +1140,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
               color: const Color(0xFF1A2F3D),
               borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
             ),
-            child: Row(children: [
+            child: LigneFluide(children: [
               const Text('📊', style: TextStyle(fontSize: 16)),
               const SizedBox(width: 8),
               const Text('Tous les types de paris',
@@ -1182,7 +1188,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
                     Text(row['emoji'] as String, style: const TextStyle(fontSize: 16)),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Row(children: [
+                      child: LigneFluide(children: [
                         Text(nom,
                             style: TextStyle(
                               color: isRecom ? const Color(0xFF4CAF7D) : Colors.white,
@@ -1313,7 +1319,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // ── En-tête : "Conseil IA"
-          Row(children: [
+          LigneFluide(children: [
             Icon(Icons.psychology, color: _gold, size: 18),
             const SizedBox(width: 6),
             Expanded(child: Text(
@@ -1837,7 +1843,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
+          LigneFluide(children: [
             // Emoji + label type
             Container(
               width: 40, height: 40,
@@ -1985,7 +1991,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
   Widget _cardScenarioFourchette(String label, String fourchette, Color color) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+      child: LigneFluide(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         Expanded(child: Text(label, style: const TextStyle(color: Colors.white54, fontSize: 12))),
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(fourchette, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 12)),
@@ -2488,7 +2494,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(children: [
+        LigneFluide(children: [
           const Icon(Icons.compare_arrows, color: Colors.white38, size: 13),
           const SizedBox(width: 6),
           const Text('Cotes estimées — Parier maintenant',
@@ -2800,7 +2806,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // ── En-tête
-          Row(children: [
+          LigneFluide(children: [
             const Text('Récapitulatif du pari',
                 style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600)),
             const Spacer(),
@@ -2970,7 +2976,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
                 color: _scoreColor(p.scoreIA).withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Row(children: [
+              child: LigneFluide(children: [
                 Icon(Icons.psychology, color: _scoreColor(p.scoreIA), size: 14),
                 const SizedBox(width: 6),
                 Text('Score IA : ${p.scoreIA.round()}/100 — ${p.labelIA}',
@@ -3119,7 +3125,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
+          LigneFluide(children: [
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
@@ -3135,7 +3141,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
           const SizedBox(height: 8),
           Text(c.nom.isNotEmpty ? c.nom : 'Course ${c.numCourse}', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
           const SizedBox(height: 4),
-          Row(children: [
+          LigneFluide(children: [
             const Icon(Icons.location_on, color: Colors.white38, size: 13),
             const SizedBox(width: 3),
             Text(r.lieu, style: const TextStyle(color: Colors.white54, fontSize: 13)),

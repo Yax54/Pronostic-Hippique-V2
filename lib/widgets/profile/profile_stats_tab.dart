@@ -1,3 +1,4 @@
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../main.dart' show NavigationNotifier; // ★ Fix navigation En attente
@@ -160,7 +161,7 @@ class ProfileTotauxCard extends StatelessWidget {
         ],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
+        LigneFluide(children: [
           Icon(Icons.account_balance_wallet,
               color: isPositif ? const Color(0xFFFFD700) : const Color(0xFFEF9A9A), size: 20),
           const SizedBox(width: 8),
@@ -171,7 +172,7 @@ class ProfileTotauxCard extends StatelessWidget {
         const SizedBox(height: 10),
 
         // Gains net en grand
-        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        LigneFluide(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(
             '${isPositif ? '+' : ''}${gainsNet.toStringAsFixed(2)} €',
             style: TextStyle(
@@ -193,7 +194,7 @@ class ProfileTotauxCard extends StatelessWidget {
         const SizedBox(height: 12),
 
         // Détails en 3 colonnes
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        LigneFluide(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           ProfileMiniStat(
             label: 'Total misé',
             value: '${miseTotal.toStringAsFixed(0)} €',
@@ -282,13 +283,7 @@ class ProfileStatsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      crossAxisCount: 3,
-      crossAxisSpacing: 10,
-      mainAxisSpacing: 10,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      childAspectRatio: 1.1,
+    return GrilleStatistiques(
       children: [
         ProfileStatCell(
           label: 'Gagnés',
@@ -367,7 +362,7 @@ class ProfileStatCell extends StatelessWidget {
         Text(value,
             style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 2),
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        LigneFluide(mainAxisAlignment: MainAxisAlignment.center, children: [
           Text(label,
               style: const TextStyle(color: Colors.white38, fontSize: 14),
               textAlign: TextAlign.center),

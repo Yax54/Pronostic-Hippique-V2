@@ -281,7 +281,7 @@ class _IaTabAuditState extends State<IaTabAudit> {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(32),
-          child: Column(
+          child: SingleChildScrollView(primary: false, child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text('🔬', style: TextStyle(fontSize: 48)),
@@ -298,7 +298,7 @@ class _IaTabAuditState extends State<IaTabAudit> {
                 textAlign: TextAlign.center,
               ),
             ],
-          ),
+          )),
         ),
       );
     }

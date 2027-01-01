@@ -2,6 +2,7 @@
 //  COURSE DETAIL SCREEN — Détail complet d'une course + Pronostics IA
 // ═══════════════════════════════════════════════════════════════════
 
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import '../widgets/type_pari_badge.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -163,7 +164,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
     return Scaffold(
       backgroundColor: const Color(0xFF0D1B2A),
       body: SafeArea(
-        child: Column(
+        child: CorpsAdaptatif(
           children: [
             _buildHeader(),
             _buildInfoBanner(),
@@ -209,7 +210,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: const Color(0xFFFFB74D).withValues(alpha: 0.4)),
                     ),
-                    child: const Row(
+                    child: const LigneFluide(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(Icons.warning_amber_rounded, color: Color(0xFFFFB74D), size: 18),
@@ -233,7 +234,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: Colors.white24),
                   ),
-                  child: const Row(
+                  child: const LigneFluide(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(Icons.flag, color: Colors.white38, size: 18),
@@ -345,7 +346,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
       ),
-      child: Row(
+      child: LigneFluide(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
           _infoItem('⏰', _course.heure, 'Départ'),
@@ -390,6 +391,9 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
     return Container(
       color: const Color(0xFF0D1B2A),
       child: TabBar(
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 10),
         controller: _tabController,
         indicatorColor: const Color(0xFF4CAF7D),
         indicatorWeight: 2,
@@ -669,7 +673,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          LigneFluide(
             children: [
               const Text('🎯 Sélection IA :',
                   style: TextStyle(color: Colors.white, fontSize: 13,
@@ -730,7 +734,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
             const SizedBox(height: 12),
             const Divider(color: Colors.white12, height: 1),
             const SizedBox(height: 10),
-            Row(
+            LigneFluide(
               children: [
                 Text('📊 Pronostic PMU : ',
                     style: TextStyle(color: Colors.white.withValues(alpha: 0.6),

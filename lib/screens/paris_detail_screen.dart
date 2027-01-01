@@ -424,6 +424,9 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
         child: Container(
           color: _kBg,
           child: TabBar(
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 10),
             controller: _tabController,
             indicatorColor: _kGreen,
             labelColor: _kGreen,

@@ -3,6 +3,7 @@
 //  Bulle flottante animée qui s'affiche quand l'IA veut s'exprimer
 //  ★ v10.10 : durée 9s (au lieu de 6s) + tap ouvre la page concernée
 // ═══════════════════════════════════════════════════════════════════════════
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../services/ia_personality_service.dart';
@@ -18,6 +19,7 @@ class IaBubbleOverlay extends StatefulWidget {
 
 class IaBubbleOverlayState extends State<IaBubbleOverlay> {
   static IaBubbleOverlayState? _current;
+  Timer? _fermeture;
 
   /// ★ AUDIT 24/12 — CORRECTION n°48 : COMPTEUR DE DEMANDES D'AFFICHAGE.
   ///
@@ -47,8 +49,8 @@ class IaBubbleOverlayState extends State<IaBubbleOverlay> {
 
   @override
   void dispose() {
-    _current = null;
-    _entry?.remove();
+    if (_current == this) _current = null;
+    _dismiss();
     super.dispose();
   }
 
@@ -74,7 +76,7 @@ class IaBubbleOverlayState extends State<IaBubbleOverlay> {
     // Marquer cooldown uniquement pour les bulles non-prioritaires
     if (!prioritaires.contains(type)) svc.marquerBulleAffichee();
 
-    _entry?.remove();
+    _dismiss();
     _entry = OverlayEntry(
       builder: (_) => _IaBubble(
         message: _message,
@@ -89,7 +91,7 @@ class IaBubbleOverlayState extends State<IaBubbleOverlay> {
     Overlay.of(context).insert(_entry!);
 
     // ★ v10.10 : Auto-disparition après 9 secondes (au lieu de 6s)
-    Future.delayed(const Duration(seconds: 9), _dismiss);
+    _fermeture = Timer(const Duration(seconds: 9), _dismiss);
   }
 
   /// ★ v9.93 : Navigation corrigée — table réelle 0=Accueil 1=Conseils 2=Prog
@@ -133,6 +135,8 @@ class IaBubbleOverlayState extends State<IaBubbleOverlay> {
   }
 
   void _dismiss() {
+    _fermeture?.cancel();
+    _fermeture = null;
     _entry?.remove();
     _entry = null;
   }

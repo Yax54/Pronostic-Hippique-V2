@@ -519,11 +519,9 @@ class _PastilleTapee extends StatelessWidget {
                 pastille,
                 const SizedBox(height: 2),
                 SizedBox(
-                  width: taille + 18,
+                  width: MediaQuery.textScalerOf(context).scale(9) * 5 + 6,
                   child: Text(
                     nom!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontSize: 9,

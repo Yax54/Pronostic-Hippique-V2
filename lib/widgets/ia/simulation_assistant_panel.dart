@@ -11,6 +11,7 @@
 //    - Tailles de texte augmentées
 // ═══════════════════════════════════════════════════════════════════════════
 
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'package:flutter/material.dart';
 import '../../models/simulation_models.dart';
 
@@ -689,7 +690,7 @@ class SimulationAssistantPanel extends StatelessWidget {
         final actif = (mults[s.cle] ?? 1.0) != 1.0;
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(
+          child: LigneFluide(
             children: [
               Icon(
                 actif ? Icons.check_circle_outline : Icons.radio_button_unchecked,

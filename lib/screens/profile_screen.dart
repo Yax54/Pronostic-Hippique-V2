@@ -1,3 +1,4 @@
+import 'package:pronostic_hippique/widgets/adaptation/cadre_adaptatif.dart';
 import 'dart:async' show unawaited; // ★ A14 : écriture non bloquante
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
@@ -147,7 +148,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       appBar: AppBar(
         backgroundColor: const Color(0xFF0A1628),
         elevation: 0,
-        title: const Row(children: [
+        title: const BandeauLisible(child: Row(children: [
           Icon(Icons.dashboard, color: Color(0xFFFFD700), size: 22),
           SizedBox(width: 8),
           Text('Mon Tableau de Bord',
@@ -155,7 +156,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
                   fontSize: 17)),
-        ]),
+        ])),
         actions: [
           // Indicateur de chargement du DataRefreshService
           Consumer<DataRefreshService>(
@@ -179,6 +180,9 @@ class _ProfileScreenState extends State<ProfileScreen>
           ),
         ],
         bottom: TabBar(
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 10),
           controller: _tabCtrl,
           indicatorColor: const Color(0xFFFFD700),
           labelColor: const Color(0xFFFFD700),
